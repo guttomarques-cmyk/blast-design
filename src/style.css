@@ -8,3 +8,18 @@
 .module-clickable{cursor:pointer;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
 .module-clickable:hover,.module-clickable:focus-visible{border-color:#f2c400;outline:none;transform:translateY(-2px);box-shadow:0 8px 24px #0005}
 .module-clickable:focus-visible{outline:2px solid #f2c400;outline-offset:3px}
+
+/* Configuração variável das linhas e pintura manual dos tempos */
+.bd-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;color:#edf1f3}
+.bd-row-config{display:grid;grid-template-columns:repeat(6,minmax(90px,1fr));gap:10px}
+.bd-row-count{display:flex;flex-direction:column;gap:6px;color:#cbd1d5;font-size:12px}
+.bd-row-count input{width:100%;min-width:0;background:#151a1e;color:#f4f4f4;border:1px solid #4a555d;border-radius:7px;padding:10px}
+.bd-time-panel{margin-top:14px;padding:14px;background:#1b2227;border:1px solid #3c474e;border-radius:9px}
+.bd-time-panel>strong{display:block;color:#e8edf0;font-size:12px;margin-bottom:10px}
+.bd-time-legend{display:flex;flex-wrap:wrap;gap:9px}
+.bd-time-choice{display:flex;align-items:center;gap:8px;background:#303a40;color:#f1f3f4;border:1px solid #4a555d;border-radius:8px;padding:9px 12px;font-size:12px;font-weight:800;cursor:pointer}
+.bd-time-choice i{width:15px;height:15px;border-radius:50%;border:1px solid #aeb7bd;display:inline-block}
+.bd-time-choice.active{outline:2px solid #f2c400;border-color:#f2c400}
+.bd-time-clear{background:#452e2e;border-color:#795050}
+@media(max-width:850px){.bd-row-config{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.bd-row-config{grid-template-columns:repeat(2,minmax(0,1fr))}.bd-row-head{align-items:flex-start;flex-direction:column}.bd-time-choice{flex:1 1 40%;justify-content:center}}
