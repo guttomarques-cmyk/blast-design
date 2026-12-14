@@ -1,1 +1,17 @@
 
+{
+  "name": "blast-design",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite",
+    "build": "vite build",
+    "dev": "vite --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "vite": "^6.1.0"
+  },
+  "devDependencies": {}
+}
