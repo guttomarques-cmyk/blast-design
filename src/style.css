@@ -3,3 +3,8 @@
 @media(max-width:850px){.bd-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.croqui-page{padding:13px}.croqui-top{display:block}.croqui-top .bd-btn{margin-bottom:14px}.croqui-top h1{font-size:23px}.bd-panel{padding:14px}.bd-form-grid{grid-template-columns:1fr}.bd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.bd-panel-head{align-items:flex-start}.bd-canvas-wrap svg{min-width:600px}}
 @media print{body{background:#fff!important;color:#111!important}.croqui-page{max-width:none;padding:0}.bd-panel{break-inside:avoid;background:#fff;color:#111;border:1px solid #aaa}.bd-panel h2,.croqui-top h1{color:#111}.bd-tools,.bd-tabs,.bd-actions,.bd-btn,.bd-disclaimer{display:none!important}.bd-canvas-wrap{background:#fff}.bd-canvas-wrap svg{min-width:0}.bd-stats div{background:#fff;color:#111}.bd-stats strong{color:#111}}
+
+/* Integração do cartão do módulo Croqui com a navegação */
+.module-clickable{cursor:pointer;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.module-clickable:hover,.module-clickable:focus-visible{border-color:#f2c400;outline:none;transform:translateY(-2px);box-shadow:0 8px 24px #0005}
+.module-clickable:focus-visible{outline:2px solid #f2c400;outline-offset:3px}
