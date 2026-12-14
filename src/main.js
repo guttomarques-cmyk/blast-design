@@ -13,11 +13,13 @@ const CAMPOS = {
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key = name => "blast-design-registros-"+name;
-function voltar(){app.innerHTML="";painel.hidden=false;window.scrollTo(0,0);}
+function mostrarPainel(){app.innerHTML="";painel.hidden=false;window.scrollTo(0,0);}
+function voltar(){if(location.hash.startsWith("#modulo=")){history.back();}else{mostrarPainel();}}
 function campo([id,label,type="text"]){return type==="textarea"?`<label class="app-field">${label}<textarea name="${id}" rows="2"></textarea></label>`:`<label class="app-field">${label}<input name="${id}" type="${type}"></label>`;}
 function ler(name){try{return JSON.parse(localStorage.getItem(key(name))||"[]")}catch{return []}}
 function renderLista(name,items){const target=document.getElementById("registros");if(!target)return;target.innerHTML=items.length?`<table class="app-table"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id");return `<tr><td>${i+1}</td><td>${esc(fields.slice(0,3).map(([k,v])=>v).filter(Boolean).join(" • "))}</td><td><button class="app-btn secondary" data-delete="${i}">Excluir</button></td></tr>`}).join("")}</tbody></table>`:'<div class="app-empty">Nenhum registro cadastrado ainda.</div>';target.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{const data=ler(name);data.splice(Number(b.dataset.delete),1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,data);});}
-function abrirModulo(name){
+function abrirModulo(name, atualizarHistorico=true){
+ if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));}
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar);window.scrollTo(0,0);return;}
  if(name==="Relatórios"){painel.hidden=true;const names=Object.keys(CAMPOS);app.innerHTML=`<section class="app-page"><button class="app-btn secondary" id="back">← Painel principal</button><h1>Relatórios</h1><p>Resumo dos registros armazenados neste aparelho.</p><div class="app-panel"><div class="app-grid">${names.map(n=>`<div><strong>${n}</strong><p>${ler(n).length} registro(s)</p></div>`).join("")}</div><div class="app-actions"><button class="app-btn" id="print">Imprimir / salvar PDF</button><button class="app-btn secondary" id="export">Exportar backup completo (JSON)</button></div></div></section>`;document.getElementById("back").onclick=voltar;document.getElementById("print").onclick=()=>window.print();document.getElementById("export").onclick=()=>{const all=Object.fromEntries(names.map(n=>[n,ler(n)]));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:"application/json"}));a.download="backup-blast-design.json";a.click();URL.revokeObjectURL(a.href);};window.scrollTo(0,0);return;}
  const fields=CAMPOS[name]||[];painel.hidden=true;
@@ -25,4 +27,17 @@ function abrirModulo(name){
  document.getElementById("back").onclick=voltar;document.getElementById("form-registro").onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget).entries());if(!Object.values(data).some(v=>String(v).trim())){alert("Preencha pelo menos um campo.");return;}const items=ler(name);items.push(data);localStorage.setItem(key(name),JSON.stringify(items));e.currentTarget.reset();renderLista(name,items);};renderLista(name,ler(name));window.scrollTo(0,0);
 }
 if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");}
-else{document.querySelectorAll("[data-module]").forEach(card=>{card.setAttribute("role","button");card.setAttribute("tabindex","0");card.onclick=()=>abrirModulo(card.dataset.module);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirModulo(card.dataset.module);}};});}
+else{
+ document.querySelectorAll("[data-module]").forEach(card=>{
+  card.setAttribute("role","button");card.setAttribute("tabindex","0");
+  card.onclick=()=>abrirModulo(card.dataset.module);
+  card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirModulo(card.dataset.module);}};
+ });
+ window.addEventListener("popstate",()=>{
+  const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
+  if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
+  else mostrarPainel();
+ });
+ const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
+ if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+}
