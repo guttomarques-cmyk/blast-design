@@ -232,7 +232,10 @@ export function iniciarCroqui(voltar) {
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
- document.getElementById("gerar-furos").onclick=gerarPorLinha;\n renderizarLinhas();renderizarTempos();\n document.getElementById("adicionar-linha").onclick=()=>{if(linhasConfiguradas.length>=30)return alert("Limite de 30 linhas por croqui.");linhasConfiguradas.push(8);renderizarLinhas();};\n document.getElementById("modo-pintura").onclick=()=>{pintandoTempo=!pintandoTempo;modo=pintandoTempo?"pintar":"selecionar";document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);};
+ document.getElementById("gerar-furos").onclick=gerarPorLinha; 
+ renderizarLinhas();renderizarTempos(); 
+ document.getElementById("adicionar-linha").onclick=()=>{if(linhasConfiguradas.length>=30)return alert("Limite de 30 linhas por croqui.");linhasConfiguradas.push(8);renderizarLinhas();}; 
+ document.getElementById("modo-pintura").onclick=()=>{pintandoTempo=!pintandoTempo;modo=pintandoTempo?"pintar":"selecionar";document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);};
  document.getElementById("zoom-mais").onclick=()=>{zoom=Math.min(1.8,zoom+.1);renderizar();};
  document.getElementById("zoom-menos").onclick=()=>{zoom=Math.max(.6,zoom-.1);renderizar();};
  document.getElementById("excluir-furo").onclick=()=>{furos=furos.filter(f=>f.id!==selecionado);selecionado=null;renderizar();};
