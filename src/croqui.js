@@ -9,7 +9,7 @@ let furos = [];
 let selecionado = null;
 let modo = "selecionar";
 let zoom = 1;
-let rotacao = 0;
+let rotacao = 0;\nlet 3dTilt = 0;\nlet 3dZoom = 1;\nlet drag3d = false;\nlet last3d = null;
 let desenho = [];
 let arrastando = false;
 let inicioArrasto = null;
@@ -29,50 +29,96 @@ function novoFuro(x, y) {
 function renderizar() {
   const svg = document.getElementById("planta-furos");
   if (!svg) return;
-  const largura = 800, altura = 460;
-  const espacamento = Math.max(28, Math.min(75, 800 / (Number(valor("colunas")) || 10)));
-  const linhas = Math.max(1, Number(valor("linhas")) || 4);
-  const colunas = Math.max(1, Number(valor("colunas")) || 8);
+  const largura=1200, altura=760, margem=90;
   if (!furos.length) {
-    for (let l=0; l<linhas; l++) for (let c=0; c<colunas; c++) {
-      furos.push({ id: furos.length+1, x: 100+c*espacamento, y: 100+l*espacamento, prevista: numero("profundidade") || 10, executada:"", categoria:"normal", observacao:"", status:"Pendente" });
+    const linhas=Math.max(1,Math.min(200,Number(valor("linhas"))||4));
+    const colunas=Math.max(1,Math.min(200,Number(valor("colunas"))||8));
+    const dx=(largura-2*margem)/Math.max(1,colunas-1);
+    const dy=(altura-2*margem)/Math.max(1,linhas-1);
+    for(let l=0;l<linhas;l++) for(let c=0;c<colunas;c++) {
+      furos.push({id:furos.length+1,x:margem+c*dx,y:margem+l*dy,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente"});
     }
   }
-  svg.innerHTML = `
-    <defs><pattern id="grade" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#30383e" stroke-width="1"/></pattern></defs>
-    <rect width="800" height="460" fill="#171c20"/><rect width="800" height="460" fill="url(#grade)"/>
-    <path d="M30 35 L770 35 L770 425 L30 425 Z" fill="none" stroke="#68737b" stroke-dasharray="7 6" stroke-width="2"/>
-    ${furos.map(f => `<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?13:10}" fill="${CATEGORIAS[f.categoria]?.cor || "#f2c400"}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?3:2}"/><text x="${f.x}" y="${f.y-17}" fill="#f4f4f4" font-size="12" text-anchor="middle">${f.id}</text></g>`).join("")}
-    ${desenho.length>1 ? `<polyline points="${desenho.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+  const xs=furos.map(f=>f.x), ys=furos.map(f=>f.y);
+  const minX=Math.min(0,...xs), maxX=Math.max(largura,...xs), minY=Math.min(0,...ys), maxY=Math.max(altura,...ys);
+  const vbW=Math.max(300,maxX-minX+120), vbH=Math.max(240,maxY-minY+120);
+  const offsetX=60-minX, offsetY=60-minY;
+  svg.setAttribute("viewBox",`${minX-60} ${minY-60} ${vbW} ${vbH}`);
+  svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+  svg.innerHTML=`
+    <defs><pattern id="grade" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#30383e" stroke-width="1"/></pattern></defs>
+    <rect x="${minX-60}" y="${minY-60}" width="${vbW}" height="${vbH}" fill="#171c20"/>
+    <rect x="${minX-60}" y="${minY-60}" width="${vbW}" height="${vbH}" fill="url(#grade)"/>
+    <rect x="0" y="0" width="${largura}" height="${altura}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
+    <text x="20" y="-22" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
+    ${furos.map(f=>`<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?17:12}" fill="${CATEGORIAS[f.categoria]?.cor||"#f2c400"}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?4:2}"/><text x="${f.x}" y="${f.y-22}" fill="#f4f4f4" font-size="17" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="4">${f.id}</text></g>`).join("")}
+    ${desenho.length>1?`<polyline points="${desenho.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`:""}
   `;
-  svg.setAttribute("viewBox", "0 0 800 460");
-  svg.style.transform = `scale(${zoom})`;
-  document.getElementById("total-furos").textContent = furos.length;
-  document.getElementById("total-selecionados").textContent = selecionado ? 1 : 0;
-  document.getElementById("metros-previstos").textContent = furos.reduce((s,f)=>s+(Number(f.prevista)||0),0).toFixed(1)+" m";
-  document.getElementById("metros-executados").textContent = furos.reduce((s,f)=>s+(Number(f.executada)||0),0).toFixed(1)+" m";
-  document.getElementById("furos-conferidos").textContent = furos.filter(f=>f.status==="Conferido").length;
-  document.getElementById("furos-pendentes").textContent = furos.filter(f=>f.status!=="Conferido").length;
-  document.getElementById("legenda-categorias").innerHTML = Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${v.nome}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
+  document.getElementById("total-furos").textContent=furos.length;
+  document.getElementById("total-selecionados").textContent=selecionado?1:0;
+  document.getElementById("metros-previstos").textContent=furos.reduce((a,f)=>a+(Number(f.prevista)||0),0).toFixed(1)+" m";
+  document.getElementById("metros-executados").textContent=furos.reduce((a,f)=>a+(Number(f.executada)||0),0).toFixed(1)+" m";
+  document.getElementById("furos-conferidos").textContent=furos.filter(f=>f.status==="Conferido").length;
+  document.getElementById("furos-pendentes").textContent=furos.filter(f=>f.status!=="Conferido").length;
+  document.getElementById("legenda-categorias").innerHTML=Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${v.nome}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
   renderizar3D();
 }
 
 function renderizar3D() {
-  const svg = document.getElementById("modelo-3d");
-  if (!svg) return;
-  const h = Math.max(4, Number(valor("altura-bancada")) || 12);
-  const largura = 520, profundidade = 190, altura = Math.min(180, h*9);
-  const dx = Math.sin(rotacao*Math.PI/180)*65;
-  svg.innerHTML = `
-    <defs><linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a0a5a8"/><stop offset="1" stop-color="#555e64"/></linearGradient><linearGradient id="topo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c0c4c6"/><stop offset="1" stop-color="#737c82"/></linearGradient></defs>
-    <polygon points="90,100 430,100 500,150 160,150" fill="url(#topo)" stroke="#d5dadd"/>
-    <polygon points="160,150 500,150 500,${150+altura} 160,${150+altura}" fill="url(#face)" stroke="#d5dadd"/>
-    <polygon points="90,100 160,150 160,${150+altura} 90,${100+altura}" fill="#626b71" stroke="#d5dadd"/>
-    ${furos.slice(0,100).map(f=>{const x=110+(f.x/800)*330+dx; const y=112+(f.y/460)*28; return `<ellipse cx="${x}" cy="${y}" rx="4" ry="2.5" fill="#202428" stroke="#f2c400" stroke-width="1"/>`;}).join("")}
-    <text x="90" y="70" fill="#f2c400" font-size="14">BANCADA — VISTA 3D ESQUEMÁTICA</text>
-    <text x="510" y="${165+altura}" fill="#d6dadd" font-size="12" text-anchor="end">Altura: ${h} m</text>
+  const svg=document.getElementById("modelo-3d"); if(!svg)return;
+  const h=Math.max(4,Number(valor("altura-bancada"))||12);
+  const rot=rotacao*Math.PI/180, tilt=3dTilt*Math.PI/180, scale=3dZoom;
+  const project=(x,y,z)=>{
+    const xr=x*Math.cos(rot)-y*Math.sin(rot), yr=x*Math.sin(rot)+y*Math.cos(rot);
+    const yy=yr*Math.cos(tilt)-z*Math.sin(tilt);
+    return [400+xr*scale,285+yy*scale-z*Math.cos(tilt)*scale*.65];
+  };
+  const top=[],front=[],side=[];
+  for(let i=0;i<=12;i++){
+    const x=-250+i*42;
+    const z=12*Math.sin(i*1.7)+7*Math.sin(i*.73)+((i*17)%9)-4;
+    top.push([x,-105,z]);
+    front.push([x,105,z*.55]);
+    side.push([x,105,z*.55-h*9]);
+  }
+  const p=pts=>pts.map(v=>project(v[0],v[1],v[2]).map(n=>n.toFixed(1)).join(",")).join(" ");
+  const topPts=top.map((v,i)=>project(v[0],v[1],v[2]));
+  const faceTop=top.map(v=>project(v[0],105,v[2]*.55));
+  const base=front.map(v=>project(v[0],v[1],v[2]-h*9));
+  let mesh="";
+  for(let i=0;i<12;i++){
+    const a=faceTop[i],b=faceTop[i+1],c=base[i+1],d=base[i];
+    const shade=65+(i*13)%35;
+    mesh+=`<polygon points="${[a,b,c,d].map(q=>q.join(",")).join(" ")}" fill="rgb(${shade},${shade+4},${shade+7})" stroke="#343b40" stroke-width="1.5"/>`;
+  }
+  let strata="";
+  for(let k=1;k<=5;k++){
+    const line=front.map((v,i)=>project(v[0],v[1],v[2]-h*9*k/6));
+    strata+=`<polyline points="${line.map(q=>q.join(",")).join(" ")}" fill="none" stroke="#252c30" stroke-width="2" opacity=".75"/>`;
+  }
+  const holes=furos.map(f=>{
+    const x=((f.x/1200)-.5)*470, y=((f.y/760)-.5)*150;
+    const q=project(x,-108,y*.12+7);
+    return `<ellipse cx="${q[0]}" cy="${q[1]}" rx="5" ry="3" fill="#171b1e" stroke="#f2c400" stroke-width="1.5"/>`;
+  }).join("");
+  const topPoly=topPts.map(q=>q.join(",")).join(" ")+ " "+faceTop.slice().reverse().map(q=>q.join(",")).join(" ");
+  svg.setAttribute("viewBox","0 0 800 560");
+  svg.innerHTML=`
+    <defs>
+      <linearGradient id="rockTop" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#aeb3b5"/><stop offset=".45" stop-color="#777f83"/><stop offset="1" stop-color="#4b5358"/></linearGradient>
+      <linearGradient id="rockFace" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#858d91"/><stop offset="1" stop-color="#343b40"/></linearGradient>
+      <filter id="rockTexture"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="8"/><feColorMatrix values=".45 0 0 0 .25 .45 0 0 0 .27 .45 0 0 0 .29 0 0 0 .22 0"/></filter>
+    </defs>
+    <rect width="800" height="560" fill="#171c20"/>
+    <polygon points="${topPoly}" fill="url(#rockTop)" stroke="#c1c6c8" stroke-width="2"/>
+    <polygon points="${p(front)} ${base.slice().reverse().map(q=>q.join(",")).join(" ")}" fill="url(#rockFace)" stroke="#a1a8ac" stroke-width="2"/>
+    ${mesh}${strata}
+    <polygon points="${topPoly}" filter="url(#rockTexture)" opacity=".28"/>
+    <polyline points="${topPts.map(q=>q.join(",")).join(" ")}" fill="none" stroke="#d1d5d7" stroke-width="2"/>
+    ${holes}
+    <text x="24" y="32" fill="#f2c400" font-size="15" font-weight="700">MODELO 3D · MACIÇO ROCHOSO ESQUEMÁTICO</text>
+    <text x="24" y="54" fill="#c0c7cb" font-size="12">Altura informada: ${h} m · ${furos.length} furos representados</text>
   `;
-  svg.style.transform = `perspective(900px) rotateY(${rotacao}deg)`;
 }
 
 function abrirInspecao(id) {
@@ -126,7 +172,7 @@ export function telaCroqui() {
 }
 
 export function iniciarCroqui(voltar) {
- furos=[]; selecionado=null; modo="selecionar"; zoom=1; rotacao=0; desenho=[];
+ furos=[]; selecionado=null; modo="selecionar"; zoom=1; rotacao=0; 3dTilt=0; 3dZoom=1; desenho=[];
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
@@ -136,7 +182,7 @@ export function iniciarCroqui(voltar) {
  document.getElementById("excluir-furo").onclick=()=>{furos=furos.filter(f=>f.id!==selecionado);selecionado=null;renderizar();};
  document.getElementById("girar-esquerda").onclick=()=>{rotacao-=15;renderizar3D();};
  document.getElementById("girar-direita").onclick=()=>{rotacao+=15;renderizar3D();};
- document.getElementById("resetar-3d").onclick=()=>{rotacao=0;renderizar3D();};
+ document.getElementById("resetar-3d").onclick=()=>{rotacao=0;3dTilt=0;3dZoom=1;renderizar3D();};
  document.getElementById("fechar-modal").onclick=()=>document.getElementById("modal-furo").hidden=true;
  document.getElementById("cancelar-ficha").onclick=()=>document.getElementById("modal-furo").hidden=true;
  document.getElementById("salvar-ficha").onclick=salvarInspecao;
@@ -144,8 +190,8 @@ export function iniciarCroqui(voltar) {
  document.getElementById("exportar-json").onclick=exportarDados;
  document.getElementById("salvar-local").onclick=()=>{localStorage.setItem("blast-design-croqui",JSON.stringify({furos,campos:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","linhas","colunas","observacoes","conferente"].map(id=>[id,valor(id)]))}));alert("Rascunho salvo neste aparelho.");};
  document.getElementById("imprimir").onclick=()=>window.print();
- const svg=document.getElementById("planta-furos");
- const ponto=e=>{const r=svg.getBoundingClientRect();return {x:Math.max(30,Math.min(770,(e.clientX-r.left)/r.width*800)),y:Math.max(35,Math.min(425,(e.clientY-r.top)/r.height*460))};};
+ const svg=document.getElementById("planta-furos");\n const palco3d=document.getElementById("modelo-3d");\n palco3d.onpointerdown=e=>{drag3d=true;last3d={x:e.clientX,y:e.clientY};palco3d.setPointerCapture(e.pointerId);};\n palco3d.onpointermove=e=>{if(!drag3d||!last3d)return;rotacao+=(e.clientX-last3d.x)*.55;3dTilt=Math.max(-35,Math.min(35,3dTilt+(e.clientY-last3d.y)*.35));last3d={x:e.clientX,y:e.clientY};renderizar3D();};\n palco3d.onpointerup=palco3d.onpointercancel=()=>{drag3d=false;last3d=null;};\n palco3d.onwheel=e=>{e.preventDefault();3dZoom=Math.max(.65,Math.min(1.7,3dZoom+(e.deltaY<0?.08:-.08)));renderizar3D();};
+ const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
  svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="desenhar"||modo==="linha"){arrastando=true;inicioArrasto=p;desenho=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
  svg.onpointermove=e=>{if(!arrastando)return;const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
  svg.onpointerup=()=>{if(modo==="desenhar"||modo==="linha"){desenho=[];}arrastando=false;inicioArrasto=null;};
