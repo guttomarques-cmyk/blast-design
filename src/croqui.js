@@ -116,7 +116,10 @@ function renderizar() {
   document.getElementById("metros-executados").textContent=furos.reduce((a,f)=>a+(Number(f.executada)||0),0).toFixed(1)+" m";
   document.getElementById("furos-conferidos").textContent=furos.filter(f=>f.status==="Conferido").length;
   document.getElementById("furos-pendentes").textContent=furos.filter(f=>f.status!=="Conferido").length;
-  document.getElementById("legenda-categorias").innerHTML=Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${v.nome}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
+  const legenda=Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${v.nome}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
+  document.getElementById("legenda-categorias").innerHTML=legenda;
+  const leg2=document.getElementById("legenda-categorias-2");if(leg2)leg2.innerHTML=legenda;
+  const totalCat=document.getElementById("quantitativo-categorias");if(totalCat)totalCat.innerHTML=Object.entries(CATEGORIAS).map(([k,v])=>`<div><i style="background:${v.cor}"></i><span>${esc(v.nome)}</span><b>${furos.filter(f=>f.categoria===k).length}</b></div>`).join("");
   renderizar3D();
 }
 
@@ -187,6 +190,7 @@ function abrirInspecao(id) {
   document.getElementById("campo-categoria").value=f.categoria;
   document.getElementById("campo-status").value=f.status;
   document.getElementById("campo-observacao").value=f.observacao;
+  document.getElementById("diferenca-furo").textContent="Diferença entre profundidades: "+(f.executada!==""?(Number(f.executada)-Number(f.prevista)).toFixed(2)+" m":"—");
   document.getElementById("modal-furo").hidden=false;
   renderizar();
 }
@@ -196,13 +200,51 @@ function salvarInspecao() {
   if (!f) return;
   f.prevista=numero("campo-prevista"); f.executada=valor("campo-executada");
   f.categoria=valor("campo-categoria"); f.status=valor("campo-status"); f.observacao=valor("campo-observacao");
-  document.getElementById("modal-furo").hidden=true; renderizar();
+  if(f.executada!=="" && Number(f.executada)>=0) f.diferenca=Number(f.executada)-Number(f.prevista);
+  registrarRevisao("Conferência do furo "+f.id+" atualizada");
+  document.getElementById("modal-furo").hidden=true; salvarCroquiSilencioso(); renderizar();
 }
 
 function exportarDados() {
   const dados={identificacao:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)])), linhasConfiguradas, furos};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="croqui-blast-design.json"; a.click(); URL.revokeObjectURL(a.href);
+}
+
+
+function salvarCroquiSilencioso(){
+  const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)]));
+  localStorage.setItem("blast-design-croqui",JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,atualizado:new Date().toISOString()}));
+}
+function registrarRevisao(acao){
+  const chave="blast-design-croqui-historico";
+  let hist=[];try{hist=JSON.parse(localStorage.getItem(chave)||"[]")}catch{}
+  const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)]));
+  hist.unshift({id:Date.now(),data:new Date().toISOString(),responsavel:valor("responsavel")||"Não informado",acao,furos:JSON.parse(JSON.stringify(furos)),campos});
+  localStorage.setItem(chave,JSON.stringify(hist.slice(0,100)));
+  renderizarHistorico();
+}
+function renderizarHistorico(){
+  const alvo=document.getElementById("historico-revisoes");if(!alvo)return;
+  let hist=[];try{hist=JSON.parse(localStorage.getItem("blast-design-croqui-historico")||"[]")}catch{}
+  alvo.innerHTML=hist.length?hist.map((h,i)=>`<div class="bd-history-row"><span><b>Rev. ${hist.length-i}</b> · ${esc(new Date(h.data).toLocaleString("pt-BR"))}<small>${esc(h.responsavel)} — ${esc(h.acao)}</small></span><button type="button" class="bd-btn bd-muted" data-revision="${h.id}">Consultar / restaurar</button></div>`).join(""):"<p class='bd-hint'>Nenhuma revisão registrada ainda.</p>";
+  alvo.querySelectorAll("[data-revision]").forEach(b=>b.onclick=()=>{const h=hist.find(x=>String(x.id)===b.dataset.revision);if(!h)return;if(!confirm("Carregar esta versão anterior? Os dados atuais serão substituídos. Salve uma revisão antes, se necessário."))return;furos=JSON.parse(JSON.stringify(h.furos||[]));Object.entries(h.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});selecionado=null;registrarRevisao("Restauração da revisão "+new Date(h.data).toLocaleString("pt-BR"));salvarCroquiSilencioso();renderizar();});
+}
+function gerarRelatorioPDF(){
+  const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","conferente","observacoes"].map(id=>[id,valor(id)]));
+  const clone=document.getElementById("planta-furos").cloneNode(true);
+  const paginas=[];for(let i=0;i<furos.length;i+=24)paginas.push(furos.slice(i,i+24));
+  const escHtml=s=>esc(s).replace(/\n/g,"<br>");
+  const cabecalho=`<header><h1>CROQUI DE PERFURAÇÃO</h1><b>${escHtml(campos.unidade||"UNIDADE NÃO INFORMADA")}</b><p>${escHtml(campos.bancada)} · Frente: ${escHtml(campos.frente)} · Data: ${escHtml(campos.data)}</p><p>Código: ${escHtml(campos.codigo)} · Material: ${escHtml(campos.material)} · Responsável: ${escHtml(campos.responsavel)}</p></header>`;
+  const legenda=Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${esc(v.nome)}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
+  const primeira=`<section class="page cover">${cabecalho}<h2>Representação gráfica — vista superior</h2><div class="drawing">${clone.outerHTML}</div><div class="legend">${legenda}</div><div class="summary"><b>Total: ${furos.length}</b><b>Conferidos: ${furos.filter(f=>f.status==="Conferido").length}</b><b>Pendentes: ${furos.filter(f=>f.status!=="Conferido").length}</b><b>Previsto: ${furos.reduce((a,f)=>a+(Number(f.prevista)||0),0).toFixed(1)} m</b><b>Executado: ${furos.reduce((a,f)=>a+(Number(f.executada)||0),0).toFixed(1)} m</b></div><p><b>Conferente:</b> ${escHtml(campos.conferente)}　<b>Observações:</b> ${escHtml(campos.observacoes)}</p><p class="sign">Responsável: __________________________________　Conferência: __________________________________</p></section>`;
+  const tabelas=paginas.map((grupo,i)=>`<section class="page"><h2>Conferência individual dos furos — página ${i+1} de ${paginas.length}</h2><table><thead><tr><th>Furo</th><th>Prevista (m)</th><th>Executada (m)</th><th>Diferença (m)</th><th>Categoria</th><th>Situação</th><th>Observações</th></tr></thead><tbody>${grupo.map(f=>`<tr><td>${f.id}</td><td>${esc(f.prevista)}</td><td>${esc(f.executada)}</td><td>${f.executada!==""?(Number(f.executada)-Number(f.prevista)).toFixed(2):"—"}</td><td>${esc(CATEGORIAS[f.categoria]?.nome||f.categoria)}</td><td>${esc(f.status)}</td><td>${esc(f.observacao)}</td></tr>`).join("")}</tbody></table></section>`).join("");
+  const extensas=furos.filter(f=>(f.observacao||"").length>90);
+  const complemento=extensas.length?`<section class="page"><h2>Observações complementares</h2>${extensas.map(f=>`<article><b>Furo ${f.id}</b><p>${escHtml(f.observacao)}</p></article>`).join("")}</section>`:"";
+  const nome=`CROQUI - ${(campos.unidade||"UNIDADE").replace(/[^a-z0-9]+/gi,"-")} - ${campos.data||new Date().toISOString().slice(0,10)} - REV ${(JSON.parse(localStorage.getItem("blast-design-croqui-historico")||"[]").length+1)}.pdf`;
+  const w=window.open("","_blank");if(!w){alert("Permita a abertura de janelas para gerar o PDF.");return;}
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:10px Arial;color:#182027;margin:0}.page{page-break-after:always;min-height:180mm;position:relative}.page:last-child{page-break-after:auto}h1{font-size:22px;margin:0 0 5px}h2{font-size:15px;margin:8px 0}header{border-bottom:2px solid #d1a900;padding-bottom:8px;margin-bottom:10px}header p{margin:3px 0}.drawing{height:105mm;border:1px solid #bbc2c7;background:#171c20;display:flex;align-items:center;justify-content:center}.drawing svg{width:100%;height:100%;max-height:105mm}.legend,.summary{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:9px;height:9px;border-radius:50%;display:inline-block}.summary{font-size:11px;background:#eef1f2;padding:8px}table{border-collapse:collapse;width:100%;font-size:9px}th,td{border:1px solid #9da7ad;padding:5px;text-align:left;vertical-align:top}th{background:#e8ecee}td:nth-child(1),td:nth-child(2),td:nth-child(3),td:nth-child(4){text-align:center}article{border-bottom:1px solid #bbb;padding:5px 0}.sign{margin-top:18px}.no-break{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${primeira}${tabelas}${complemento}<script>window.onload=()=>{document.title=${JSON.stringify(nome)};window.print()}<\/script></body></html>`);
+  w.document.close();
 }
 
 export function telaCroqui() {
@@ -220,10 +262,11 @@ export function telaCroqui() {
    <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo desenho livre, arraste o dedo ou mouse.</p></div>
    <div id="vista-3d" hidden><div class="bd-canvas-wrap bd-3d-wrap"><svg id="modelo-3d" viewBox="0 0 600 390" role="img" aria-label="Modelo tridimensional esquemático da bancada"></svg></div><div class="bd-actions"><button class="bd-btn bd-muted" id="girar-esquerda">Girar à esquerda</button><button class="bd-btn bd-muted" id="girar-direita">Girar à direita</button><button class="bd-btn bd-muted" id="zoom3d-menos">− Aproximar</button><button class="bd-btn bd-muted" id="zoom3d-mais">＋ Afastar</button><button class="bd-btn bd-muted" id="resetar-3d">Vista inicial</button></div><p class="bd-hint">Modelo geométrico esquemático gerado com altura da bancada e distribuição dos furos cadastrados. Não substitui levantamento topográfico ou modelo geológico medido.</p></div>
   </div>
-  <div class="bd-panel"><h2>3. Categorias e conferência</h2><p>Selecione um furo no desenho para abrir sua ficha individual, registrar profundidade executada, categoria, observações e status.</p><div class="bd-legend" id="legenda-categorias-2"></div><button class="bd-btn bd-muted" id="imprimir">Imprimir / salvar em PDF</button></div>
+  <div class="bd-panel"><h2>3. Categorias e conferência</h2><p>Selecione um furo no desenho para abrir sua ficha individual, registrar profundidade executada, categoria, observações e status.</p><div class="bd-legend" id="legenda-categorias-2"></div><div id="quantitativo-categorias" class="bd-category-counts"></div><button class="bd-btn bd-muted" id="imprimir">Gerar relatório A4 paisagem / salvar em PDF</button></div>
+  <div class="bd-panel"><h2>4. Histórico de revisões</h2><p>As revisões registram data, responsável e alterações realizadas neste aparelho.</p><div id="historico-revisoes"></div></div>
   <div class="bd-disclaimer">Ferramenta de registro, documentação e conferência. A representação é esquemática e não substitui análise, validação ou aprovação por profissional legalmente habilitado.</div>
  </section>
- <div class="bd-modal" id="modal-furo" hidden><div class="bd-modal-card"><div class="bd-modal-head"><h2>Ficha individual do furo</h2><button class="bd-close" id="fechar-modal">×</button></div><label>Número do furo<input id="campo-furo" disabled></label><div class="bd-form-grid"><label>Profundidade prevista (m)<input id="campo-prevista" type="number" step=".1"></label><label>Profundidade executada (m)<input id="campo-executada" type="number" step=".1"></label><label>Categoria<select id="campo-categoria"><option value="normal">Normal</option><option value="conferido">Conferido</option><option value="pendente">Pendente</option><option value="especial">Atenção</option></select></label><label>Status<select id="campo-status"><option>Pendente</option><option>Conferido</option></select></label><label class="bd-wide">Observações<textarea id="campo-observacao" rows="3"></textarea></label></div><p id="diferenca-furo" class="bd-hint">Diferença entre profundidades: —</p><div class="bd-actions"><button class="bd-btn" id="salvar-ficha">Salvar conferência</button><button class="bd-btn bd-muted" id="cancelar-ficha">Cancelar</button></div></div></div>
+ <div class="bd-modal" id="modal-furo" hidden><div class="bd-modal-card"><div class="bd-modal-head"><h2>Ficha individual do furo</h2><button class="bd-close" id="fechar-modal">×</button></div><label>Número do furo<input id="campo-furo" disabled></label><div class="bd-form-grid"><label>Profundidade prevista (m)<input id="campo-prevista" type="number" step=".1"></label><label>Profundidade executada (m)<input id="campo-executada" type="number" step=".1"></label><label>Categoria<select id="campo-categoria"><option value="normal">Normal</option><option value="conferido">Conferido</option><option value="pendente">Pendente</option><option value="especial">Atenção</option></select></label><label>Status<select id="campo-status"><option>Pendente</option><option>Conferido</option></select></label><label class="bd-wide">Observações individuais<textarea id="campo-observacao" rows="3"></textarea></label></div><p id="diferenca-furo" class="bd-hint">Diferença entre profundidades: —</p><div class="bd-actions"><button class="bd-btn" id="salvar-ficha">Salvar conferência</button><button class="bd-btn bd-muted" id="cancelar-ficha">Cancelar</button></div></div></div>
  `;
 }
 
@@ -232,13 +275,13 @@ export function iniciarCroqui(voltar) {
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
- document.getElementById("gerar-furos").onclick=gerarPorLinha; 
+ document.getElementById("gerar-furos").onclick=()=>{gerarPorLinha();salvarCroquiSilencioso();registrarRevisao("Malha de furos gerada/atualizada");}; 
  renderizarLinhas();renderizarTempos(); 
  document.getElementById("adicionar-linha").onclick=()=>{if(linhasConfiguradas.length>=30)return alert("Limite de 30 linhas por croqui.");linhasConfiguradas.push(8);renderizarLinhas();}; 
  document.getElementById("modo-pintura").onclick=()=>{pintandoTempo=!pintandoTempo;modo=pintandoTempo?"pintar":"selecionar";document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);};
  document.getElementById("zoom-mais").onclick=()=>{zoom=Math.min(1.8,zoom+.1);renderizar();};
  document.getElementById("zoom-menos").onclick=()=>{zoom=Math.max(.6,zoom-.1);renderizar();};
- document.getElementById("excluir-furo").onclick=()=>{furos=furos.filter(f=>f.id!==selecionado);selecionado=null;renderizar();};
+ document.getElementById("excluir-furo").onclick=()=>{if(!selecionado)return alert("Selecione um furo para excluir.");if(!confirm("Excluir o furo selecionado?"))return;const id=selecionado;furos=furos.filter(f=>f.id!==id);selecionado=null;registrarRevisao("Furo "+id+" excluído");salvarCroquiSilencioso();renderizar();};
  document.getElementById("girar-esquerda").onclick=()=>{rotacao-=15;renderizar3D();};
  document.getElementById("girar-direita").onclick=()=>{rotacao+=15;renderizar3D();};
  document.getElementById("zoom3d-mais").onclick=()=>{zoom3d=Math.min(1.7,zoom3d+.12);renderizar3D();};
@@ -249,8 +292,10 @@ export function iniciarCroqui(voltar) {
  document.getElementById("salvar-ficha").onclick=salvarInspecao;
  document.getElementById("campo-executada").oninput=()=>{const f=furos.find(x=>x.id===selecionado);const v=Number(valor("campo-executada"));document.getElementById("diferenca-furo").textContent="Diferença entre profundidades: "+(valor("campo-executada")!==""?(v-Number(valor("campo-prevista"))).toFixed(2)+" m":"—");};
  document.getElementById("exportar-json").onclick=exportarDados;
- document.getElementById("salvar-local").onclick=()=>{localStorage.setItem("blast-design-croqui",JSON.stringify({furos,linhasConfiguradas,campos:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)]))}));alert("Rascunho salvo neste aparelho.");};
- document.getElementById("imprimir").onclick=()=>window.print();
+ document.getElementById("salvar-local").onclick=()=>{salvarCroquiSilencioso();registrarRevisao("Croqui salvo manualmente");alert("Rascunho salvo neste aparelho.");};
+ document.getElementById("imprimir").onclick=gerarRelatorioPDF;
+ renderizarHistorico();
+ document.getElementById("salvar-local").onclick=()=>{salvarCroquiSilencioso();registrarRevisao("Croqui salvo manualmente");alert("Croqui salvo neste aparelho e revisão registrada.");};
  const svg=document.getElementById("planta-furos");
  const palco3d=document.getElementById("modelo-3d");
  palco3d.onpointerdown=e=>{arrastando3d=true;ultimo3d={x:e.clientX,y:e.clientY};palco3d.setPointerCapture(e.pointerId);};
@@ -259,9 +304,9 @@ export function iniciarCroqui(voltar) {
  palco3d.onwheel=e=>{e.preventDefault();zoom3d=Math.max(.65,Math.min(1.7,zoom3d+(e.deltaY<0?.08:-.08)));renderizar3D();};
  const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
  svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="pintar"&&alvo){pintarFuro(Number(alvo.dataset.hole));arrastando=true;svg.setPointerCapture(e.pointerId);return;}if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="desenhar"||modo==="linha"){arrastando=true;inicioArrasto=p;desenho=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
- svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
- svg.onpointerup=()=>{if(modo==="desenhar"||modo==="linha"){desenho=[];}arrastando=false;inicioArrasto=null;};
+ svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
+ svg.onpointerup=()=>{if(modo==="desenhar"||modo==="linha"){if(desenho.length>1){const pontos=desenho;desenho=pontos;salvarCroquiSilencioso();}}arrastando=false;inicioArrasto=null;};
  const salvo=localStorage.getItem("blast-design-croqui");
- if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
- renderizar();
+ if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
+ renderizarHistorico();renderizar();
 }
