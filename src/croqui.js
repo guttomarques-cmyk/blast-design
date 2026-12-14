@@ -9,7 +9,7 @@ let furos = [];
 let selecionado = null;
 let modo = "selecionar";
 let zoom = 1;
-let rotacao = 0;\nlet 3dTilt = 0;\nlet 3dZoom = 1;\nlet drag3d = false;\nlet last3d = null;
+let rotacao = 0;\nlet tilt3d = 0;\nlet zoom3d = 1;\nlet arrastando3d = false;\nlet ultimo3d = null;
 let desenho = [];
 let arrastando = false;
 let inicioArrasto = null;
@@ -67,7 +67,7 @@ function renderizar() {
 function renderizar3D() {
   const svg=document.getElementById("modelo-3d"); if(!svg)return;
   const h=Math.max(4,Number(valor("altura-bancada"))||12);
-  const rot=rotacao*Math.PI/180, tilt=3dTilt*Math.PI/180, scale=3dZoom;
+  const rot=rotacao*Math.PI/180, tilt=tilt3d*Math.PI/180, scale=zoom3d;
   const project=(x,y,z)=>{
     const xr=x*Math.cos(rot)-y*Math.sin(rot), yr=x*Math.sin(rot)+y*Math.cos(rot);
     const yy=yr*Math.cos(tilt)-z*Math.sin(tilt);
@@ -172,7 +172,7 @@ export function telaCroqui() {
 }
 
 export function iniciarCroqui(voltar) {
- furos=[]; selecionado=null; modo="selecionar"; zoom=1; rotacao=0; 3dTilt=0; 3dZoom=1; desenho=[];
+ furos=[]; selecionado=null; modo="selecionar"; zoom=1; rotacao=0; tilt3d=0; zoom3d=1; desenho=[];
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
@@ -182,7 +182,7 @@ export function iniciarCroqui(voltar) {
  document.getElementById("excluir-furo").onclick=()=>{furos=furos.filter(f=>f.id!==selecionado);selecionado=null;renderizar();};
  document.getElementById("girar-esquerda").onclick=()=>{rotacao-=15;renderizar3D();};
  document.getElementById("girar-direita").onclick=()=>{rotacao+=15;renderizar3D();};
- document.getElementById("resetar-3d").onclick=()=>{rotacao=0;3dTilt=0;3dZoom=1;renderizar3D();};
+ document.getElementById("resetar-3d").onclick=()=>{rotacao=0;tilt3d=0;zoom3d=1;renderizar3D();};
  document.getElementById("fechar-modal").onclick=()=>document.getElementById("modal-furo").hidden=true;
  document.getElementById("cancelar-ficha").onclick=()=>document.getElementById("modal-furo").hidden=true;
  document.getElementById("salvar-ficha").onclick=salvarInspecao;
@@ -190,7 +190,7 @@ export function iniciarCroqui(voltar) {
  document.getElementById("exportar-json").onclick=exportarDados;
  document.getElementById("salvar-local").onclick=()=>{localStorage.setItem("blast-design-croqui",JSON.stringify({furos,campos:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","linhas","colunas","observacoes","conferente"].map(id=>[id,valor(id)]))}));alert("Rascunho salvo neste aparelho.");};
  document.getElementById("imprimir").onclick=()=>window.print();
- const svg=document.getElementById("planta-furos");\n const palco3d=document.getElementById("modelo-3d");\n palco3d.onpointerdown=e=>{drag3d=true;last3d={x:e.clientX,y:e.clientY};palco3d.setPointerCapture(e.pointerId);};\n palco3d.onpointermove=e=>{if(!drag3d||!last3d)return;rotacao+=(e.clientX-last3d.x)*.55;3dTilt=Math.max(-35,Math.min(35,3dTilt+(e.clientY-last3d.y)*.35));last3d={x:e.clientX,y:e.clientY};renderizar3D();};\n palco3d.onpointerup=palco3d.onpointercancel=()=>{drag3d=false;last3d=null;};\n palco3d.onwheel=e=>{e.preventDefault();3dZoom=Math.max(.65,Math.min(1.7,3dZoom+(e.deltaY<0?.08:-.08)));renderizar3D();};
+ const svg=document.getElementById("planta-furos");\n const palco3d=document.getElementById("modelo-3d");\n palco3d.onpointerdown=e=>{arrastando3d=true;ultimo3d={x:e.clientX,y:e.clientY};palco3d.setPointerCapture(e.pointerId);};\n palco3d.onpointermove=e=>{if(!arrastando3d||!ultimo3d)return;rotacao+=(e.clientX-ultimo3d.x)*.55;tilt3d=Math.max(-35,Math.min(35,tilt3d+(e.clientY-ultimo3d.y)*.35));ultimo3d={x:e.clientX,y:e.clientY};renderizar3D();};\n palco3d.onpointerup=palco3d.onpointercancel=()=>{arrastando3d=false;ultimo3d=null;};\n palco3d.onwheel=e=>{e.preventDefault();zoom3d=Math.max(.65,Math.min(1.7,zoom3d+(e.deltaY<0?.08:-.08)));renderizar3D();};
  const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
  svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="desenhar"||modo==="linha"){arrastando=true;inicioArrasto=p;desenho=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
  svg.onpointermove=e=>{if(!arrastando)return;const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
