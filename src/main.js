@@ -1,39 +1,28 @@
-import "./style.css";
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 
 const app = document.getElementById("app");
 const painel = document.getElementById("painel-original");
-
-if (!app || !painel) {
-  console.error("BLAST DESIGN: estrutura principal não encontrada.");
-} else {
-  function abrirCroqui() {
-    painel.hidden = true;
-    app.innerHTML = telaCroqui();
-    iniciarCroqui(voltarPainel);
-    window.scrollTo(0, 0);
-  }
-
-  function voltarPainel() {
-    app.innerHTML = "";
-    painel.hidden = false;
-    window.scrollTo(0, 0);
-  }
-
-  document.querySelectorAll(".module").forEach((card) => {
-    const titulo = card.querySelector("h3")?.textContent?.trim();
-    if (titulo === "Croqui de Perfuração") {
-      card.classList.add("module-clickable");
-      card.setAttribute("role", "button");
-      card.setAttribute("tabindex", "0");
-      card.setAttribute("aria-label", "Abrir módulo Croqui de Perfuração");
-      card.addEventListener("click", abrirCroqui);
-      card.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          abrirCroqui();
-        }
-      });
-    }
-  });
+const CAMPOS = {
+  "Projetos": [["nome","Nome do projeto"],["cliente","Cliente"],["unidade","Unidade/pedreira"],["responsavel","Responsável técnico"],["data","Data","date"],["descricao","Descrição","textarea"]],
+  "Bancadas": [["codigo","Código da bancada"],["projeto","Projeto relacionado"],["altura","Altura (m)","number"],["material","Material rochoso"],["frente","Identificação da frente"],["observacoes","Observações","textarea"]],
+  "Perfuração": [["bancada","Bancada"],["data","Data","date"],["equipamento","Equipamento/perfuratriz"],["diametro","Diâmetro (pol.)"],["profundidade","Profundidade (m)","number"],["quantidade","Quantidade de furos","number"],["responsavel","Responsável"],["observacoes","Observações","textarea"]],
+  "Carregamento": [["bancada","Bancada"],["data","Data","date"],["responsavel","Responsável"],["produto","Produto/material"],["quantidade","Quantidade de furos","number"],["observacoes","Registro técnico / observações","textarea"]],
+  "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["contato","Contato"],["permissao","Perfil/permissão"]],
+  "Projeto Visual 2D e 3D": [["bancada","Bancada relacionada"],["altura","Altura da bancada (m)","number"],["largura","Largura da frente (m)","number"],["comprimento","Comprimento (m)","number"],["observacoes","Características e observações","textarea"]],
+  "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["observacoes","Observações","textarea"]]
+};
+const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const key = name => "blast-design-registros-"+name;
+function voltar(){app.innerHTML="";painel.hidden=false;window.scrollTo(0,0);}
+function campo([id,label,type="text"]){return type==="textarea"?`<label class="app-field">${label}<textarea name="${id}" rows="2"></textarea></label>`:`<label class="app-field">${label}<input name="${id}" type="${type}"></label>`;}
+function ler(name){try{return JSON.parse(localStorage.getItem(key(name))||"[]")}catch{return []}}
+function renderLista(name,items){const target=document.getElementById("registros");if(!target)return;target.innerHTML=items.length?`<table class="app-table"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id");return `<tr><td>${i+1}</td><td>${esc(fields.slice(0,3).map(([k,v])=>v).filter(Boolean).join(" • "))}</td><td><button class="app-btn secondary" data-delete="${i}">Excluir</button></td></tr>`}).join("")}</tbody></table>`:'<div class="app-empty">Nenhum registro cadastrado ainda.</div>';target.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{const data=ler(name);data.splice(Number(b.dataset.delete),1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,data);});}
+function abrirModulo(name){
+ if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar);window.scrollTo(0,0);return;}
+ if(name==="Relatórios"){painel.hidden=true;const names=Object.keys(CAMPOS);app.innerHTML=`<section class="app-page"><button class="app-btn secondary" id="back">← Painel principal</button><h1>Relatórios</h1><p>Resumo dos registros armazenados neste aparelho.</p><div class="app-panel"><div class="app-grid">${names.map(n=>`<div><strong>${n}</strong><p>${ler(n).length} registro(s)</p></div>`).join("")}</div><div class="app-actions"><button class="app-btn" id="print">Imprimir / salvar PDF</button><button class="app-btn secondary" id="export">Exportar backup completo (JSON)</button></div></div></section>`;document.getElementById("back").onclick=voltar;document.getElementById("print").onclick=()=>window.print();document.getElementById("export").onclick=()=>{const all=Object.fromEntries(names.map(n=>[n,ler(n)]));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:"application/json"}));a.download="backup-blast-design.json";a.click();URL.revokeObjectURL(a.href);};window.scrollTo(0,0);return;}
+ const fields=CAMPOS[name]||[];painel.hidden=true;
+ app.innerHTML=`<section class="app-page"><button class="app-btn secondary" id="back">← Painel principal</button><h1>${esc(name)}</h1><p>Cadastro e controle técnico. Os registros ficam salvos neste aparelho.</p><div class="app-panel"><h2>Novo registro</h2><form id="form-registro"><div class="app-grid">${fields.map(campo).join("")}</div><div class="app-actions"><button class="app-btn" type="submit">Salvar registro</button><button class="app-btn secondary" type="reset">Limpar campos</button></div></form></div><div class="app-panel"><h2>Registros cadastrados</h2><div id="registros"></div></div></section>`;
+ document.getElementById("back").onclick=voltar;document.getElementById("form-registro").onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget).entries());if(!Object.values(data).some(v=>String(v).trim())){alert("Preencha pelo menos um campo.");return;}const items=ler(name);items.push(data);localStorage.setItem(key(name),JSON.stringify(items));e.currentTarget.reset();renderLista(name,items);};renderLista(name,ler(name));window.scrollTo(0,0);
 }
+if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");}
+else{document.querySelectorAll("[data-module]").forEach(card=>{card.setAttribute("role","button");card.setAttribute("tabindex","0");card.onclick=()=>abrirModulo(card.dataset.module);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirModulo(card.dataset.module);}};});}
