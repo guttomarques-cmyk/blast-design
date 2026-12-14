@@ -5,7 +5,7 @@ const BLAST_CONFIG = {
 
   supabase: {
     url: "https://biqsdwzdkxdyqkzvaalr.supabase.co",
-    publishableKey: ""
+    publishableKey: "sb_publishable_PrnCqnN55xOs7cu6JeMeTA_qryYhcln"
   }
 };
 
