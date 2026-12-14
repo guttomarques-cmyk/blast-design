@@ -48,7 +48,7 @@ function renderizarTempos() {
   alvo.innerHTML=Object.entries(TEMPOS_LIGACAO).map(([ms,t])=>`<button type="button" class="bd-time-choice ${tempoAtivo===ms?"active":""}" data-time="${ms}"><i style="background:${t.cor}"></i>${t.nome}</button>`).join("")+`<button type="button" class="bd-time-choice bd-time-clear" data-time="limpar">Limpar tempo</button>`;
   alvo.querySelectorAll("[data-time]").forEach(b=>b.onclick=()=>{
     tempoAtivo=b.dataset.time;
-    pintandoTempo=true;
+    pintandoTempo=true;modo="pintar";
     document.querySelectorAll("[data-time]").forEach(x=>x.classList.toggle("active",x===b));
     document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);
   });
