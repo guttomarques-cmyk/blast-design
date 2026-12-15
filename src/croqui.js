@@ -392,9 +392,8 @@ export function telaCroqui() {
  `;
 }
 
-export async function iniciarCroqui(voltar, projetoId=null) {
- const {data:{user}}=await supabase.auth.getUser();
- usuarioCroquiId=user?.id||"local";
+export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
+ usuarioCroquiId=usuarioId||"local";
  projetoCroquiId=projetoId||null;
  const legadoCroqui=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
  const legadoHistorico=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
