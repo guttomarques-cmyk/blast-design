@@ -35,6 +35,7 @@ let tempoAtivo = "17";
 let pintandoTempo = false;
 let linhasConfiguradas = [8,8,8,8];
 let fotoBancada = "";
+let croquiLimpo = false;
 
 function renderizarLinhas() {
   const alvo=document.getElementById("config-linhas");
@@ -70,6 +71,7 @@ function pintarFuro(id) {
 function gerarPorLinha() {
   // Mantém cada quantidade configurada em sua própria fileira, formando a malha da bancada.
   furos=[];
+  croquiLimpo=false;
   const margemX=90, margemY=110, passoX=48, passoY=48;
   linhasConfiguradas.forEach((q,r)=>{
     const quantidade=Math.max(0,Math.min(200,Math.floor(Number(q)||0)));
@@ -92,7 +94,7 @@ function renderizar() {
   const svg = document.getElementById("planta-furos");
   if (!svg) return;
   const larguraBase=1200, alturaBase=760, margem=90;
-  if (!furos.length) {
+  if (!furos.length && !croquiLimpo) {
     const quantidades=linhasConfiguradas.some(q=>Number(q)>0)?linhasConfiguradas:[8,8,8,8];
     const dx=48, dy=48, inicio=90, topo=110;
     quantidades.forEach((q,r)=>{
@@ -215,7 +217,7 @@ function calcularMaterial(){const n=furos.length,b=numero("afastamento"),e=numer
 
 function salvarCroquiSilencioso(){
   const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","densidade-rocha","fator-empolamento","observacoes","conferente"].map(id=>[id,valor(id)]));
-  localStorage.setItem("blast-design-croqui",JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,fotoBancada,atualizado:new Date().toISOString()}));
+  localStorage.setItem("blast-design-croqui",JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,fotoBancada,croquiLimpo,atualizado:new Date().toISOString()}));
 }
 function registrarRevisao(acao){
   const chave="blast-design-croqui-historico";
@@ -257,7 +259,7 @@ export function telaCroqui() {
    <label>Responsável<input id="responsavel"></label><label>Material rochoso<input id="material" placeholder="Ex.: Basalto"></label><label>Código do croqui<input id="codigo"></label><label>Responsável pela conferência<input id="conferente"></label>
    <label>Altura da bancada (m)<input id="altura-bancada" type="number" min="0" step=".1" value="12"></label><label>Profundidade prevista (m)<input id="profundidade" type="number" min="0" step=".1" value="10"></label><label>Afastamento (m)<input id="afastamento" type="number" min="0" step=".1" value="3"></label><label>Espaçamento (m)<input id="espacamento" type="number" min="0" step=".1" value="3"></label><label>Densidade da rocha (t/m³)<input id="densidade-rocha" type="number" min="0" step=".01" placeholder="Ex.: 2,70"></label><label>Empolamento estimado (%)<input id="fator-empolamento" type="number" min="0" max="200" step="1" placeholder="Informe o fator"></label><div class="bd-wide"><div class="bd-row-head"><strong>Quantidade de furos por linha</strong><button type="button" class="bd-btn bd-muted" id="adicionar-linha">＋ Adicionar linha</button></div><div id="config-linhas" class="bd-row-config"></div><p class="bd-hint">Informe separadamente quantos furos existem em cada linha. Linhas podem ter quantidades diferentes.</p></div>
    <label class="bd-wide">Foto de referência da bancada<input id="foto-bancada" type="file" accept="image/*"><small class="bd-hint">A foto ajuda na referência visual; não substitui levantamento topográfico.</small><div id="foto-bancada-preview" class="bd-photo-preview"></div></label><label class="bd-wide">Observações gerais<textarea id="observacoes" rows="2"></textarea></label>
-  </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button></div><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
+  </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button><button class="bd-btn bd-danger" id="limpar-croqui">🗑 Limpar croqui</button></div><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
   <div class="bd-panel"><h2>Estimativa de material desmontado</h2><div class="bd-stats bd-material-stats"><div><small>Volume in situ</small><strong id="resultado-volume-insitu">—</strong></div><div><small>Tonelagem estimada</small><strong id="resultado-toneladas">—</strong></div><div><small>Volume empolado</small><strong id="resultado-volume-empolado">—</strong></div></div><p id="aviso-calculo-material" class="bd-hint">Preencha a malha, altura e densidade para calcular.</p></div><div class="bd-stats"><div><small>Total de furos</small><strong id="total-furos">0</strong></div><div><small>Selecionados</small><strong id="total-selecionados">0</strong></div><div><small>Metros previstos</small><strong id="metros-previstos">0 m</strong></div><div><small>Metros executados</small><strong id="metros-executados">0 m</strong></div><div><small>Conferidos</small><strong id="furos-conferidos">0</strong></div><div><small>Pendentes</small><strong id="furos-pendentes">0</strong></div></div>
   <div class="bd-panel"><div class="bd-panel-head"><div><h2>2. Visualização da bancada</h2><p>Um único croqui com alternância entre vista superior 2D e modelo 3D.</p></div><div class="bd-tabs"><button class="bd-tab active" data-view="2d">2D</button><button class="bd-tab" data-view="3d">3D</button></div></div>
    <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha furo a furo</button><button class="bd-btn bd-muted" id="desfazer-linha">↶ Desfazer última linha</button><button class="bd-btn bd-muted" data-mode="pan">Mover área</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo Linha furo a furo, toque no furo inicial e depois no final. Se errar, toque em Desfazer última linha para retirar o último traço. No desenho livre, arraste o dedo ou mouse.</p></div>
@@ -276,7 +278,8 @@ export function iniciarCroqui(voltar) {
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;furoInicialLinha=null;desenhoAtual=[];document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
- document.getElementById("gerar-furos").onclick=()=>{gerarPorLinha();salvarCroquiSilencioso();registrarRevisao("Malha de furos gerada/atualizada");}; 
+ document.getElementById("gerar-furos").onclick=()=>{gerarPorLinha();salvarCroquiSilencioso();registrarRevisao("Malha de furos gerada/atualizada");};
+ document.getElementById("limpar-croqui").onclick=()=>{if(!confirm("Limpar todo o desenho? Todos os furos, linhas de ligação e traços serão apagados. Os dados da bancada, parâmetros, foto e identificação serão mantidos."))return;furos=[];desenho=[];desenhoAtual=[];selecionado=null;furoInicialLinha=null;arrastando=false;inicioArrasto=null;croquiLimpo=true;zoom=1;panX=0;panY=0;modo="selecionar";pintandoTempo=false;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x.dataset.mode==="selecionar"));document.getElementById("modo-pintura").classList.remove("active");document.getElementById("modal-furo").hidden=true;salvarCroquiSilencioso();registrarRevisao("Croqui limpo: furos e desenhos removidos");renderizar();alert("Croqui limpo. Os dados da bancada e a foto de referência foram mantidos.");}; 
  renderizarLinhas();renderizarTempos();renderizarEditorCategorias(); 
  document.getElementById("adicionar-linha").onclick=()=>{if(linhasConfiguradas.length>=30)return alert("Limite de 30 linhas por croqui.");linhasConfiguradas.push(8);renderizarLinhas();}; 
  document.getElementById("modo-pintura").onclick=()=>{pintandoTempo=!pintandoTempo;modo=pintandoTempo?"pintar":"selecionar";document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);};
@@ -311,6 +314,6 @@ export function iniciarCroqui(voltar) {
  svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;if(modo==="pan"&&inicioArrasto){const dx=e.clientX-inicioArrasto.clientX,dy=e.clientY-inicioArrasto.clientY;panX-=dx/Math.max(.1,zoom);panY-=dy/Math.max(.1,zoom);inicioArrasto={clientX:e.clientX,clientY:e.clientY};renderizar();return;}const p=ponto(e);if(modo==="desenhar"){desenhoAtual.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}};
  svg.onpointerup=()=>{if(modo==="desenhar"){if(desenhoAtual.length>1){desenho.push(desenhoAtual.map(p=>({x:p.x,y:p.y})));salvarCroquiSilencioso();registrarRevisao("Desenho livre atualizado");}desenhoAtual=[];renderizar();}else if(modo==="selecionar"&&selecionado){salvarCroquiSilencioso();}arrastando=false;inicioArrasto=null;};
  const salvo=localStorage.getItem("blast-design-croqui");
- if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];if(desenho.length&&desenho[0]&&typeof desenho[0].x==="number")desenho=[desenho];desenhoAtual=[];fotoBancada=d.fotoBancada||"";renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
+ if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];croquiLimpo=d.croquiLimpo===true;linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];if(desenho.length&&desenho[0]&&typeof desenho[0].x==="number")desenho=[desenho];desenhoAtual=[];fotoBancada=d.fotoBancada||"";renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
  renderizarHistorico();renderizarEditorCategorias();renderizarFotoBancada();renderizar();
 }
