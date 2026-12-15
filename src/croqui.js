@@ -32,6 +32,7 @@ const TEMPOS_LIGACAO = {
 let tempoAtivo = "17";
 let pintandoTempo = false;
 let linhasConfiguradas = [8,8,8,8];
+let fotoBancada = "";
 
 function renderizarLinhas() {
   const alvo=document.getElementById("config-linhas");
@@ -123,6 +124,7 @@ function renderizar() {
   document.getElementById("metros-executados").textContent=furos.reduce((a,f)=>a+(Number(f.executada)||0),0).toFixed(1)+" m";
   document.getElementById("furos-conferidos").textContent=furos.filter(f=>f.status==="Conferido").length;
   document.getElementById("furos-pendentes").textContent=furos.filter(f=>f.status!=="Conferido").length;
+  calcularMaterial();
   const legenda=Object.entries(CATEGORIAS).map(([k,v])=>`<span><i style="background:${v.cor}"></i>${v.nome}: ${furos.filter(f=>f.categoria===k).length}</span>`).join("");
   document.getElementById("legenda-categorias").innerHTML=legenda;
   const leg2=document.getElementById("legenda-categorias-2");if(leg2)leg2.innerHTML=legenda;
@@ -131,60 +133,26 @@ function renderizar() {
 }
 
 function renderizar3D() {
-  const svg=document.getElementById("modelo-3d"); if(!svg)return;
-  const h=Math.max(4,Number(valor("altura-bancada"))||12);
-  const rot=rotacao*Math.PI/180, tilt=tilt3d*Math.PI/180, scale=zoom3d;
-  const project=(x,y,z)=>{
-    const xr=x*Math.cos(rot)-y*Math.sin(rot), yr=x*Math.sin(rot)+y*Math.cos(rot);
-    const yy=yr*Math.cos(tilt)-z*Math.sin(tilt);
-    return [400+xr*scale,285+yy*scale-z*Math.cos(tilt)*scale*.65];
-  };
-  const top=[],front=[],side=[];
-  for(let i=0;i<=12;i++){
-    const x=-250+i*42;
-    const z=12*Math.sin(i*1.7)+7*Math.sin(i*.73)+((i*17)%9)-4;
-    top.push([x,-105,z]);
-    front.push([x,105,z*.55]);
-    side.push([x,105,z*.55-h*9]);
-  }
-  const p=pts=>pts.map(v=>project(v[0],v[1],v[2]).map(n=>n.toFixed(1)).join(",")).join(" ");
-  const topPts=top.map((v,i)=>project(v[0],v[1],v[2]));
-  const faceTop=top.map(v=>project(v[0],105,v[2]*.55));
-  const base=front.map(v=>project(v[0],v[1],v[2]-h*9));
-  let mesh="";
-  for(let i=0;i<12;i++){
-    const a=faceTop[i],b=faceTop[i+1],c=base[i+1],d=base[i];
-    const shade=65+(i*13)%35;
-    mesh+=`<polygon points="${[a,b,c,d].map(q=>q.join(",")).join(" ")}" fill="rgb(${shade},${shade+4},${shade+7})" stroke="#343b40" stroke-width="1.5"/>`;
-  }
-  let strata="";
-  for(let k=1;k<=5;k++){
-    const line=front.map((v,i)=>project(v[0],v[1],v[2]-h*9*k/6));
-    strata+=`<polyline points="${line.map(q=>q.join(",")).join(" ")}" fill="none" stroke="#252c30" stroke-width="2" opacity=".75"/>`;
-  }
-  const holes=furos.map(f=>{
-    const x=((f.x/1200)-.5)*470, y=((f.y/760)-.5)*150;
-    const q=project(x,-108,y*.12+7);
-    return `<ellipse cx="${q[0]}" cy="${q[1]}" rx="5" ry="3" fill="#171b1e" stroke="${f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:"#f2c400"}" stroke-width="1.5"/>`;
-  }).join("");
-  const topPoly=topPts.map(q=>q.join(",")).join(" ")+ " "+faceTop.slice().reverse().map(q=>q.join(",")).join(" ");
-  svg.setAttribute("viewBox","0 0 800 560");
-  svg.innerHTML=`
-    <defs>
-      <linearGradient id="rockTop" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#aeb3b5"/><stop offset=".45" stop-color="#777f83"/><stop offset="1" stop-color="#4b5358"/></linearGradient>
-      <linearGradient id="rockFace" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#858d91"/><stop offset="1" stop-color="#343b40"/></linearGradient>
-      <filter id="rockTexture"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="8"/><feColorMatrix values=".45 0 0 0 .25 .45 0 0 0 .27 .45 0 0 0 .29 0 0 0 .22 0"/></filter>
-    </defs>
-    <rect width="800" height="560" fill="#171c20"/>
-    <polygon points="${topPoly}" fill="url(#rockTop)" stroke="#c1c6c8" stroke-width="2"/>
-    <polygon points="${p(front)} ${base.slice().reverse().map(q=>q.join(",")).join(" ")}" fill="url(#rockFace)" stroke="#a1a8ac" stroke-width="2"/>
-    ${mesh}${strata}
-    <polygon points="${topPoly}" filter="url(#rockTexture)" opacity=".28"/>
-    <polyline points="${topPts.map(q=>q.join(",")).join(" ")}" fill="none" stroke="#d1d5d7" stroke-width="2"/>
-    ${holes}
-    <text x="24" y="32" fill="#f2c400" font-size="15" font-weight="700">MODELO 3D · MACIÇO ROCHOSO ESQUEMÁTICO</text>
-    <text x="24" y="54" fill="#c0c7cb" font-size="12">Altura informada: ${h} m · ${furos.length} furos representados</text>
-  `;
+ const svg=document.getElementById("modelo-3d");if(!svg)return;
+ const h=Math.max(.1,Number(valor("altura-bancada"))||12),rot=rotacao*Math.PI/180,tilt=tilt3d*Math.PI/180,scale=zoom3d;
+ const project=(x,y,z)=>{const xr=x*Math.cos(rot)-y*Math.sin(rot),yr=x*Math.sin(rot)+y*Math.cos(rot),yy=yr*Math.cos(tilt)-z*Math.sin(tilt);return [400+xr*scale,285+yy*scale-z*Math.cos(tilt)*scale*.65];};
+ const nx=18,ny=9,x0=-260,y0=-125,dx=520/nx,dy=250/ny;
+ const rockZ=(i,j)=>Math.sin(i*1.31+j*.72)*10+Math.cos(i*.57-j*1.17)*7+Math.sin((i+j)*.39)*5+((i*17+j*13)%11)-5;
+ const topo=Array.from({length:ny+1},(_,j)=>Array.from({length:nx+1},(_,i)=>[x0+i*dx,y0+j*dy,rockZ(i,j)]));
+ const poly=pts=>pts.map(q=>q.map(n=>Number(n).toFixed(1)).join(",")).join(" ");
+ let topMesh="",cracks="";
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const cell=[topo[j][i],topo[j][i+1],topo[j+1][i+1],topo[j+1][i]],shade=92+((i*7+j*11)%34);topMesh+=`<polygon points="${poly(cell.map(v=>project(...v)))}" fill="rgb(${shade},${shade+3},${shade+5})" stroke="#343b40" stroke-width="1.1"/>`;}
+ for(let k=0;k<12;k++){const pts=[];for(let n=0;n<=12;n++){const x=x0+((k*43+n*31)%520),y=y0+((k*67+n*19)%250),i=Math.max(0,Math.min(nx,Math.round((x-x0)/dx))),j=Math.max(0,Math.min(ny,Math.round((y-y0)/dy)));pts.push(project(x,y,rockZ(i,j)+1.5));}cracks+=`<polyline points="${poly(pts)}" fill="none" stroke="#252b2f" stroke-width="1.8" opacity=".72"/>`;}
+ const frontTop=[],frontBase=[],sideTop=[],sideBase=[];
+ for(let i=0;i<=nx;i++){const v=topo[ny][i];frontTop.push(project(v[0],v[1],v[2]));frontBase.push(project(v[0],v[1],v[2]-h*10));}
+ for(let j=0;j<=ny;j++){const v=topo[j][nx];sideTop.push(project(v[0],v[1],v[2]));sideBase.push(project(v[0],v[1],v[2]-h*10));}
+ const frontFace=`<polygon points="${poly([...frontTop,...frontBase.slice().reverse()])}" fill="url(#rockFace)" stroke="#596166" stroke-width="2"/>`;
+ const sideFace=`<polygon points="${poly([...sideTop,...sideBase.slice().reverse()])}" fill="url(#rockSide)" stroke="#596166" stroke-width="2"/>`;
+ let strata="";for(let k=1;k<=5;k++){const line=frontTop.map((q,i)=>{const v=topo[ny][i];return project(v[0],v[1],v[2]-h*10*k/6);});strata+=`<polyline points="${poly(line)}" fill="none" stroke="#252c30" stroke-width="2" opacity=".8"/>`;}
+ const minX=Math.min(...furos.map(f=>f.x),0),maxX=Math.max(...furos.map(f=>f.x),1200),minY=Math.min(...furos.map(f=>f.y),0),maxY=Math.max(...furos.map(f=>f.y),760);
+ const holes=furos.map(f=>{const x=x0+((Number(f.x)-minX)/Math.max(1,maxX-minX))*520,y=y0+((Number(f.y)-minY)/Math.max(1,maxY-minY))*250,ix=Math.max(0,Math.min(nx,Math.round((x-x0)/dx))),iy=Math.max(0,Math.min(ny,Math.round((y-y0)/dy))),z=rockZ(ix,iy)+2,q=project(x,y,z),bottom=project(x,y,z-Math.min(h*5,55)),cor=f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400");return `<g data-hole-3d="${f.id}"><line x1="${q[0]}" y1="${q[1]}" x2="${bottom[0]}" y2="${bottom[1]}" stroke="#15191c" stroke-width="5" opacity=".9"/><ellipse cx="${q[0]}" cy="${q[1]}" rx="7" ry="4.5" fill="#101416" stroke="${cor}" stroke-width="2.5"/><text x="${q[0]+8}" y="${q[1]-8}" fill="#fff" font-size="11" font-weight="800" paint-order="stroke" stroke="#171c20" stroke-width="3">${esc(f.id)}</text></g>`;}).join("");
+ svg.setAttribute("viewBox","0 0 800 560");
+ svg.innerHTML=`<defs><linearGradient id="rockFace" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#858d91"/><stop offset=".48" stop-color="#555e63"/><stop offset="1" stop-color="#292f33"/></linearGradient><linearGradient id="rockSide" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#697176"/><stop offset="1" stop-color="#242a2e"/></linearGradient><filter id="rockTexture"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="3" seed="12"/><feColorMatrix values=".5 0 0 0 .2 .5 0 0 0 .22 .5 0 0 0 .24 0 0 0 .3 0"/></filter></defs><rect width="800" height="560" fill="#171c20"/>${sideFace}${frontFace}${strata}${topMesh}<polygon points="${poly([topo[0][0],topo[0][nx],topo[ny][nx],topo[ny][0]].map(v=>project(...v)))}" filter="url(#rockTexture)" opacity=".22"/>${cracks}${holes}<text x="22" y="28" fill="#f2c400" font-size="14" font-weight="800">MACIÇO ROCHOSO · MODELO 3D ESQUEMÁTICO</text><text x="22" y="48" fill="#d0d6d9" font-size="11">Altura: ${h} m · ${furos.length} furos individualizados e numerados</text>`;
 }
 
 function abrirInspecao(id) {
@@ -213,13 +181,15 @@ function salvarInspecao() {
 }
 
 function exportarDados() {
-  const dados={identificacao:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)])), linhasConfiguradas, furos};
+  const dados={identificacao:Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","densidade-rocha","fator-empolamento","observacoes","conferente"].map(id=>[id,valor(id)])), linhasConfiguradas, furos, fotoBancada};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="croqui-blast-design.json"; a.click(); URL.revokeObjectURL(a.href);
 }
 
 
-function salvarCroquiSilencioso(){
+function renderizarFotoBancada(){const alvo=document.getElementById("foto-bancada-preview");if(!alvo)return;alvo.innerHTML=fotoBancada?`<img src="${fotoBancada}" alt="Foto de referência da bancada"><button type="button" class="bd-btn bd-muted" id="remover-foto-bancada">Remover foto</button>`:"<span class='bd-hint'>Nenhuma foto adicionada.</span>";const b=document.getElementById("remover-foto-bancada");if(b)b.onclick=()=>{fotoBancada="";renderizarFotoBancada();salvarCroquiSilencioso();};}
+function calcularMaterial(){const n=furos.length,b=numero("afastamento"),e=numero("espacamento"),h=numero("altura-bancada"),dens=numero("densidade-rocha"),emp=numero("fator-empolamento"),volume=n*b*e*h,toneladas=volume*dens,volumeEmpolado=volume*(1+emp/100),pronto=n>0&&b>0&&e>0&&h>0&&dens>0,fmt=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});const v=document.getElementById("resultado-volume-insitu"),t=document.getElementById("resultado-toneladas"),ve=document.getElementById("resultado-volume-empolado");if(v)v.textContent=pronto?fmt(volume)+" m³":"—";if(t)t.textContent=pronto?fmt(toneladas)+" t":"—";if(ve)ve.textContent=pronto&&emp>=0?fmt(volumeEmpolado)+" m³":"—";const aviso=document.getElementById("aviso-calculo-material");if(aviso)aviso.textContent=pronto?"Estimativa: quantidade de furos × afastamento × espaçamento × altura. Ajuste bordas e geometria real da bancada.":"Preencha quantidade de furos, afastamento, espaçamento, altura e densidade. Informe também o empolamento para obter o volume empolado.";}
+\nfunction salvarCroquiSilencioso(){
   const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","observacoes","conferente"].map(id=>[id,valor(id)]));
   localStorage.setItem("blast-design-croqui",JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,atualizado:new Date().toISOString()}));
 }
@@ -261,10 +231,10 @@ export function telaCroqui() {
   <div class="bd-panel"><h2>1. Identificação da bancada e do croqui</h2><div class="bd-form-grid">
    <label>Unidade<input id="unidade" placeholder="Nome da unidade"></label><label>Local ou bancada<input id="bancada" placeholder="Ex.: Bancada 04"></label><label>Frente de serviço<input id="frente" placeholder="Identificação da frente"></label><label>Data<input id="data" type="date"></label>
    <label>Responsável<input id="responsavel"></label><label>Material rochoso<input id="material" placeholder="Ex.: Basalto"></label><label>Código do croqui<input id="codigo"></label><label>Responsável pela conferência<input id="conferente"></label>
-   <label>Altura da bancada (m)<input id="altura-bancada" type="number" min="0" step=".1" value="12"></label><label>Profundidade prevista (m)<input id="profundidade" type="number" min="0" step=".1" value="10"></label><label>Afastamento (m)<input id="afastamento" type="number" min="0" step=".1" value="3"></label><label>Espaçamento (m)<input id="espacamento" type="number" min="0" step=".1" value="3"></label><div class="bd-wide"><div class="bd-row-head"><strong>Quantidade de furos por linha</strong><button type="button" class="bd-btn bd-muted" id="adicionar-linha">＋ Adicionar linha</button></div><div id="config-linhas" class="bd-row-config"></div><p class="bd-hint">Informe separadamente quantos furos existem em cada linha. Linhas podem ter quantidades diferentes.</p></div>
-   <label class="bd-wide">Observações gerais<textarea id="observacoes" rows="2"></textarea></label>
+   <label>Altura da bancada (m)<input id="altura-bancada" type="number" min="0" step=".1" value="12"></label><label>Profundidade prevista (m)<input id="profundidade" type="number" min="0" step=".1" value="10"></label><label>Afastamento (m)<input id="afastamento" type="number" min="0" step=".1" value="3"></label><label>Espaçamento (m)<input id="espacamento" type="number" min="0" step=".1" value="3"></label><label>Densidade da rocha (t/m³)<input id="densidade-rocha" type="number" min="0" step=".01" placeholder="Ex.: 2,70"></label><label>Empolamento estimado (%)<input id="fator-empolamento" type="number" min="0" max="200" step="1" placeholder="Informe o fator"></label><div class="bd-wide"><div class="bd-row-head"><strong>Quantidade de furos por linha</strong><button type="button" class="bd-btn bd-muted" id="adicionar-linha">＋ Adicionar linha</button></div><div id="config-linhas" class="bd-row-config"></div><p class="bd-hint">Informe separadamente quantos furos existem em cada linha. Linhas podem ter quantidades diferentes.</p></div>
+   <label class="bd-wide">Foto de referência da bancada<input id="foto-bancada" type="file" accept="image/*"><small class="bd-hint">A foto ajuda na referência visual; não substitui levantamento topográfico.</small><div id="foto-bancada-preview" class="bd-photo-preview"></div></label><label class="bd-wide">Observações gerais<textarea id="observacoes" rows="2"></textarea></label>
   </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button></div><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
-  <div class="bd-stats"><div><small>Total de furos</small><strong id="total-furos">0</strong></div><div><small>Selecionados</small><strong id="total-selecionados">0</strong></div><div><small>Metros previstos</small><strong id="metros-previstos">0 m</strong></div><div><small>Metros executados</small><strong id="metros-executados">0 m</strong></div><div><small>Conferidos</small><strong id="furos-conferidos">0</strong></div><div><small>Pendentes</small><strong id="furos-pendentes">0</strong></div></div>
+  <div class="bd-panel"><h2>Estimativa de material desmontado</h2><div class="bd-stats bd-material-stats"><div><small>Volume in situ</small><strong id="resultado-volume-insitu">—</strong></div><div><small>Tonelagem estimada</small><strong id="resultado-toneladas">—</strong></div><div><small>Volume empolado</small><strong id="resultado-volume-empolado">—</strong></div></div><p id="aviso-calculo-material" class="bd-hint">Preencha a malha, altura e densidade para calcular.</p></div><div class="bd-stats"><div><small>Total de furos</small><strong id="total-furos">0</strong></div><div><small>Selecionados</small><strong id="total-selecionados">0</strong></div><div><small>Metros previstos</small><strong id="metros-previstos">0 m</strong></div><div><small>Metros executados</small><strong id="metros-executados">0 m</strong></div><div><small>Conferidos</small><strong id="furos-conferidos">0</strong></div><div><small>Pendentes</small><strong id="furos-pendentes">0</strong></div></div>
   <div class="bd-panel"><div class="bd-panel-head"><div><h2>2. Visualização da bancada</h2><p>Um único croqui com alternância entre vista superior 2D e modelo 3D.</p></div><div class="bd-tabs"><button class="bd-tab active" data-view="2d">2D</button><button class="bd-tab" data-view="3d">3D</button></div></div>
    <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha</button><button class="bd-btn bd-muted" data-mode="pan">Mover área</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo desenho livre, arraste o dedo ou mouse.</p></div>
    <div id="vista-3d" hidden><div class="bd-canvas-wrap bd-3d-wrap"><svg id="modelo-3d" viewBox="0 0 600 390" role="img" aria-label="Modelo tridimensional esquemático da bancada"></svg></div><div class="bd-actions"><button class="bd-btn bd-muted" id="girar-esquerda">Girar à esquerda</button><button class="bd-btn bd-muted" id="girar-direita">Girar à direita</button><button class="bd-btn bd-muted" id="zoom3d-menos">− Aproximar</button><button class="bd-btn bd-muted" id="zoom3d-mais">＋ Afastar</button><button class="bd-btn bd-muted" id="resetar-3d">Vista inicial</button></div><p class="bd-hint">Modelo geométrico esquemático gerado com altura da bancada e distribuição dos furos cadastrados. Não substitui levantamento topográfico ou modelo geológico medido.</p></div>
@@ -298,7 +268,7 @@ export function iniciarCroqui(voltar) {
  document.getElementById("cancelar-ficha").onclick=()=>document.getElementById("modal-furo").hidden=true;
  document.getElementById("salvar-ficha").onclick=salvarInspecao;
  document.getElementById("campo-executada").oninput=()=>{const f=furos.find(x=>x.id===selecionado);const v=Number(valor("campo-executada"));document.getElementById("diferenca-furo").textContent="Diferença entre profundidades: "+(valor("campo-executada")!==""?(v-Number(valor("campo-prevista"))).toFixed(2)+" m":"—");};
- document.getElementById("exportar-json").onclick=exportarDados;
+ document.getElementById("exportar-json").onclick=exportarDados;\n ["altura-bancada","afastamento","espacamento","densidade-rocha","fator-empolamento"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{calcularMaterial();renderizar3D();salvarCroquiSilencioso();}));\n document.getElementById("foto-bancada").onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/"))return alert("Selecione um arquivo de imagem.");const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const c=document.createElement("canvas"),ratio=Math.min(1,1400/img.width,1000/img.height);c.width=Math.round(img.width*ratio);c.height=Math.round(img.height*ratio);c.getContext("2d").drawImage(img,0,0,c.width,c.height);fotoBancada=c.toDataURL("image/jpeg",.76);renderizarFotoBancada();salvarCroquiSilencioso();};img.src=reader.result;};reader.readAsDataURL(file);};
  document.getElementById("salvar-local").onclick=()=>{salvarCroquiSilencioso();registrarRevisao("Croqui salvo manualmente");alert("Rascunho salvo neste aparelho.");};
  document.getElementById("imprimir").onclick=gerarRelatorioPDF;
  renderizarHistorico();
@@ -314,6 +284,6 @@ export function iniciarCroqui(voltar) {
  svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;if(modo==="pan"&&inicioArrasto){const dx=e.clientX-inicioArrasto.clientX,dy=e.clientY-inicioArrasto.clientY;panX-=dx/Math.max(.1,zoom);panY-=dy/Math.max(.1,zoom);inicioArrasto={clientX:e.clientX,clientY:e.clientY};renderizar();return;}const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
  svg.onpointerup=()=>{if(modo==="desenhar"||modo==="linha"){if(desenho.length>1){salvarCroquiSilencioso();registrarRevisao(modo==="linha"?"Linha adicionada ao croqui":"Desenho livre atualizado");}}else if(modo==="selecionar"&&selecionado){salvarCroquiSilencioso();}arrastando=false;inicioArrasto=null;};
  const salvo=localStorage.getItem("blast-design-croqui");
- if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
- renderizarHistorico();renderizarEditorCategorias();renderizar();
+ if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];fotoBancada=d.fotoBancada||"";renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
+ renderizarHistorico();renderizarEditorCategorias();renderizarFotoBancada();renderizar();
 }
