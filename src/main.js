@@ -8,6 +8,7 @@ const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
 let interfaceIniciada = false;
+const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const OFFLINE_QUEUE_KEY = "blast-design-offline-queue";
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
 function falhaDeConexao(error){
@@ -23,7 +24,7 @@ function enfileirarOperacao(operacao){
  gravarFilaOffline(fila);
 }
 async function sincronizarFilaOffline(){
- if(!navigator.onLine||!usuarioAtual?.id)return;
+ if(DEMO_MODE||!navigator.onLine||!usuarioAtual?.id)return;
  const todas=lerFilaOffline();
  const fila=todas.filter(item=>item.ownerId===usuarioAtual.id);
  if(!fila.length){atualizarStatusConexao();return;}
@@ -229,6 +230,7 @@ function renderCampos(name,fields){
  }).join("");
 }
 async function carregarRegistrosSupabase(){
+ if(DEMO_MODE){atualizarStatusConexao("ambiente demonstrativo · dados locais");return;}
  if(!navigator.onLine){atualizarStatusConexao();return;}
  await sincronizarFilaOffline();
  let data;
@@ -303,6 +305,7 @@ async function carregarRegistrosSupabase(){
  atualizarStatusConexao("registros carregados da nuvem");
 }
 async function salvarRegistroSupabase(name,data){
+ if(DEMO_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id)){
   enfileirarOperacao({action:"upsert",id:data._id,name,data});
   if(navigator.onLine)await sincronizarFilaOffline();
@@ -312,6 +315,7 @@ async function salvarRegistroSupabase(name,data){
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
 async function excluirRegistroSupabase(id,name){
+ if(DEMO_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
   enfileirarOperacao({action:"delete",id,name});
   if(navigator.onLine)await sincronizarFilaOffline();
@@ -485,6 +489,7 @@ function mostrarAcesso(){
  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
 }
 function adicionarControleSessao(){
+ if(DEMO_MODE)return;
  const actions=document.querySelector(".bd-top-actions");if(!actions)return;
  if(!document.getElementById("bd-connection-status")){
   const status=document.createElement("span");status.id="bd-connection-status";status.setAttribute("role","status");status.style.cssText="font-size:10px;color:#aeb8bd;white-space:nowrap;margin:0 8px";actions.prepend(status);atualizarStatusConexao();
@@ -557,6 +562,7 @@ async function validarAcessoDaConta(){
  iniciarInterface();
 }
 async function iniciarAutenticado(){
+ if(DEMO_MODE){usuarioAtual={id:"local"};document.body.classList.add("bd-demo-mode");if(shell)shell.hidden=false;iniciarInterface();return;}
  const {data:{session},error}=await supabase.auth.getSession();
  if(error||!session){mostrarAcesso();return;}
  usuarioAtual=session.user;
@@ -564,4 +570,4 @@ async function iniciarAutenticado(){
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
-supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
