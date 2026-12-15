@@ -152,19 +152,20 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Perfuração","⌁"],["Carregamento","◈"],["Croqui de Perfuração","▧"],["Projeto Visual 2D e 3D","◇"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Carregamento","◈"],["Croqui de Perfuração","▧"],["Projeto Visual 2D e 3D","◇"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
 }
 function abrirModulo(name, atualizarHistorico=true){
+ if(name==="Perfuração"){voltar();return;}
  if(name==="Projetos")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId);window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
-  const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)):Object.keys(CAMPOS);
+  const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração"].includes(n)):Object.keys(CAMPOS);
   app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">DOCUMENTAÇÃO TÉCNICA</span><h1>Relatórios</h1><p>Visão consolidada dos registros disponíveis neste aparelho.</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><div class="app-report-grid">${names.map(n=>{const total=projetoAtivoId?registrosDoProjeto(n).length:ler(n).length;return `<article class="app-report-card"><span>${esc(n)}</span><strong>${String(total).padStart(2,"0")}</strong><small>${total===1?"registro":"registros"} disponíveis</small></article>`;}).join("")}</div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">SAÍDA DE DADOS</span><h2>Exportação e impressão</h2><p>Gere uma cópia dos dados registrados ou prepare a impressão.</p></div></div><div class="app-actions"><button class="app-btn" id="print">Imprimir / salvar PDF</button><button class="app-btn secondary" id="export">Exportar backup completo (JSON)</button></div></div></section>`;
   document.getElementById("back").onclick=voltar;
   document.getElementById("print").onclick=()=>window.print();
