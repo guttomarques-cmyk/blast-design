@@ -172,6 +172,7 @@ function renderizar() {
 }
 
 function renderizar3D() {
+ // Atualização de publicação: mantém a bancada 3D procedural e suas funções existentes.
  const svg=document.getElementById("modelo-3d");if(!svg)return;
  const h=Math.max(.1,Number(valor("altura-bancada"))||12),rot=rotacao*Math.PI/180,tilt=tilt3d*Math.PI/180,scale=zoom3d;
  const project=(x,y,z)=>{const xr=x*Math.cos(rot)-y*Math.sin(rot),yr=x*Math.sin(rot)+y*Math.cos(rot),yy=yr*Math.cos(tilt)-z*Math.sin(tilt);return [400+xr*scale,300+yy*scale-z*Math.cos(tilt)*scale*.65];};
