@@ -67,15 +67,17 @@ function pintarFuro(id) {
 }
 function gerarPorLinha() {
   furos=[];
-  const largura=1200, altura=760, margemX=90, margemY=100;
+  // Espaçamento físico do desenho aumenta com a quantidade de furos,
+  // evitando que os símbolos se sobreponham e pareçam desaparecer.
+  const margemX=90, margemY=100, passoX=48, passoY=55;
   const maxCol=Math.max(1,...linhasConfiguradas);
-  const dx=(largura-2*margemX)/Math.max(1,maxCol-1);
-  const dy=(altura-2*margemY)/Math.max(1,linhasConfiguradas.length-1);
+  const largura=Math.max(1200, margemX*2+(maxCol-1)*passoX);
+  const altura=Math.max(760, margemY*2+(linhasConfiguradas.length-1)*passoY);
   linhasConfiguradas.forEach((q,l)=>{
-    const larguraLinha=(q-1)*dx;
+    const larguraLinha=Math.max(0,(q-1)*passoX);
     const inicio=(largura-larguraLinha)/2;
     for(let c=0;c<q;c++){
-      furos.push({id:furos.length+1,x:inicio+c*dx,y:margemY+l*dy,linha:l+1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
+      furos.push({id:furos.length+1,x:inicio+c*passoX,y:margemY+l*passoY,linha:l+1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
     }
   });
   selecionado=null;renderizar();
@@ -92,30 +94,36 @@ function novoFuro(x, y) {
 function renderizar() {
   const svg = document.getElementById("planta-furos");
   if (!svg) return;
-  const largura=1200, altura=760, margem=90;
+  const larguraBase=1200, alturaBase=760, margem=90;
   if (!furos.length) {
     const linhas=Math.max(1,Math.min(200,Number(valor("linhas"))||4));
     const colunas=Math.max(1,Math.min(200,Number(valor("colunas"))||8));
-    const dx=(largura-2*margem)/Math.max(1,colunas-1);
-    const dy=(altura-2*margem)/Math.max(1,linhas-1);
+    const dx=48, dy=55;
+    const largura=Math.max(larguraBase, margem*2+(colunas-1)*dx);
+    const altura=Math.max(alturaBase, margem*2+(linhas-1)*dy);
     for(let l=0;l<linhas;l++) for(let c=0;c<colunas;c++) {
-      furos.push({id:furos.length+1,x:margem+c*dx,y:margem+l*dy,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente"});
+      const inicio=(largura-(colunas-1)*dx)/2;
+      furos.push({id:furos.length+1,x:inicio+c*dx,y:margem+l*dy,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente"});
     }
   }
-  const xs=furos.map(f=>f.x), ys=furos.map(f=>f.y);
-  const minX=Math.min(0,...xs), maxX=Math.max(largura,...xs), minY=Math.min(0,...ys), maxY=Math.max(altura,...ys);
-  const vbW=Math.max(300,maxX-minX+120), vbH=Math.max(240,maxY-minY+120);
-  const offsetX=60-minX, offsetY=60-minY;
-  svg.setAttribute("viewBox",`${minX-60+panX} ${minY-60+panY} ${vbW} ${vbH}`);
+  const xs=furos.map(f=>Number(f.x)||0), ys=furos.map(f=>Number(f.y)||0);
+  const minX=Math.min(0,...xs)-70, maxX=Math.max(larguraBase,...xs)+70;
+  const minY=Math.min(0,...ys)-70, maxY=Math.max(alturaBase,...ys)+70;
+  const vbW=Math.max(300,maxX-minX), vbH=Math.max(240,maxY-minY);
+  svg.setAttribute("viewBox",`${minX+panX} ${minY+panY} ${vbW} ${vbH}`);
   svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+  // Mantém distância visual entre furos em malhas grandes; a área pode ser rolada.
+  svg.style.width=`${Math.max(900,vbW*.72)}px`;
+  svg.style.height=`${Math.max(500,vbH*.72)}px`;
+  svg.style.maxHeight="none";
   svg.style.transform=`scale(${zoom})`;
   svg.innerHTML=`
     <defs><pattern id="grade" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#30383e" stroke-width="1"/></pattern></defs>
-    <rect x="${minX-60}" y="${minY-60}" width="${vbW}" height="${vbH}" fill="#171c20"/>
-    <rect x="${minX-60}" y="${minY-60}" width="${vbW}" height="${vbH}" fill="url(#grade)"/>
-    <rect x="0" y="0" width="${largura}" height="${altura}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
-    <text x="20" y="-22" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
-    ${furos.map(f=>`<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?17:12}" fill="${f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400")}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?4:2}"/><text x="${f.x}" y="${f.y-22}" fill="#f4f4f4" font-size="17" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="4">${f.id}</text></g>`).join("")}
+    <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="#171c20"/>
+    <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="url(#grade)"/>
+    <rect x="0" y="0" width="${Math.max(larguraBase,maxX-70)}" height="${Math.max(alturaBase,maxY-70)}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
+    <text x="20" y="24" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
+    ${furos.map(f=>{const cor=f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400");return `<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?12:8}" fill="${cor}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?3:1.5}"/><text x="${f.x}" y="${f.y-13}" fill="#f4f4f4" font-size="12" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="3">${f.id}</text></g>`}).join("")}
     ${desenho.length>1?`<path d="${desenho.length===2?"M "+desenho[0].x+" "+desenho[0].y+" L "+desenho[1].x+" "+desenho[1].y:desenho.slice(1).reduce((d,p,i)=>{const a=desenho[i],mx=(a.x+p.x)/2,my=(a.y+p.y)/2;return d+" Q "+a.x+" "+a.y+" "+mx+" "+my;},"M "+desenho[0].x+" "+desenho[0].y)+" L "+desenho[desenho.length-1].x+" "+desenho[desenho.length-1].y}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`:""}
   `;
   document.getElementById("total-furos").textContent=furos.length;
