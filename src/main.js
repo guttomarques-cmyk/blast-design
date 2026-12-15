@@ -496,7 +496,7 @@ function adicionarControleSessao(){
   const status=document.createElement("span");status.id="bd-connection-status";status.setAttribute("role","status");status.style.cssText="font-size:10px;color:#aeb8bd;white-space:nowrap;margin:0 8px";actions.prepend(status);atualizarStatusConexao();
  }
  if(document.getElementById("bd-logout"))return;
- const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
+ const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{VISITOR_MODE=false;try{sessionStorage.removeItem("bd-visitor-active");sessionStorage.removeItem("bd-visitor-storage-session");}catch{}await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 function iniciarInterface(){
  adicionarControleSessao();
@@ -548,7 +548,7 @@ async function validarAcessoDaConta(){
   const resposta=await supabase.from("bd_profiles").select("user_id,role,active,expires_at").eq("user_id",usuarioAtual.id).maybeSingle();
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
-  if(profile){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
+  if(profile&&profile.role!=="visitor"){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
  }catch(error){
   if(!falhaDeConexao(error))throw error;
   try{profile=JSON.parse(bdStorage.getItem(profileKey)||"null");}catch{profile=null;}
@@ -595,7 +595,7 @@ function iniciarControleAcessoVisitante(expiresAt,userId){
   checking=true;
   try{
    const {data,error}=await supabase.from("bd_profiles").select("active,expires_at").eq("user_id",userId).maybeSingle();
-   if(error||!data?.active||!data.expires_at||new Date(data.expires_at).getTime()<=Date.now()){await encerrar();return;}
+   if(!error&&(!data?.active||!data.expires_at||new Date(data.expires_at).getTime()<=Date.now())){await encerrar();return;}
   }catch{}
   finally{checking=false;}
  };
