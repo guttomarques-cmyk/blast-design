@@ -309,7 +309,48 @@ export function iniciarCroqui(voltar) {
  palco3d.onpointerup=palco3d.onpointercancel=()=>{arrastando3d=false;ultimo3d=null;};
  palco3d.onwheel=e=>{e.preventDefault();zoom3d=Math.max(.65,Math.min(1.7,zoom3d+(e.deltaY<0?.08:-.08)));renderizar3D();};
  const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
- svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="pintar"&&alvo){pintarFuro(Number(alvo.dataset.hole));arrastando=true;svg.setPointerCapture(e.pointerId);return;}if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="pan"){arrastando=true;inicioArrasto={clientX:e.clientX,clientY:e.clientY};svg.setPointerCapture(e.pointerId);return;}if(modo==="linha"){if(!alvo){alert("Toque diretamente no furo inicial e depois no furo final.");return;}const f=furos.find(x=>x.id===Number(alvo.dataset.hole));if(!f)return;if(furoInicialLinha===null){furoInicialLinha=f.id;selecionado=f.id;renderizar();return;}if(furoInicialLinha===f.id){furoInicialLinha=null;renderizar();return;}const inicial=furos.find(x=>x.id===furoInicialLinha);if(inicial){desenho.push([{x:inicial.x,y:inicial.y},{x:f.x,y:f.y}]);salvarCroquiSilencioso();registrarRevisao("Linha de ligação entre furos "+inicial.id+" e "+f.id+" adicionada");}furoInicialLinha=null;renderizar();return;}if(modo==="desenhar"){arrastando=true;inicioArrasto=p;desenhoAtual=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
+ svg.onpointerdown=e=>{
+  const alvo=e.target.closest?.("[data-hole]");
+  // A ligação entre furos não precisa converter coordenadas do ponteiro.
+  // Isso evita falhas de getScreenCTM/inverse em alguns navegadores móveis.
+  if(modo==="linha"){
+    if(!alvo){alert("Toque diretamente no furo inicial e depois no furo final.");return;}
+    const idClicado=Number(alvo.dataset.hole);
+    const f=furos.find(x=>x.id===idClicado);
+    if(!f)return;
+    if(furoInicialLinha===null){
+      furoInicialLinha=f.id;
+      selecionado=f.id;
+      renderizar();
+      return;
+    }
+    if(furoInicialLinha===f.id){
+      furoInicialLinha=null;
+      renderizar();
+      return;
+    }
+    const inicial=furos.find(x=>x.id===furoInicialLinha);
+    if(inicial){
+      desenho.push([{x:Number(inicial.x),y:Number(inicial.y)},{x:Number(f.x),y:Number(f.y)}]);
+      salvarCroquiSilencioso();
+      registrarRevisao("Linha de ligação entre furos "+inicial.id+" e "+f.id+" adicionada");
+    }
+    furoInicialLinha=null;
+    renderizar();
+    return;
+  }
+  const p=ponto(e);
+  if(modo==="pintar"&&alvo){pintarFuro(Number(alvo.dataset.hole));arrastando=true;svg.setPointerCapture(e.pointerId);return;}
+  if(modo==="adicionar"){novoFuro(p.x,p.y);return;}
+  if(modo==="pan"){arrastando=true;inicioArrasto={clientX:e.clientX,clientY:e.clientY};svg.setPointerCapture(e.pointerId);return;}
+  if(modo==="desenhar"){arrastando=true;inicioArrasto=p;desenhoAtual=[p];svg.setPointerCapture(e.pointerId);return;}
+  if(alvo){
+    const id=Number(alvo.dataset.hole);
+    selecionado=id;
+    abrirInspecao(id);
+    if(modo==="selecionar"){arrastando=true;inicioArrasto={...p,id};svg.setPointerCapture(e.pointerId);}
+  }
+ };
  svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;if(modo==="pan"&&inicioArrasto){const dx=e.clientX-inicioArrasto.clientX,dy=e.clientY-inicioArrasto.clientY;panX-=dx/Math.max(.1,zoom);panY-=dy/Math.max(.1,zoom);inicioArrasto={clientX:e.clientX,clientY:e.clientY};renderizar();return;}const p=ponto(e);if(modo==="desenhar"){desenhoAtual.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}};
  svg.onpointerup=()=>{if(modo==="desenhar"){if(desenhoAtual.length>1){desenho.push(desenhoAtual.map(p=>({x:p.x,y:p.y})));salvarCroquiSilencioso();registrarRevisao("Desenho livre atualizado");}desenhoAtual=[];renderizar();}else if(modo==="selecionar"&&selecionado){salvarCroquiSilencioso();}arrastando=false;inicioArrasto=null;};
  const salvo=localStorage.getItem("blast-design-croqui");
