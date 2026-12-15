@@ -62,6 +62,15 @@ function registrosDoProjeto(name){const p=ler("Projetos").find(x=>x._id===projet
 function atualizarDashboard(){
  const valores={"metric-projetos":"Projetos","metric-bancadas":"Bancadas","metric-furos":"Perfuração","metric-relatorios":"Carregamento"};
  Object.entries(valores).forEach(([id,nome])=>{const el=document.getElementById(id);if(el)el.textContent=ler(nome).length;});
+ const ultima=document.getElementById("metric-ultima-operacao");
+ if(ultima){
+  const registros=ler("Carregamento").filter(item=>item.data);
+  const datas=registros.map(item=>String(item.data)).sort((a,b)=>b.localeCompare(a));
+  if(datas.length){
+   const partes=datas[0].split("-");
+   ultima.textContent=partes.length===3?partes.reverse().join("/"):datas[0];
+  }else ultima.textContent="Sem registros";
+ }
 }
 function marcarNavegacao(name){
  document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>b.classList.toggle("active",name?(b.dataset.module===name):b.hasAttribute("data-home")));
