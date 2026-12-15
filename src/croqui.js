@@ -268,6 +268,7 @@ function agendarSincronizacaoCroqui(){
 async function sincronizarCroquiNuvem(){
  if(!usuarioCroquiId||usuarioCroquiId==="local")return;
  const status=document.getElementById("croqui-cloud-status");
+ if(!navigator.onLine){if(status)status.textContent="Croqui salvo neste aparelho. Aguardando conexão para sincronizar.";return;}
  try{
   const payload=JSON.parse(localStorage.getItem(chaveCroquiAtiva)||"{}");
   payload.historico=JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]");
@@ -407,6 +408,7 @@ export async function iniciarCroqui(voltar, projetoId=null) {
   if(!legacyOwner)localStorage.setItem(legacyOwnerKey,usuarioCroquiId);
  }
  await carregarCroquiNuvem();
+ window.addEventListener("online",()=>{sincronizarCroquiNuvem();});
  furos=[]; itensExplosivos=[]; selecionado=null; modo="selecionar"; furoInicialLinha=null; zoom=1; panX=0; panY=0; rotacao=0; tilt3d=0; zoom3d=1; desenho=[]; desenhoAtual=[]; pintandoTempo=false; linhasConfiguradas=[8,8,8,8];
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
