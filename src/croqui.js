@@ -5,6 +5,8 @@ const CATEGORIAS = {
   especial: { nome: "Atenção", cor: "#ef4444" }
 };
 
+let chaveCroquiAtiva = "blast-design-croqui";
+let chaveHistoricoCroquiAtiva = "blast-design-croqui-historico";
 let furos = [];
 let selecionado = null;
 let modo = "selecionar";
