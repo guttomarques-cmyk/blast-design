@@ -36,10 +36,10 @@ function ler(name){
 }
 function renderLista(name,items){const target=document.getElementById("registros");if(!target)return;target.innerHTML=items.length?`<table class="app-table"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id");return `<tr ${name==="Projetos"?`data-open-project="${esc(x._id)}" class="bd-project-row"`:""}><td>${i+1}</td><td>${esc(fields.slice(0,3).map(([k,v])=>v).filter(Boolean).join(" • "))}</td><td><button class="app-btn secondary" data-delete="${esc(x._id||i)}">Excluir</button></td></tr>`}).join("")}</tbody></table>`:'<div class="app-empty">Nenhum registro cadastrado ainda.</div>';if(name==="Projetos")target.querySelectorAll("[data-open-project]").forEach(row=>{row.style.cursor="pointer";row.title="Clique para abrir este projeto";row.onclick=e=>{if(e.target.closest("button"))return;abrirAreaProjeto(row.dataset.openProject);};});
  target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=()=>{const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();};});}
-function abrirAreaProjeto(id){
+function abrirAreaProjeto(id,atualizarHistorico=true){
  const p=ler("Projetos").find(x=>x._id===id);if(!p){alert("Projeto não encontrado.");return;}
  projetoAtivoId=id;
- history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
+ if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
  const modulos=[["Bancadas","▤"],["Perfuração","⌁"],["Carregamento","◈"],["Croqui de Perfuração","▧"],["Projeto Visual 2D e 3D","◇"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML="<section class=\"app-page\"><button class=\"app-btn secondary\" id=\"voltar-projetos\">← Meus Projetos</button><div class=\"app-panel\"><small>ÁREA DE TRABALHO DO PROJETO</small><h1>"+esc(p.nome||"Projeto sem nome")+"</h1><p>"+esc(p.cliente||"Cliente não informado")+" · "+esc(p.unidade||"Unidade não informada")+"</p><p>Responsável técnico: "+esc(p.responsavel||"Não informado")+"</p><p>"+esc(p.descricao||"")+"</p></div><div class=\"app-panel\"><h2>Módulos do projeto</h2><div class=\"bd-workspace-modules\">"+modulos.map(([n,ic])=>"<button class=\"app-btn secondary\" data-workspace-module=\""+esc(n)+"\">"+ic+" "+esc(n)+"</button>").join("")+"</div></div></section>";
@@ -77,7 +77,7 @@ else{
  window.addEventListener("popstate",()=>{
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
   if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
-  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
+  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
   else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else {projetoAtivoId=null;mostrarPainel();}
  });
