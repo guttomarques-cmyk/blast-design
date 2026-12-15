@@ -10,6 +10,7 @@ const CATEGORIAS = {
 let chaveCroquiAtiva = "blast-design-croqui";
 let chaveHistoricoCroquiAtiva = "blast-design-croqui-historico";
 let usuarioCroquiId = null;
+let projetoCroquiId = null;
 let sincronizacaoCroquiTimer = null;
 let furos = [];
 let selecionado = null;
@@ -233,7 +234,7 @@ async function sincronizarCroquiNuvem(){
   const payload=JSON.parse(localStorage.getItem(chaveCroquiAtiva)||"{}");
   payload.historico=JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]");
   const {error}=await supabase.from("bd_croqui_documents").upsert({
-   owner_id:usuarioCroquiId,croqui_key:chaveCroquiAtiva,project_id:chaveCroquiAtiva.includes("-geral")?null:chaveCroquiAtiva.split("-").slice(-1)[0],
+   owner_id:usuarioCroquiId,croqui_key:chaveCroquiAtiva,project_id:projetoCroquiId,
    payload,updated_at:new Date().toISOString()
   },{onConflict:"owner_id,croqui_key"});
   if(error)throw error;
@@ -351,6 +352,7 @@ export function telaCroqui() {
 export async function iniciarCroqui(voltar, projetoId=null) {
  const {data:{user}}=await supabase.auth.getUser();
  usuarioCroquiId=user?.id||"local";
+ projetoCroquiId=projetoId||null;
  const legadoCroqui=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
  const legadoHistorico=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
  chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
