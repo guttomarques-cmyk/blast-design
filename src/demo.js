@@ -30,7 +30,7 @@ function restoreLocalData(){
 async function startDemo(token){
  addStyles();
  let result=await supabase.rpc("bd_redeem_demo_invite",{p_token:token});
- if(result.error||!result.data?.valid){lockPage("O convite é inválido, já foi cancelado ou expirou.");return;}
+ if(result.error||!result.data?.valid){restoreLocalData();lockPage("O convite é inválido, já foi cancelado ou expirou.");return;}
  isolateLocalData();
  await import("./main.js");
  const expiry=new Date(result.data.expires_at).getTime();
@@ -54,7 +54,7 @@ async function startDemo(token){
   }
  };
  await tick();const timer=setInterval(tick,1000);
- window.addEventListener("pagehide",()=>clearInterval(timer),{once:true});
+ window.addEventListener("pagehide",()=>{clearInterval(timer);restoreLocalData();},{once:true});
 }
 function openAdminPanel(){
  const old=$("#bd-demo-modal");if(old){old.remove();return;}
