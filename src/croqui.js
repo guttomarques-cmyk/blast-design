@@ -62,7 +62,7 @@ function renderizarTempos() {
 function pintarFuro(id) {
   const f=furos.find(x=>x.id===id);if(!f)return;
   f.tempoLigacao=tempoAtivo==="limpar"?"":tempoAtivo;
-  renderizar();
+  salvarCroquiSilencioso();renderizar();
 }
 function gerarPorLinha() {
   furos=[];
