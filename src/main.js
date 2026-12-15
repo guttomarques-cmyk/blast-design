@@ -56,7 +56,7 @@ const GRUPOS_FORMULARIO = {
  "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const key = name => "blast-design-registros-"+name;
+const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
 let projetoAtivoId=null;
 function registrosDoProjeto(name){const p=ler("Projetos").find(x=>x._id===projetoAtivoId);if(!p)return ler(name);return ler(name).filter(x=>x._projectId===p._id||(name==="Bancadas"&&x.projeto===p.nome));}
 function atualizarDashboard(){
@@ -86,10 +86,34 @@ function renderCampos(name,fields){
 async function carregarRegistrosSupabase(){
  const {data,error}=await supabase.from("bd_operational_records").select("id,module,payload").order("created_at",{ascending:true});
  if(error)throw error;
+ const legacyOwnerKey="blast-design-legacy-records-owner";
+ let legacyOwner=localStorage.getItem(legacyOwnerKey);
  Object.keys(CAMPOS).forEach(name=>{
-  const items=(data||[]).filter(row=>row.module===name).map(row=>({...row.payload,_id:row.id}));
-  localStorage.setItem(key(name),JSON.stringify(items));
+  const scopedKey=key(name),legacyKey="blast-design-registros-"+name;
+  if(!localStorage.getItem(scopedKey)&&(!legacyOwner||legacyOwner===usuarioAtual.id)){
+   const legacy=localStorage.getItem(legacyKey);
+   if(legacy){
+    localStorage.setItem("blast-design-backup-"+usuarioAtual.id+"-"+name,legacy);
+    localStorage.setItem(scopedKey,legacy);
+   }
+  }
  });
+ if(!legacyOwner){localStorage.setItem(legacyOwnerKey,usuarioAtual.id);legacyOwner=usuarioAtual.id;}
+ for(const name of Object.keys(CAMPOS)){
+  let localItems=[];
+  try{localItems=JSON.parse(localStorage.getItem(key(name))||"[]");}catch{}
+  localItems.forEach(item=>{if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);});
+  const remoteItems=(data||[]).filter(row=>row.module===name).map(row=>({...row.payload,_id:row.id}));
+  const remoteIds=new Set(remoteItems.map(item=>String(item._id)));
+  const localOnly=localItems.filter(item=>!remoteIds.has(String(item._id)));
+  for(const item of localOnly){
+   try{await salvarRegistroSupabase(name,item);}catch(error){
+    localStorage.setItem("blast-design-pending-sync-"+usuarioAtual.id,"1");
+   }
+  }
+  const merged=[...remoteItems,...localOnly];
+  localStorage.setItem(key(name),JSON.stringify(merged));
+ }
 }
 async function salvarRegistroSupabase(name,data){
  const {error}=await supabase.from("bd_operational_records").upsert({
@@ -143,12 +167,13 @@ function abrirModulo(name, atualizarHistorico=true){
  document.getElementById("back").onclick=voltar;if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;const arquivos=Array.from(form.querySelector('input[name="fotos"]')?.files||[]).slice(0,4);try{data.fotos=await Promise.all(arquivos.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const ratio=Math.min(1,1300/img.width,1000/img.height),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);resolve({nome:file.name,data:canvas.toDataURL("image/jpeg",.7)});};img.src=reader.result;};reader.readAsDataURL(file);})));if(!Object.values(data).some(v=>String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}await salvarRegistroSupabase(name,data);const items=ler(name);items.push(data);localStorage.setItem(key(name),JSON.stringify(items));form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent="Registro salvo com sucesso.";renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();}catch(err){alert("Não foi possível salvar o registro. Verifique sua conexão e as permissões do Supabase. Detalhes: "+err.message);}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
+ document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
  if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form></div>`;document.body.prepend(gate);}
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form");
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await carregarRegistrosSupabase();gate.hidden=true;shell.hidden=false;iniciarInterface();}catch(err){message.textContent="Falha ao carregar os dados: "+err.message;await supabase.auth.signOut();button.disabled=false;}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
 }
 function adicionarControleSessao(){
  const actions=document.querySelector(".bd-top-actions");if(!actions||document.getElementById("bd-logout"))return;
@@ -188,12 +213,30 @@ function iniciarInterface(){
  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
  else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
+function mostrarPortalCliente(){
+ document.body.classList.add("bd-client-only");
+ if(shell)shell.hidden=false;
+ if(painel)painel.hidden=true;
+ app.innerHTML="";
+ abrirPortal(app);
+}
+async function validarAcessoDaConta(){
+ const {data:profile,error}=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
+ if(error)throw error;
+ if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
+ if(profile.role==="client"){mostrarPortalCliente();return;}
+ if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
+ document.body.classList.remove("bd-client-only");
+ await carregarRegistrosSupabase();
+ if(shell)shell.hidden=false;
+ iniciarInterface();
+}
 async function iniciarAutenticado(){
  const {data:{session},error}=await supabase.auth.getSession();
  if(error||!session){mostrarAcesso();return;}
  usuarioAtual=session.user;
- try{await carregarRegistrosSupabase();if(shell)shell.hidden=false;iniciarInterface();}
- catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao conectar ao banco: "+err.message;}
+ try{await validarAcessoDaConta();}
+ catch(err){await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 iniciarAutenticado();
-supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;mostrarAcesso();}});
+supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
