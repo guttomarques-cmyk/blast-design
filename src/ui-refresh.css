@@ -468,3 +468,15 @@ button { -webkit-tap-highlight-color: transparent; }
 #bd-logout{min-height:36px}
 .bd-layout[hidden]{display:none!important}
 @media(max-width:480px){.bd-auth-card{padding:24px 20px}.bd-auth-card h1{font-size:23px}}
+
+/* Acompanhamento operacional no Portal do Cliente */
+.portal-operational{margin:18px 0;padding:16px;border:1px solid var(--bd-border, #343a40);border-radius:12px;background:rgba(255,255,255,.025)}
+.portal-operational-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}
+.portal-operational-head span,.portal-operational-group small{color:var(--bd-muted,#9aa3ad);font-size:.82rem}
+.portal-operational-group{margin-top:14px}
+.portal-operational-group h3{font-size:1rem;margin:0 0 8px;color:var(--bd-accent,#e8b323)}
+.portal-operational-record{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.portal-operational-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.portal-operational-fields span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.portal-operational-fields strong{font-size:.9rem;overflow-wrap:anywhere}
+@media(max-width:600px){.portal-operational{padding:12px}.portal-operational-head{align-items:flex-start;flex-direction:column}}
