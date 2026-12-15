@@ -8,6 +8,7 @@ const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
 let interfaceIniciada = false;
+let VISITOR_MODE = false;
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const OFFLINE_QUEUE_KEY = "blast-design-offline-queue";
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
@@ -24,7 +25,7 @@ function enfileirarOperacao(operacao){
  gravarFilaOffline(fila);
 }
 async function sincronizarFilaOffline(){
- if(DEMO_MODE||!navigator.onLine||!usuarioAtual?.id)return;
+ if(DEMO_MODE||VISITOR_MODE||!navigator.onLine||!usuarioAtual?.id)return;
  const todas=lerFilaOffline();
  const fila=todas.filter(item=>item.ownerId===usuarioAtual.id);
  if(!fila.length){atualizarStatusConexao();return;}
@@ -230,7 +231,7 @@ function renderCampos(name,fields){
  }).join("");
 }
 async function carregarRegistrosSupabase(){
- if(DEMO_MODE){atualizarStatusConexao("ambiente demonstrativo · dados locais");return;}
+ if(DEMO_MODE||VISITOR_MODE){atualizarStatusConexao("ambiente demonstrativo · dados locais");return;}
  if(!navigator.onLine){atualizarStatusConexao();return;}
  await sincronizarFilaOffline();
  let data;
@@ -305,7 +306,7 @@ async function carregarRegistrosSupabase(){
  atualizarStatusConexao("registros carregados da nuvem");
 }
 async function salvarRegistroSupabase(name,data){
- if(DEMO_MODE)return;
+ if(DEMO_MODE||VISITOR_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id)){
   enfileirarOperacao({action:"upsert",id:data._id,name,data});
   if(navigator.onLine)await sincronizarFilaOffline();
@@ -315,7 +316,7 @@ async function salvarRegistroSupabase(name,data){
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
 async function excluirRegistroSupabase(id,name){
- if(DEMO_MODE)return;
+ if(DEMO_MODE||VISITOR_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
   enfileirarOperacao({action:"delete",id,name});
   if(navigator.onLine)await sincronizarFilaOffline();
@@ -544,7 +545,7 @@ function mostrarPortalCliente(){
 async function validarAcessoDaConta(){
  const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
  try{
-  const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
+  const resposta=await supabase.from("bd_profiles").select("user_id,role,active,expires_at").eq("user_id",usuarioAtual.id).maybeSingle();
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
   if(profile){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
@@ -554,12 +555,51 @@ async function validarAcessoDaConta(){
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
  if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
+ if(profile.role==="visitor"){
+  const expiresAt=new Date(profile.expires_at||0).getTime();
+  if(!Number.isFinite(expiresAt)||expiresAt<=Date.now())throw new Error("O acesso provisório expirou. Solicite um novo acesso ao administrador.");
+  VISITOR_MODE=true;
+  try{sessionStorage.setItem("bd-visitor-active","1");sessionStorage.setItem("bd-visitor-storage-session",usuarioAtual.id);}catch{}
+  document.body.classList.add("bd-demo-mode");
+  if(shell)shell.hidden=false;
+  iniciarInterface();
+  iniciarControleAcessoVisitante(expiresAt,usuarioAtual.id);
+  return;
+ }
  if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
  document.body.classList.remove("bd-client-only");
  await carregarRegistrosSupabase();
  if(shell)shell.hidden=false;
  iniciarInterface();
+}
+function iniciarControleAcessoVisitante(expiresAt,userId){
+ const banner=document.createElement("div");banner.className="bd-demo-banner";banner.id="bd-visitor-banner";
+ banner.innerHTML='<span><b>ACESSO VISITANTE</b> · Dados salvos somente neste aparelho</span><strong id="bd-visitor-clock">--:--</strong>';
+ document.body.prepend(banner);
+ const encerrar=async()=>{
+  try{sessionStorage.removeItem("bd-visitor-active");sessionStorage.removeItem("bd-visitor-storage-session");}catch{}
+  await supabase.auth.signOut();
+  document.body.innerHTML='<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso provisório encerrado</h1><p>O prazo deste acesso terminou ou foi revogado. Solicite um novo acesso ao administrador.</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>';
+ };
+ let checking=false;
+ const tick=async()=>{
+  const remaining=expiresAt-Date.now();
+  if(remaining<=0){await encerrar();return;}
+  const clock=document.getElementById("bd-visitor-clock");
+  if(clock){const mins=Math.floor(remaining/60000),secs=Math.floor(remaining%60000/1000);clock.textContent=String(mins).padStart(2,"0")+":"+String(secs).padStart(2,"0");}
+  if(remaining<60000)banner.classList.add("warning");
+  if(checking||!navigator.onLine)return;
+  checking=true;
+  try{
+   const {data,error}=await supabase.from("bd_profiles").select("active,expires_at").eq("user_id",userId).maybeSingle();
+   if(error||!data?.active||!data.expires_at||new Date(data.expires_at).getTime()<=Date.now()){await encerrar();return;}
+  }catch{}
+  finally{checking=false;}
+ };
+ tick();const timer=setInterval(tick,10000);
+ window.addEventListener("pagehide",()=>clearInterval(timer),{once:true});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
 }
 async function iniciarAutenticado(){
  if(DEMO_MODE){usuarioAtual={id:"local"};document.body.classList.add("bd-demo-mode");if(shell)shell.hidden=false;iniciarInterface();return;}
