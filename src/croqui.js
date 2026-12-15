@@ -66,14 +66,16 @@ function pintarFuro(id) {
   salvarCroquiSilencioso();renderizar();
 }
 function gerarPorLinha() {
-  // Reúne todas as quantidades configuradas em uma única fileira horizontal.
-  // A largura do desenho acompanha a quantidade total de furos.
+  // Mantém cada quantidade configurada em sua própria fileira, formando a malha da bancada.
   furos=[];
-  const total=linhasConfiguradas.reduce((s,q)=>s+Math.max(0,Number(q)||0),0);
-  const margemX=90, y=180, passoX=48;
-  for(let c=0;c<total;c++){
-    furos.push({id:c+1,x:margemX+c*passoX,y,linha:1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
-  }
+  const margemX=90, margemY=110, passoX=48, passoY=48;
+  linhasConfiguradas.forEach((q,r)=>{
+    const quantidade=Math.max(0,Math.min(200,Math.floor(Number(q)||0)));
+    for(let c=0;c<quantidade;c++){
+      const id=furos.length+1;
+      furos.push({id,x:margemX+c*passoX,y:margemY+r*passoY,linha:r+1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
+    }
+  });
   selecionado=null;panX=0;panY=0;zoom=1;renderizar();
 }
 function novoFuro(x, y) {
@@ -89,12 +91,14 @@ function renderizar() {
   if (!svg) return;
   const larguraBase=1200, alturaBase=760, margem=90;
   if (!furos.length) {
-    const linhas=Math.max(1,Math.min(30,linhasConfiguradas.length||4));
-    const total=linhasConfiguradas.reduce((s,q)=>s+Math.max(0,Number(q)||0),0)||32;
-    const dx=48, inicio=90, y=180;
-    for(let c=0;c<total;c++) {
-      furos.push({id:furos.length+1,x:inicio+c*dx,y,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",linha:1,posicao:c+1});
-    }
+    const quantidades=linhasConfiguradas.some(q=>Number(q)>0)?linhasConfiguradas:[8,8,8,8];
+    const dx=48, dy=48, inicio=90, topo=110;
+    quantidades.forEach((q,r)=>{
+      const totalLinha=Math.max(0,Math.min(200,Math.floor(Number(q)||0)));
+      for(let c=0;c<totalLinha;c++) {
+        furos.push({id:furos.length+1,x:inicio+c*dx,y:topo+r*dy,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",linha:r+1,posicao:c+1});
+      }
+    });
   }
   const xs=furos.map(f=>Number(f.x)||0), ys=furos.map(f=>Number(f.y)||0);
   // Enquadra os limites reais de todos os furos, sem impor uma área fixa que corte a fileira.
