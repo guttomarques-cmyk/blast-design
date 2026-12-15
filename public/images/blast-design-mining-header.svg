@@ -1,22 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" fill="none">
 <defs>
- <linearGradient id="sky" x1="450" y1="0" x2="450" y2="320" gradientUnits="userSpaceOnUse"><stop stop-color="#28343A"/><stop offset="1" stop-color="#11191D"/></linearGradient>
- <linearGradient id="rock" x1="120" y1="90" x2="720" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#879096"/><stop offset=".45" stop-color="#465159"/><stop offset="1" stop-color="#202A30"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F2C400"/><stop offset="1" stop-color="#9D7900"/></linearGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#26343B"/><stop offset=".62" stop-color="#526068"/><stop offset="1" stop-color="#202A30"/></linearGradient>
+ <linearGradient id="highwall" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#A0A09A"/><stop offset=".28" stop-color="#6D7473"/><stop offset=".7" stop-color="#454E50"/><stop offset="1" stop-color="#252F33"/></linearGradient>
+ <linearGradient id="bench" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#89908B"/><stop offset="1" stop-color="#3B4548"/></linearGradient>
+ <linearGradient id="shadow" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#10191E" stop-opacity=".98"/><stop offset=".55" stop-color="#10191E" stop-opacity=".78"/><stop offset="1" stop-color="#10191E" stop-opacity=".08"/></linearGradient>
+ <pattern id="strata" width="94" height="34" patternUnits="userSpaceOnUse"><path d="M0 8 32 3 67 10 94 5M-10 27 24 21 58 27 104 18" stroke="#D0C8B4" stroke-opacity=".16" stroke-width="2"/></pattern>
+ <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values=" .35 0 0 0 .2  .35 0 0 0 .2  .35 0 0 0 .2  0 0 0 .12 0"/></filter>
 </defs>
-<rect width="900" height="320" fill="url(#sky)"/>
-<circle cx="730" cy="65" r="35" fill="#F2C400" opacity=".12"/>
-<path d="M0 180 110 145 205 160 300 110 390 137 500 78 600 120 710 80 820 125 900 105V320H0V180Z" fill="#344148"/>
-<path d="M0 212 115 180H250L325 148H470L555 120H690L770 151H900V320H0V212Z" fill="url(#rock)"/>
-<path d="M0 232H180L230 216H410L455 195H630L675 174H900" stroke="#B5BEC2" stroke-opacity=".38" stroke-width="5"/>
-<path d="M0 267H140L195 249H370L430 228H620L680 205H900" stroke="#F2C400" stroke-opacity=".48" stroke-width="3"/>
-<path d="M60 320 170 275 250 285 335 245 430 260 510 220 600 238 710 194 805 220 900 190V320H60Z" fill="#161F24" opacity=".9"/>
-<g opacity=".9" fill="#10171B" stroke="#9BA5AA" stroke-opacity=".45" stroke-width="3">
- <path d="M590 207h92l23 20v26H575v-21l15-25Z"/>
- <path d="M610 207v-28h35l24 28" />
- <path d="M615 183h24v20h-24z" fill="#F2C400" fill-opacity=".16"/>
- <circle cx="601" cy="255" r="13"/><circle cx="672" cy="255" r="13"/>
- <path d="M685 224 722 198l8 5-24 28" />
+<rect width="1200" height="420" fill="url(#sky)"/>
+<path d="M0 160 92 119 184 135 278 83 372 111 470 62 566 98 660 50 754 91 850 42 945 88 1042 54 1200 96V420H0Z" fill="#303B40"/>
+<path d="M0 190 125 151 247 165 365 126 480 143 600 103 724 129 842 91 965 121 1080 94 1200 118V420H0Z" fill="url(#highwall)"/>
+<path d="M0 190 125 151 247 165 365 126 480 143 600 103 724 129 842 91 965 121 1080 94 1200 118V420H0Z" fill="url(#strata)"/>
+<g stroke="#C5C5B9" stroke-opacity=".65" stroke-width="5">
+ <path d="M0 224H152l45-13h156l45-16h164l52-18h171l49-17h167l47-15h152"/>
+ <path d="M0 282h115l54-15h170l47-17h170l54-19h170l49-17h177l48-15h146" stroke-opacity=".43" stroke-width="4"/>
+ <path d="M0 344h150l49-16h170l55-18h172l52-17h174l53-17h169l48-16h108" stroke-opacity=".28" stroke-width="3"/>
 </g>
-<path d="M0 290 120 270 190 280 280 260 360 275 460 250 550 265 660 236 760 255 900 225" stroke="#F2C400" stroke-opacity=".25" stroke-width="2"/>
+<g fill="#263136" opacity=".8">
+ <path d="M0 230h152l45-13h156v24H0z"/><path d="M0 289h115l54-15h170v26H0z"/><path d="M0 350h150l49-16h170v28H0z"/>
+</g>
+<path d="M0 374 125 351l112 18 132-36 117 18 124-43 124 21 122-47 123 17 112-38 109 15v144H0Z" fill="#202A2F"/>
+<path d="M0 398 170 376l119 16 145-31 134 19 130-35 130 19 138-37 126 16 108-28v105H0Z" fill="#151F24"/>
+<path d="M0 224H152l45-13h156l45-16h164l52-18h171l49-17h167l47-15h152" stroke="#F2C400" stroke-opacity=".62" stroke-width="2"/>
+<!-- industrial drilling mast silhouette -->
+<g transform="translate(850 84)" stroke="#10191E" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M42 204 72 8 84 8 62 204" stroke-width="8"/>
+ <path d="M78 18 124 204M72 42 108 42M67 76 116 76M61 112 123 112M55 151 133 151" stroke-width="4"/>
+ <path d="M28 204H168l-15 17H16z" fill="#111A1F" stroke="#778187" stroke-width="3"/>
+ <path d="M100 164h48l17 20v20H91v-23z" fill="#182329" stroke="#8C9698" stroke-width="3"/>
+ <path d="M111 166h28l13 15h-41z" fill="#D5A900" fill-opacity=".55" stroke="none"/>
+ <path d="M19 222h151" stroke="#F2C400" stroke-width="3"/>
+</g>
+<path d="M0 0H1200V420H0Z" fill="url(#shadow)"/>
+<rect width="1200" height="420" filter="url(#grain)" opacity=".22"/>
+<path d="M0 414H1200" stroke="#F2C400" stroke-opacity=".6" stroke-width="4"/>
 </svg>
