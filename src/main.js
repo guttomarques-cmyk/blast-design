@@ -77,10 +77,12 @@ else{
  window.addEventListener("popstate",()=>{
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
   if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
+  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
   else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
-  else mostrarPainel();
+  else {projetoAtivoId=null;mostrarPainel();}
  });
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
+ else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
  else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
