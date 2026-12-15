@@ -29,3 +29,12 @@
 @media(max-width:850px){.bd-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.croqui-page{padding:12px}.bd-panel{padding:14px}.bd-canvas-wrap svg{min-width:680px}.bd-3d-wrap svg{min-width:600px}.bd-history-row{align-items:flex-start;flex-direction:column}}
 @media(max-width:520px){.bd-form-grid{grid-template-columns:1fr}.bd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.croqui-top{flex-direction:column}.bd-canvas-wrap{overflow:auto}.bd-canvas-wrap svg{width:900px;max-width:none}.bd-3d-wrap svg{width:700px;max-width:none}}
 @media print{.croqui-page,.bd-modal{display:none!important}}
+
+/* Modelo rochoso 3D, referência fotográfica e estimativa de material */
+.bd-photo-preview{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:8px}
+.bd-photo-preview img{display:block;max-width:min(100%,560px);max-height:320px;object-fit:contain;border:1px solid #59636a;border-radius:9px;background:#171c20}
+.bd-material-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}
+.bd-material-stats strong{font-size:clamp(17px,2vw,24px);overflow-wrap:anywhere}
+.bd-3d-wrap{overflow:auto}
+.bd-3d-wrap svg{width:100%;height:auto;min-height:360px;max-height:680px;user-select:none}
+@media(max-width:560px){.bd-material-stats{grid-template-columns:1fr}.bd-3d-wrap svg{min-width:700px}}
