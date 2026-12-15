@@ -140,6 +140,7 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
 @media(max-width:600px){.bd-workspace-modules{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/src/ui-refresh.css">
+<link rel="stylesheet" href="/src/dashboard-refinement.css">
 
 <style>
 .bd-client-only .bd-sidebar,.bd-client-only .bd-topbar{display:none!important}
@@ -166,96 +167,50 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
  <div class="bd-sidebar-foot">PLATAFORMA DE GESTÃO DE MINERAÇÃO<br>Versão de desenvolvimento · 2026</div>
 </aside>
 <div class="bd-main">
- <header class="bd-topbar"><div class="bd-breadcrumb">BLAST DESIGN <span style="color:#58656c"> / </span> <strong id="breadcrumb-current">Dashboard</strong></div><div class="bd-top-actions"><button class="bd-project-shortcut" id="open-projects" type="button"><span>▦</span> Meus Projetos</button><button class="app-btn secondary" id="open-client-portal" type="button">Portal do Cliente</button><span class="bd-status-pill">● Sistema disponível</span><div class="bd-user">BD</div></div></header>
+ <header class="bd-topbar"><div class="bd-breadcrumb"><span class="bd-topbar-context">ÁREA DE TRABALHO</span><strong id="breadcrumb-current">Dashboard</strong></div><div class="bd-top-actions"><button class="bd-project-shortcut" id="open-projects" type="button"><span aria-hidden="true">▦</span> Meus projetos</button><button class="app-btn secondary" id="open-client-portal" type="button">Portal do cliente</button><span class="bd-status-pill">● Ambiente autenticado</span><div class="bd-user" aria-label="Perfil do usuário">BD</div></div></header>
  <div class="bd-content">
-  <div id="painel-original">
-   <section class="bd-cover">
-    <div class="bd-cover-copy">
-     <div class="bd-cover-kicker">ENGENHARIA • MINERAÇÃO • DESMONTE DE ROCHAS</div>
-     <div class="bd-cover-rule"></div>
-     <h1>BLAST <span>DESIGN</span></h1>
-     <p class="bd-cover-sub">GESTÃO TÉCNICA DE DESMONTE DE ROCHAS</p>
-     <p class="bd-cover-message">TECNOLOGIA E PRECISÃO<br>EM CADA DESMONTE.</p>
-     <div class="bd-cover-bottom"><span>PLANEJAMENTO</span><i></i><span>CONTROLE TÉCNICO</span><i></i><span>OPERAÇÃO</span></div>
+  <div id="painel-original" class="bd-dashboard">
+   <section class="bd-dashboard-intro">
+    <div><span class="bd-dashboard-eyebrow">CENTRAL DE OPERAÇÕES</span><h1>Painel operacional</h1><p>Acompanhamento técnico dos projetos, bancadas e atividades de desmonte.</p></div>
+    <div class="bd-dashboard-date"><span class="bd-live-dot"></span> Ambiente de gestão técnica</div>
+   </section>
+   <section class="bd-dashboard-hero" aria-label="Gestão técnica de mineração e desmonte">
+    <div class="bd-dashboard-hero-copy">
+     <span class="bd-hero-kicker">ENGENHARIA · MINERAÇÃO · DESMONTE DE ROCHAS</span>
+     <h2>Precisão técnica em cada etapa da operação.</h2>
+     <p>Planejamento, acompanhamento e organização dos registros operacionais em um único ambiente.</p>
+     <div class="bd-hero-actions"><button class="bd-hero-primary" data-module="Projetos" type="button">Acessar projetos <span aria-hidden="true">→</span></button><button class="bd-hero-secondary" data-module="Relatórios" type="button">Consultar relatórios</button></div>
     </div>
-    <div class="bd-cover-art" aria-hidden="true">
-     <svg viewBox="0 0 900 570" role="img" aria-label="Caminhão fora de estrada em uma mina a céu aberto">
-      <defs>
-       <linearGradient id="bd-sky" x2="0" y2="1"><stop stop-color="#26333c"/><stop offset=".62" stop-color="#c17a3b"/><stop offset="1" stop-color="#e6a24f"/></linearGradient>
-       <linearGradient id="bd-rock" x2="0" y2="1"><stop stop-color="#6b6258"/><stop offset="1" stop-color="#1a2024"/></linearGradient>
-       <linearGradient id="bd-truck" x2="0" y2="1"><stop stop-color="#ffe06b"/><stop offset=".45" stop-color="#e5a900"/><stop offset="1" stop-color="#8b5b05"/></linearGradient>
-       <linearGradient id="bd-glass" x2="1" y2="1"><stop stop-color="#a9c0c9"/><stop offset="1" stop-color="#23313a"/></linearGradient>
-       <filter id="bd-shadow"><feGaussianBlur stdDeviation="12"/></filter>
-      </defs>
-      <circle cx="690" cy="130" r="65" fill="#ffc56a" opacity=".78"/>
-      <path d="M0 210L120 140 230 178 340 92 450 165 570 80 690 150 790 100 900 165V570H0Z" fill="#343d40"/>
-      <path d="M0 255L140 200 260 245 380 165 510 235 650 160 780 220 900 170V570H0Z" fill="#4d4b43"/>
-      <path d="M0 310L145 270 270 315 405 245 550 300 700 235 835 290 900 260V570H0Z" fill="url(#bd-rock)"/>
-      <path d="M0 340L180 305 300 350 430 285 560 340 730 285 900 330" fill="none" stroke="#a58a68" stroke-width="8" opacity=".45"/>
-      <path d="M0 410L180 370 330 410 490 350 650 405 810 360 900 390" fill="none" stroke="#b7a080" stroke-width="5" opacity=".32"/>
-      <path d="M0 455L900 405V570H0Z" fill="#202629"/>
-      <ellipse cx="465" cy="490" rx="330" ry="42" fill="#000" opacity=".55" filter="url(#bd-shadow)"/>
-      <!-- caminhão fora de estrada -->
-      <g transform="translate(95 150)">
-       <path d="M235 160L290 62 530 62 620 180 610 265 220 265Z" fill="url(#bd-truck)" stroke="#f8cf4c" stroke-width="5"/>
-       <path d="M290 62L530 62 575 125 260 125Z" fill="#d89400"/>
-       <path d="M295 130L390 130 390 236 250 236Z" fill="#343d40" stroke="#f4c33a" stroke-width="6"/>
-       <path d="M305 142H376V218H260Z" fill="url(#bd-glass)" stroke="#20282d" stroke-width="7"/>
-       <path d="M396 135H510L555 220H396Z" fill="#c28a18" stroke="#f1bd32" stroke-width="5"/>
-       <path d="M410 146H485L525 210H410Z" fill="url(#bd-glass)" stroke="#27343b" stroke-width="6"/>
-       <path d="M235 160L185 205 190 265H240Z" fill="#d49a12"/>
-       <path d="M530 62L660 100 690 185 610 180Z" fill="#d99b08" stroke="#f5c13a" stroke-width="5"/>
-       <path d="M535 80L640 110 660 157 565 145Z" fill="#f0bd27"/>
-       <path d="M610 180L690 185 682 250 610 265Z" fill="#986408"/>
-       <path d="M225 265H685" stroke="#202629" stroke-width="15"/>
-       <path d="M270 250L290 220H600L625 250" fill="none" stroke="#353b3d" stroke-width="13"/>
-       <rect x="200" y="220" width="25" height="34" rx="5" fill="#f8d56b"/>
-       <rect x="630" y="210" width="35" height="24" rx="4" fill="#fff0b0"/>
-       <text x="470" y="112" font-size="31" font-weight="900" fill="#293238" letter-spacing="4">RK</text>
-       <g fill="#171c20" stroke="#687077" stroke-width="8">
-        <circle cx="300" cy="270" r="70"/><circle cx="555" cy="270" r="70"/>
-       </g>
-       <g fill="none" stroke="#9ca4a7" stroke-width="5" opacity=".8">
-        <circle cx="300" cy="270" r="48"/><circle cx="555" cy="270" r="48"/>
-        <path d="M300 225V315M255 270H345M268 238L332 302M332 238L268 302"/>
-        <path d="M555 225V315M510 270H600M523 238L587 302M587 238L523 302"/>
-       </g>
-       <path d="M260 338L640 338" stroke="#e5a900" stroke-width="8" opacity=".8"/>
-      </g>
-      <path d="M0 535L170 495 270 525 410 480 560 530 710 490 900 520V570H0Z" fill="#11171a"/>
-      <g fill="#9b8b74" opacity=".8"><path d="M35 520l30-35 27 36zM770 525l40-55 36 54zM850 540l20-30 25 31z"/></g>
-     </svg>
+    <div class="bd-hero-caption"><span>OPERAÇÃO A CÉU ABERTO</span><i></i><span>CONTROLE TÉCNICO</span></div>
+   </section>
+   <section class="bd-dashboard-section" aria-labelledby="bd-kpi-title">
+    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">VISÃO GERAL</span><h2 id="bd-kpi-title">Resumo operacional</h2></div><span class="bd-section-note">Indicadores dos registros cadastrados</span></div>
+    <div class="bd-kpi-grid">
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Projetos cadastrados</span><span class="bd-kpi-symbol">▦</span></div><strong id="metric-projetos">0</strong><small>Empreendimentos registrados</small></article>
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Bancadas registradas</span><span class="bd-kpi-symbol">▤</span></div><strong id="metric-bancadas">0</strong><small>Frentes cadastradas</small></article>
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Registros de perfuração</span><span class="bd-kpi-symbol">⌁</span></div><strong id="metric-furos">0</strong><small>Atividades de perfuração</small></article>
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Registros de carregamento</span><span class="bd-kpi-symbol">◈</span></div><strong id="metric-relatorios">0</strong><small>Operações cadastradas</small></article>
     </div>
-    <div class="bd-cover-signature">BLAST DESIGN <span>·</span> MINERAÇÃO A CÉU ABERTO</div>
    </section>
-   <div class="bd-welcome"><div><div class="bd-eyebrow">CENTRAL DE OPERAÇÕES</div><h1>Dashboard</h1><p class="description">Visão geral da gestão técnica de desmonte de rochas.</p></div><div class="bd-date-note">AMBIENTE DE TRABALHO · PEDREIRAS E MINERAÇÃO</div></div>
-   <section class="bd-metrics">
-    <div class="bd-metric"><div class="bd-metric-top"><span>Projetos cadastrados</span><span class="bd-metric-icon">▦</span></div><strong id="metric-projetos">0</strong><small>Projetos registrados no sistema</small></div>
-    <div class="bd-metric"><div class="bd-metric-top"><span>Bancadas</span><span class="bd-metric-icon">▤</span></div><strong id="metric-bancadas">0</strong><small>Bancadas registradas no sistema</small></div>
-    <div class="bd-metric"><div class="bd-metric-top"><span>Furos registrados</span><span class="bd-metric-icon">⌁</span></div><strong id="metric-furos">0</strong><small>Registros do módulo de perfuração</small></div>
-    <div class="bd-metric"><div class="bd-metric-top"><span>Relatórios</span><span class="bd-metric-icon">▥</span></div><strong id="metric-relatorios">0</strong><small>Registros de carregamento</small></div>
+   <section class="bd-dashboard-section" aria-labelledby="bd-tech-title">
+    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">ACOMPANHAMENTO</span><h2 id="bd-tech-title">Informações técnicas</h2></div><span class="bd-section-note">Conforme os dados disponíveis no sistema</span></div>
+    <div class="bd-tech-grid">
+     <article class="bd-tech-card"><span class="bd-tech-label">Último carregamento registrado</span><strong id="metric-ultima-operacao">Sem registros</strong><small>Data informada no módulo Carregamento</small></article>
+     <article class="bd-tech-card"><span class="bd-tech-label">Consumo de explosivos</span><strong>Não informado</strong><small>O cadastro atual não registra massa consumida.</small></article>
+     <article class="bd-tech-card"><span class="bd-tech-label">Fator de carga</span><strong>Não calculado</strong><small>Requer consumo de explosivos e volume desmontado.</small></article>
+     <article class="bd-tech-card bd-tech-card-status"><span class="bd-tech-label">Conformidade e segurança</span><strong><span class="bd-status-neutral-dot"></span>Verificação técnica</strong><small>Não há checklist automático de conformidade cadastrado.</small></article>
+    </div>
    </section>
-   <div class="bd-section-head"><h2>Módulos do sistema</h2><span>Selecione para acessar</span></div>
-   <section class="grid">
-    <article class="module" data-module="Projetos"><div class="module-number">MÓDULO 01</div><h3>Projetos</h3><p>Cadastro, identificação e gerenciamento dos projetos de desmonte.</p></article>
-    <article class="module" data-module="Bancadas"><div class="module-number">MÓDULO 02</div><h3>Bancadas</h3><p>Cadastro e acompanhamento técnico das bancadas.</p></article>
-    <article class="module" data-module="Perfuração"><div class="module-number">MÓDULO 03</div><h3>Perfuração</h3><p>Controle de furos, profundidades e execução da perfuração.</p></article>
-    <article class="module" data-module="Croqui de Perfuração"><div class="module-number">MÓDULO 04</div><h3>Croqui de Perfuração</h3><p>Representação 2D, visualização 3D e conferência individual dos furos.</p></article>
-    <article class="module" data-module="Projeto Visual 2D e 3D"><div class="module-number">MÓDULO 05</div><h3>Projeto Visual 2D e 3D</h3><p>Visualização técnica da geometria e das características da bancada.</p></article>
-    <article class="module" data-module="Carregamento"><div class="module-number">MÓDULO 06</div><h3>Carregamento</h3><p>Registro técnico e acompanhamento das operações de carregamento.</p></article>
-    <article class="module" data-module="Equipe"><div class="module-number">MÓDULO 07</div><h3>Equipe</h3><p>Cadastro de colaboradores e organização das funções.</p></article>
-    <article class="module" data-module="Relatórios"><div class="module-number">MÓDULO 08</div><h3>Relatórios</h3><p>Histórico, documentação e exportação dos registros técnicos.</p></article>
-    <article class="module" data-module="Configurações"><div class="module-number">MÓDULO 09</div><h3>Configurações</h3><p>Parâmetros gerais e identificação da unidade de trabalho.</p></article>
+   <section class="bd-dashboard-section bd-shortcuts-section" aria-labelledby="bd-shortcuts-title">
+    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">ACESSO DIRETO</span><h2 id="bd-shortcuts-title">Atalhos operacionais</h2></div></div>
+    <div class="bd-shortcut-grid">
+     <button class="bd-shortcut-card" data-module="Projetos" type="button"><span class="bd-shortcut-icon">＋</span><span><strong>Novo projeto</strong><small>Iniciar um novo empreendimento</small></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Perfuração" type="button"><span class="bd-shortcut-icon">⌁</span><span><strong>Registrar perfuração</strong><small>Adicionar dados de campo</small></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Croqui de Perfuração" type="button"><span class="bd-shortcut-icon">▧</span><span><strong>Abrir croqui</strong><small>Visualizar projeto 2D e 3D</small></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Relatórios" type="button"><span class="bd-shortcut-icon">▥</span><span><strong>Relatórios técnicos</strong><small>Consultar registros e documentos</small></span><b aria-hidden="true">→</b></button>
+    </div>
    </section>
-   <div class="bd-section-head"><h2>Acesso rápido</h2><span>Atalhos operacionais</span></div>
-   <section class="bd-quick-grid">
-    <button class="bd-quick" data-module="Projetos"><b>＋</b>Novo projeto</button>
-    <button class="bd-quick" data-module="Perfuração"><b>⌁</b>Registrar perfuração</button>
-    <button class="bd-quick" data-module="Croqui de Perfuração"><b>▧</b>Abrir croqui 2D / 3D</button>
-    <button class="bd-quick" data-module="Carregamento"><b>◈</b>Registrar carregamento</button>
-   </section>
-   <section class="status"><strong>● AMBIENTE OPERACIONAL</strong><br>Os cadastros operacionais são sincronizados com o banco de dados após a autenticação. Alguns recursos locais, como o Croqui, ainda podem manter dados neste aparelho.</section>
-   <footer>BLAST DESIGN © 2026 · Gestão Técnica de Mineração</footer>
+   <footer class="bd-dashboard-footer">BLAST DESIGN <span>·</span> Gestão técnica de mineração e desmonte</footer>
   </div>
   <div id="app"></div>
  </div>
