@@ -13,7 +13,6 @@ const CAMPOS = {
   "Perfuração": [["bancada","Bancada"],["data","Data","date"],["equipamento","Equipamento/perfuratriz"],["diametro","Diâmetro (pol.)"],["profundidade","Profundidade (m)","number"],["quantidade","Quantidade de furos","number"],["responsavel","Responsável"],["observacoes","Observações","textarea"],["fotos","Fotos da perfuração","photos"]],
   "Carregamento": [["bancada","Bancada"],["data","Data","date"],["responsavel","Responsável"],["produto","Produto/material"],["quantidade","Quantidade de furos","number"],["observacoes","Registro técnico / observações","textarea"],["fotos","Fotos do carregamento","photos"]],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["contato","Contato"],["permissao","Perfil/permissão"]],
-  "Projeto Visual 2D e 3D": [["bancada","Bancada relacionada"],["altura","Altura da bancada (m)","number"],["largura","Largura da frente (m)","number"],["comprimento","Comprimento (m)","number"],["observacoes","Características e observações","textarea"],["fotos","Fotos e referências visuais","photos"]],
   "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["observacoes","Observações","textarea"]]
 };
 
@@ -23,7 +22,6 @@ const DESCRICOES_MODULO = {
  "Perfuração":"Registro da execução e dos parâmetros de perfuração.",
  "Carregamento":"Registro operacional vinculado à bancada e à equipe responsável.",
  "Equipe":"Cadastro e organização dos profissionais envolvidos.",
- "Projeto Visual 2D e 3D":"Dimensões e referências para representação visual da bancada.",
  "Configurações":"Preferências gerais e identificação da unidade de trabalho."
 };
 const GRUPOS_FORMULARIO = {
@@ -48,11 +46,6 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Observações e anexos",ajuda:"Documentação complementar do acompanhamento.",ids:["observacoes","fotos"]}
  ],
  "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e contato profissional.",ids:["nome","funcao","contato","permissao"]}],
- "Projeto Visual 2D e 3D":[
-  {titulo:"Referência da bancada",ajuda:"Bancada relacionada à representação.",ids:["bancada"]},
-  {titulo:"Dimensões de referência",ajuda:"Dimensões disponíveis para a visualização.",ids:["altura","largura","comprimento"]},
-  {titulo:"Características e referências visuais",ajuda:"Particularidades e imagens de referência.",ids:["observacoes","fotos"]}
- ],
  "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
