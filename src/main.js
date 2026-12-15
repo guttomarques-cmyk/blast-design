@@ -102,6 +102,7 @@ async function carregarRegistrosSupabase(){
  for(const name of Object.keys(CAMPOS)){
   let localItems=[];
   try{localItems=JSON.parse(localStorage.getItem(key(name))||"[]");}catch{}
+  localItems.forEach(item=>{if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);});
   const remoteItems=(data||[]).filter(row=>row.module===name).map(row=>({...row.payload,_id:row.id}));
   const remoteIds=new Set(remoteItems.map(item=>String(item._id)));
   const localOnly=localItems.filter(item=>!remoteIds.has(String(item._id)));
