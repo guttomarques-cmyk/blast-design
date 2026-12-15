@@ -574,10 +574,12 @@ async function validarAcessoDaConta(){
  iniciarInterface();
 }
 function iniciarControleAcessoVisitante(expiresAt,userId){
+ let timer=null,stopped=false;
  const banner=document.createElement("div");banner.className="bd-demo-banner";banner.id="bd-visitor-banner";
  banner.innerHTML='<span><b>ACESSO VISITANTE</b> · Dados salvos somente neste aparelho</span><strong id="bd-visitor-clock">--:--</strong>';
  document.body.prepend(banner);
  const encerrar=async()=>{
+  if(stopped)return;stopped=true;if(timer)clearInterval(timer);
   try{sessionStorage.removeItem("bd-visitor-active");sessionStorage.removeItem("bd-visitor-storage-session");}catch{}
   await supabase.auth.signOut();
   document.body.innerHTML='<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso provisório encerrado</h1><p>O prazo deste acesso terminou ou foi revogado. Solicite um novo acesso ao administrador.</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>';
@@ -597,7 +599,7 @@ function iniciarControleAcessoVisitante(expiresAt,userId){
   }catch{}
   finally{checking=false;}
  };
- tick();const timer=setInterval(tick,10000);
+ tick();timer=setInterval(tick,10000);
  window.addEventListener("pagehide",()=>clearInterval(timer),{once:true});
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
 }
@@ -610,4 +612,4 @@ async function iniciarAutenticado(){
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
-if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");if(!VISITOR_MODE)mostrarAcesso();}});
