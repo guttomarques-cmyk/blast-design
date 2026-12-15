@@ -310,14 +310,22 @@ export function iniciarCroqui(voltar) {
  palco3d.onwheel=e=>{e.preventDefault();zoom3d=Math.max(.65,Math.min(1.7,zoom3d+(e.deltaY<0?.08:-.08)));renderizar3D();};
  const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
  svg.onpointerdown=e=>{
-  const alvo=e.target.closest?.("[data-hole]");
-  // A ligação entre furos não precisa converter coordenadas do ponteiro.
-  // Isso evita falhas de getScreenCTM/inverse em alguns navegadores móveis.
+  let alvo=e.target.closest?.("[data-hole]");
+  // No modo linha, identifica o furo pela posição real do toque na tela.
+  // Isso funciona mesmo quando o navegador móvel reporta o SVG como alvo do evento.
   if(modo==="linha"){
-    if(!alvo){alert("Toque diretamente no furo inicial e depois no furo final.");return;}
-    const idClicado=Number(alvo.dataset.hole);
-    const f=furos.find(x=>x.id===idClicado);
-    if(!f)return;
+    const rect=svg.getBoundingClientRect();
+    const p=ponto(e);
+    const vb=svg.viewBox.baseVal;
+    const tolerancia= Math.max(14, 20*(vb.width/Math.max(1,rect.width)));
+    let furoTocado=null,menorDistancia=Infinity;
+    for(const candidato of furos){
+      const dx=Number(candidato.x)-p.x,dy=Number(candidato.y)-p.y;
+      const distancia=Math.hypot(dx,dy);
+      if(distancia<menorDistancia){menorDistancia=distancia;furoTocado=candidato;}
+    }
+    const f=furoTocado && menorDistancia<=tolerancia ? furoTocado : null;
+    if(!f){alert("Toque mais perto do círculo ou do número do furo.");return;}
     if(furoInicialLinha===null){
       furoInicialLinha=f.id;
       selecionado=f.id;
