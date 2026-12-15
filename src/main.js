@@ -68,7 +68,7 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Dados do registro",ajuda:"Produto/material e quantidade informada.",ids:["produto","quantidade"]},
   {titulo:"Observações e anexos",ajuda:"Documentação complementar do acompanhamento.",ids:["observacoes","fotos"]}
  ],
- "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e contato profissional.",ids:["nome","funcao","documento"]}],
+ "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e documento de identificação.",ids:["nome","funcao","documento"]}],
  "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
