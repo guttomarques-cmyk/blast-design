@@ -7,6 +7,40 @@ const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
 let interfaceIniciada = false;
+const OFFLINE_QUEUE_KEY = "blast-design-offline-queue";
+const PROFILE_CACHE_PREFIX = "blast-design-profile-";
+function falhaDeConexao(error){
+ const msg=String(error?.message||error||"").toLowerCase();
+ return !navigator.onLine || error instanceof TypeError || /failed to fetch|network|offline|fetch failed|internet|connection|conexão/.test(msg);
+}
+function lerFilaOffline(){try{return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY)||"[]");}catch{return [];}}
+function gravarFilaOffline(fila){localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(fila));atualizarStatusConexao();}
+function enfileirarOperacao(operacao){
+ const fila=lerFilaOffline().filter(item=>!(item.id===operacao.id&&item.name===operacao.name));
+ fila.push({...operacao,queuedAt:new Date().toISOString()});
+ gravarFilaOffline(fila);
+}
+async function sincronizarFilaOffline(){
+ if(!navigator.onLine||!usuarioAtual?.id)return;
+ const fila=lerFilaOffline();if(!fila.length){atualizarStatusConexao();return;}
+ const pendentes=[];
+ for(let i=0;i<fila.length;i++){
+  const item=fila[i];
+  try{
+   if(item.action==="delete"){
+    const {error}=await supabase.from("bd_operational_records").delete().eq("id",item.id);if(error)throw error;
+   }else{
+    const {error}=await supabase.from("bd_operational_records").upsert({id:item.data._id,owner_id:usuarioAtual.id,module:item.name,project_id:item.data._projectId||null,payload:item.data});if(error)throw error;
+   }
+  }catch(error){
+   pendentes.push(...fila.slice(i));
+   if(!falhaDeConexao(error))console.error("BLAST DESIGN: operação ainda não sincronizada; verifique permissões.",error);
+   break;
+  }
+ }
+ gravarFilaOffline(pendentes);
+ if(!pendentes.length)atualizarStatusConexao("dados sincronizados com a nuvem");
+}
 const CAMPOS = {
   "Projetos": [["nome","Nome do projeto"],["cliente","Cliente"],["unidade","Unidade/pedreira"],["responsavel","Responsável técnico"],["data","Data","date"],["descricao","Descrição","textarea"],["fotos","Fotos e anexos","photos"]],
   "Bancadas": [
@@ -111,8 +145,14 @@ function renderCampos(name,fields){
  }).join("");
 }
 async function carregarRegistrosSupabase(){
- const {data,error}=await supabase.from("bd_operational_records").select("id,module,payload").order("created_at",{ascending:true});
- if(error)throw error;
+ if(!navigator.onLine){atualizarStatusConexao();return;}
+ await sincronizarFilaOffline();
+ let data;
+ try{
+  const resposta=await supabase.from("bd_operational_records").select("id,module,payload").order("created_at",{ascending:true});
+  if(resposta.error)throw resposta.error;
+  data=resposta.data;
+ }catch(error){if(falhaDeConexao(error)){atualizarStatusConexao();return;}throw error;}
  const legacyOwnerKey="blast-design-legacy-records-owner";
  let legacyOwner=localStorage.getItem(legacyOwnerKey);
  Object.keys(CAMPOS).forEach(name=>{
@@ -143,14 +183,14 @@ async function carregarRegistrosSupabase(){
  }
 }
 async function salvarRegistroSupabase(name,data){
- const {error}=await supabase.from("bd_operational_records").upsert({
-  id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data
- });
- if(error)throw error;
+ if(!navigator.onLine){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}
+ const {error}=await supabase.from("bd_operational_records").upsert({id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data});
+ if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
-async function excluirRegistroSupabase(id){
+async function excluirRegistroSupabase(id,name){
+ if(!navigator.onLine){enfileirarOperacao({action:"delete",id,name});return;}
  const {error}=await supabase.from("bd_operational_records").delete().eq("id",id);
- if(error)throw error;
+ if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"delete",id,name});return;}throw error;}
 }
 function ler(name){
  try{
@@ -163,7 +203,7 @@ function renderLista(name,items){
  const target=document.getElementById("registros");if(!target)return;
  target.innerHTML=items.length?`<div class="app-table-wrap"><table class="app-table app-record-table" aria-label="Registros de ${esc(name)}"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id"&&k!=="_projectId");return `<tr ${name==="Projetos"?`data-open-project="${esc(x._id)}" class="bd-project-row"`:""}><td data-label="Registro"><span class="app-record-index">${String(i+1).padStart(2,"0")}</span></td><td data-label="Resumo"><strong>${esc(fields.slice(0,3).map(([k,v])=>typeof v==="object"?"":v).filter(Boolean).join(" • ")||"Registro sem resumo")}</strong></td><td data-label="Ação"><button class="app-btn secondary" data-delete="${esc(x._id||i)}">Excluir</button></td></tr>`}).join("")}</tbody></table></div>`:`<div class="app-empty"><strong>Nenhum registro cadastrado</strong><span>Os itens adicionados neste módulo aparecerão aqui.</span></div>`;
  if(name==="Projetos")target.querySelectorAll("[data-open-project]").forEach(row=>{row.style.cursor="pointer";row.title="Clique para abrir este projeto";row.onclick=e=>{if(e.target.closest("button"))return;abrirAreaProjeto(row.dataset.openProject);};});
- target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=async()=>{b.disabled=true;try{await excluirRegistroSupabase(b.dataset.delete);const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();}catch(err){alert("Não foi possível excluir no Supabase: "+err.message);b.disabled=false;}};});
+ target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=async()=>{b.disabled=true;try{await excluirRegistroSupabase(b.dataset.delete,name);const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();}catch(err){alert("Não foi possível excluir no Supabase: "+err.message);b.disabled=false;}};});
 }
 function abrirAreaProjeto(id,atualizarHistorico=true){
  const p=ler("Projetos").find(x=>x._id===id);if(!p){alert("Projeto não encontrado.");return;}
@@ -228,7 +268,7 @@ function abrirModulo(name, atualizarHistorico=true){
  document.getElementById("back").onclick=voltar;
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
- if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;const arquivos=Array.from(form.querySelector('input[name="fotos"]')?.files||[]).slice(0,4);try{data.fotos=await Promise.all(arquivos.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const ratio=Math.min(1,1300/img.width,1000/img.height),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);resolve({nome:file.name,data:canvas.toDataURL("image/jpeg",.7)});};img.src=reader.result;};reader.readAsDataURL(file);})));if(!Object.values(data).some(v=>String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}await salvarRegistroSupabase(name,data);const items=ler(name);items.push(data);localStorage.setItem(key(name),JSON.stringify(items));form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent="Registro salvo com sucesso.";renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();}catch(err){alert("Não foi possível salvar o registro. Verifique sua conexão e as permissões do Supabase. Detalhes: "+err.message);}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
+ if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;const arquivos=Array.from(form.querySelector('input[name="fotos"]')?.files||[]).slice(0,4);try{data.fotos=await Promise.all(arquivos.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const ratio=Math.min(1,1300/img.width,1000/img.height),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);resolve({nome:file.name,data:canvas.toDataURL("image/jpeg",.7)});};img.src=reader.result;};reader.readAsDataURL(file);})));if(!Object.values(data).some(v=>String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}await salvarRegistroSupabase(name,data);const items=ler(name);items.push(data);localStorage.setItem(key(name),JSON.stringify(items));form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=navigator.onLine?"Registro salvo neste aparelho e enviado à nuvem.":"Registro salvo neste aparelho. Será sincronizado quando a internet voltar.";renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível salvar o registro. Detalhes: "+err.message);}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
@@ -240,7 +280,11 @@ function mostrarAcesso(){
  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
 }
 function adicionarControleSessao(){
- const actions=document.querySelector(".bd-top-actions");if(!actions||document.getElementById("bd-logout"))return;
+ const actions=document.querySelector(".bd-top-actions");if(!actions)return;
+ if(!document.getElementById("bd-connection-status")){
+  const status=document.createElement("span");status.id="bd-connection-status";status.setAttribute("role","status");status.style.cssText="font-size:10px;color:#aeb8bd;white-space:nowrap;margin:0 8px";actions.prepend(status);atualizarStatusConexao();
+ }
+ if(document.getElementById("bd-logout"))return;
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 function iniciarInterface(){
@@ -248,6 +292,9 @@ function iniciarInterface(){
  if(interfaceIniciada)return;
  interfaceIniciada=true;
  if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
+ window.addEventListener("online",()=>{atualizarStatusConexao();sincronizarFilaOffline();});
+ window.addEventListener("offline",()=>atualizarStatusConexao());
+ atualizarStatusConexao();
 
  document.querySelectorAll("[data-home]").forEach(btn=>btn.onclick=()=>{history.pushState({},"",location.pathname);mostrarPainel();});
  document.addEventListener("click",event=>{
@@ -285,10 +332,19 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
- const {data:profile,error}=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
- if(error)throw error;
+ const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
+ try{
+  const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
+  if(resposta.error)throw resposta.error;
+  profile=resposta.data;
+  if(profile)localStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));else localStorage.removeItem(profileKey);
+ }catch(error){
+  if(!falhaDeConexao(error))throw error;
+  try{profile=JSON.parse(localStorage.getItem(profileKey)||"null");}catch{profile=null;}
+  if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
+ }
  if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
- if(profile.role==="client"){mostrarPortalCliente();return;}
+ if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
  document.body.classList.remove("bd-client-only");
  await carregarRegistrosSupabase();
@@ -300,7 +356,7 @@ async function iniciarAutenticado(){
  if(error||!session){mostrarAcesso();return;}
  usuarioAtual=session.user;
  try{await validarAcessoDaConta();}
- catch(err){await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
+ catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 iniciarAutenticado();
 supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
