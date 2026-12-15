@@ -1,3 +1,5 @@
+import { supabase } from "./supabase.js";
+
 const CATEGORIAS = {
   normal: { nome: "Normal", cor: "#f2c400" },
   conferido: { nome: "Conferido", cor: "#22c55e" },
@@ -7,6 +9,8 @@ const CATEGORIAS = {
 
 let chaveCroquiAtiva = "blast-design-croqui";
 let chaveHistoricoCroquiAtiva = "blast-design-croqui-historico";
+let usuarioCroquiId = null;
+let sincronizacaoCroquiTimer = null;
 let furos = [];
 let selecionado = null;
 let modo = "selecionar";
@@ -217,9 +221,57 @@ function renderizarFotoBancada(){
 
 function calcularMaterial(){const n=furos.length,b=numero("afastamento"),e=numero("espacamento"),h=numero("altura-bancada"),dens=numero("densidade-rocha"),emp=numero("fator-empolamento"),empInformado=valor("fator-empolamento")!=="",volume=n*b*e*h,toneladas=volume*dens,volumeEmpolado=volume*(1+emp/100),pronto=n>0&&b>0&&e>0&&h>0&&dens>0,fmt=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});const v=document.getElementById("resultado-volume-insitu"),t=document.getElementById("resultado-toneladas"),ve=document.getElementById("resultado-volume-empolado");if(v)v.textContent=pronto?fmt(volume)+" m³":"—";if(t)t.textContent=pronto?fmt(toneladas)+" t":"—";if(ve)ve.textContent=pronto&&empInformado&&emp>=0?fmt(volumeEmpolado)+" m³":"—";const aviso=document.getElementById("aviso-calculo-material");if(aviso)aviso.textContent=pronto?(empInformado?"Estimativa geométrica: quantidade de furos × afastamento × espaçamento × altura. Ajuste bordas e geometria real da bancada.":"Volume e tonelagem calculados. Informe o percentual de empolamento para estimar o volume solto."):"Preencha quantidade de furos, afastamento, espaçamento, altura e densidade. Informe também o empolamento para obter o volume empolado.";}
 
+function agendarSincronizacaoCroqui(){
+ if(!usuarioCroquiId||usuarioCroquiId==="local")return;
+ clearTimeout(sincronizacaoCroquiTimer);
+ sincronizacaoCroquiTimer=setTimeout(()=>{sincronizarCroquiNuvem();},900);
+}
+async function sincronizarCroquiNuvem(){
+ if(!usuarioCroquiId||usuarioCroquiId==="local")return;
+ const status=document.getElementById("croqui-cloud-status");
+ try{
+  const payload=JSON.parse(localStorage.getItem(chaveCroquiAtiva)||"{}");
+  payload.historico=JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]");
+  const {error}=await supabase.from("bd_croqui_documents").upsert({
+   owner_id:usuarioCroquiId,croqui_key:chaveCroquiAtiva,project_id:chaveCroquiAtiva.includes("-geral")?null:chaveCroquiAtiva.split("-").slice(-1)[0],
+   payload,updated_at:new Date().toISOString()
+  },{onConflict:"owner_id,croqui_key"});
+  if(error)throw error;
+  if(status)status.textContent="Croqui sincronizado com a nuvem.";
+ }catch(error){
+  if(status)status.textContent="Rascunho salvo neste aparelho. Sincronização na nuvem indisponível: "+error.message;
+ }
+}
+async function carregarCroquiNuvem(){
+ if(!usuarioCroquiId||usuarioCroquiId==="local")return;
+ const status=document.getElementById("croqui-cloud-status");
+ try{
+  const {data,error}=await supabase.from("bd_croqui_documents").select("payload,updated_at").eq("owner_id",usuarioCroquiId).eq("croqui_key",chaveCroquiAtiva).maybeSingle();
+  if(error)throw error;
+  const localRaw=localStorage.getItem(chaveCroquiAtiva);
+  const localData=localRaw?JSON.parse(localRaw):null;
+  if(data?.payload){
+   const localTime=Date.parse(localData?.atualizado||0)||0;
+   const remoteTime=Date.parse(data.updated_at||0)||0;
+   if(!localData||remoteTime>localTime){
+    if(localRaw)localStorage.setItem(chaveCroquiAtiva+"-backup-"+Date.now(),localRaw);
+    localStorage.setItem(chaveCroquiAtiva,JSON.stringify(data.payload));
+    if(Array.isArray(data.payload.historico))localStorage.setItem(chaveHistoricoCroquiAtiva,JSON.stringify(data.payload.historico));
+   }else{
+    await sincronizarCroquiNuvem();
+   }
+  }else if(localData){
+   await sincronizarCroquiNuvem();
+  }
+  if(status)status.textContent="Croqui e histórico conectados à nuvem.";
+ }catch(error){
+  if(status)status.textContent="Nuvem ainda não configurada; seus dados permanecem neste aparelho. "+error.message;
+ }
+}
 function salvarCroquiSilencioso(){
   const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","densidade-rocha","fator-empolamento","observacoes","conferente"].map(id=>[id,valor(id)]));
   localStorage.setItem(chaveCroquiAtiva,JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,fotoBancada,croquiLimpo,svg2d:document.getElementById("planta-furos")?.outerHTML||"",svg3d:document.getElementById("modelo-3d")?.outerHTML||"",atualizado:new Date().toISOString()}));
+  agendarSincronizacaoCroqui();
 }
 function registrarRevisao(acao){
   const chave=chaveHistoricoCroquiAtiva;
@@ -228,6 +280,7 @@ function registrarRevisao(acao){
   hist.unshift({id:Date.now(),data:new Date().toISOString(),responsavel:valor("responsavel")||"Não informado",acao,furos:JSON.parse(JSON.stringify(furos)),campos});
   localStorage.setItem(chave,JSON.stringify(hist.slice(0,100)));
   renderizarHistorico();
+  agendarSincronizacaoCroqui();
 }
 function renderizarHistorico(){
   const alvo=document.getElementById("historico-revisoes");if(!alvo)return;
@@ -241,7 +294,7 @@ function montarSecoesDosModulos(){
  const rotulos={nome:"Nome do projeto",cliente:"Cliente",unidade:"Unidade/pedreira",responsavel:"Responsável técnico",data:"Data",descricao:"Descrição",codigo:"Código da bancada",projeto:"Projeto relacionado",altura:"Altura (m)",material:"Material rochoso",frente:"Identificação da frente",observacoes:"Observações",bancada:"Bancada relacionada",equipamento:"Equipamento/perfuratriz",diametro:"Diâmetro (pol.)",profundidade:"Profundidade (m)",quantidade:"Quantidade de furos",produto:"Produto/material",funcao:"Função",contato:"Contato",permissao:"Perfil/permissão",largura:"Largura da frente (m)",comprimento:"Comprimento (m)",empresa:"Empresa/unidade padrão"};
  const escapar=s=>esc(s).replace(/\\n/g,"<br>");
  return nomes.map(nome=>{
-  let itens=[];try{itens=JSON.parse(localStorage.getItem("blast-design-registros-"+nome)||"[]")}catch{}
+  let itens=[];try{itens=JSON.parse(localStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome)||"[]")}catch{}
   if(!itens.length)return "";
   const registros=itens.map((item,i)=>{
    const linhas=Object.entries(item).filter(([k,v])=>k!=="fotos"&&v!==""&&v!==null&&v!==undefined).map(([k,v])=>"<tr><th>"+esc(rotulos[k]||k)+"</th><td>"+escapar(v)+"</td></tr>").join("");
@@ -282,7 +335,7 @@ export function telaCroqui() {
    <label>Responsável<input id="responsavel"></label><label>Material rochoso<input id="material" placeholder="Ex.: Basalto"></label><label>Código do croqui<input id="codigo"></label><label>Responsável pela conferência<input id="conferente"></label>
    <label>Altura da bancada (m)<input id="altura-bancada" type="number" min="0" step=".1" value="12"></label><label>Profundidade prevista (m)<input id="profundidade" type="number" min="0" step=".1" value="10"></label><label>Afastamento (m)<input id="afastamento" type="number" min="0" step=".1" value="3"></label><label>Espaçamento (m)<input id="espacamento" type="number" min="0" step=".1" value="3"></label><label>Densidade da rocha (t/m³)<input id="densidade-rocha" type="number" min="0" step=".01" placeholder="Ex.: 2,70"></label><label>Empolamento estimado (%)<input id="fator-empolamento" type="number" min="0" max="200" step="1" placeholder="Informe o fator"></label><div class="bd-wide"><div class="bd-row-head"><strong>Quantidade de furos por linha</strong><button type="button" class="bd-btn bd-muted" id="adicionar-linha">＋ Adicionar linha</button></div><div id="config-linhas" class="bd-row-config"></div><p class="bd-hint">Informe separadamente quantos furos existem em cada linha. Linhas podem ter quantidades diferentes.</p></div>
    <label class="bd-wide">Foto de referência da bancada<input id="foto-bancada" type="file" accept="image/*"><small class="bd-hint">A foto ajuda na referência visual; não substitui levantamento topográfico.</small><div id="foto-bancada-preview" class="bd-photo-preview"></div></label><label class="bd-wide">Observações gerais<textarea id="observacoes" rows="2"></textarea></label>
-  </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button><button class="bd-btn bd-danger" id="limpar-croqui">🗑 Limpar croqui</button></div><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
+  </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button><button class="bd-btn bd-danger" id="limpar-croqui">🗑 Limpar croqui</button></div><p id="croqui-cloud-status" class="bd-hint">Salvamento local ativo; verificando sincronização na nuvem...</p><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
   <div class="bd-panel"><h2>Estimativa de material desmontado</h2><div class="bd-stats bd-material-stats"><div><small>Volume in situ</small><strong id="resultado-volume-insitu">—</strong></div><div><small>Tonelagem estimada</small><strong id="resultado-toneladas">—</strong></div><div><small>Volume empolado</small><strong id="resultado-volume-empolado">—</strong></div></div><p id="aviso-calculo-material" class="bd-hint">Preencha a malha, altura e densidade para calcular.</p></div><div class="bd-stats"><div><small>Total de furos</small><strong id="total-furos">0</strong></div><div><small>Selecionados</small><strong id="total-selecionados">0</strong></div><div><small>Metros previstos</small><strong id="metros-previstos">0 m</strong></div><div><small>Metros executados</small><strong id="metros-executados">0 m</strong></div><div><small>Conferidos</small><strong id="furos-conferidos">0</strong></div><div><small>Pendentes</small><strong id="furos-pendentes">0</strong></div></div>
   <div class="bd-panel"><div class="bd-panel-head"><div><h2>2. Visualização da bancada</h2><p>Um único croqui com alternância entre vista superior 2D e modelo 3D.</p></div><div class="bd-tabs"><button class="bd-tab active" data-view="2d">2D</button><button class="bd-tab" data-view="3d">3D</button></div></div>
    <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha furo a furo</button><button class="bd-btn bd-muted" id="desfazer-linha">↶ Desfazer última linha</button><button class="bd-btn bd-muted" data-mode="pan">Mover área</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo Linha furo a furo, toque no furo inicial e depois no final. Se errar, toque em Desfazer última linha para retirar o último traço. No desenho livre, arraste o dedo ou mouse.</p></div>
@@ -295,9 +348,23 @@ export function telaCroqui() {
  `;
 }
 
-export function iniciarCroqui(voltar, projetoId=null) {
- chaveCroquiAtiva=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
- chaveHistoricoCroquiAtiva=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
+export async function iniciarCroqui(voltar, projetoId=null) {
+ const {data:{user}}=await supabase.auth.getUser();
+ usuarioCroquiId=user?.id||"local";
+ const legadoCroqui=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
+ const legadoHistorico=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
+ chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ const legacyOwnerKey="blast-design-croqui-legacy-owner";
+ const legacyOwner=localStorage.getItem(legacyOwnerKey);
+ if((!legacyOwner||legacyOwner===usuarioCroquiId)&&!localStorage.getItem(chaveCroquiAtiva)){
+  const old=localStorage.getItem(legadoCroqui);
+  if(old){localStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);localStorage.setItem(chaveCroquiAtiva,old);}
+  const oldHistory=localStorage.getItem(legadoHistorico);
+  if(oldHistory){localStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);localStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
+  if(!legacyOwner)localStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+ }
+ await carregarCroquiNuvem();
  furos=[]; selecionado=null; modo="selecionar"; furoInicialLinha=null; zoom=1; panX=0; panY=0; rotacao=0; tilt3d=0; zoom3d=1; desenho=[]; desenhoAtual=[]; pintandoTempo=false; linhasConfiguradas=[8,8,8,8];
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
