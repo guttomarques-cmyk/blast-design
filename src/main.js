@@ -16,13 +16,16 @@ function falhaDeConexao(error){
 function lerFilaOffline(){try{return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY)||"[]");}catch{return [];}}
 function gravarFilaOffline(fila){localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(fila));atualizarStatusConexao();}
 function enfileirarOperacao(operacao){
- const fila=lerFilaOffline().filter(item=>!(item.id===operacao.id&&item.name===operacao.name));
- fila.push({...operacao,queuedAt:new Date().toISOString()});
+ const ownerId=usuarioAtual?.id;
+ const fila=lerFilaOffline().filter(item=>!(item.ownerId===ownerId&&item.id===operacao.id&&item.name===operacao.name));
+ fila.push({...operacao,ownerId,queuedAt:new Date().toISOString()});
  gravarFilaOffline(fila);
 }
 async function sincronizarFilaOffline(){
  if(!navigator.onLine||!usuarioAtual?.id)return;
- const fila=lerFilaOffline();if(!fila.length){atualizarStatusConexao();return;}
+ const todas=lerFilaOffline();
+ const fila=todas.filter(item=>item.ownerId===usuarioAtual.id);
+ if(!fila.length){atualizarStatusConexao();return;}
  const pendentes=[];
  for(let i=0;i<fila.length;i++){
   const item=fila[i];
@@ -38,8 +41,15 @@ async function sincronizarFilaOffline(){
    break;
   }
  }
- gravarFilaOffline(pendentes);
+ gravarFilaOffline([...todas.filter(item=>item.ownerId!==usuarioAtual.id),...pendentes]);
  if(!pendentes.length)atualizarStatusConexao("dados sincronizados com a nuvem");
+}
+function atualizarStatusConexao(mensagem){
+ const el=document.getElementById("bd-connection-status");if(!el)return;
+ const pendentes=lerFilaOffline().filter(item=>!usuarioAtual?.id||item.ownerId===usuarioAtual.id).length;
+ if(!navigator.onLine){el.textContent="● Offline · dados salvos neste aparelho";el.dataset.state="offline";}
+ else if(pendentes){el.textContent="● Online · "+pendentes+" operação(ões) aguardando sincronização";el.dataset.state="pending";}
+ else{el.textContent="● Online · "+(mensagem||"conectado");el.dataset.state="online";}
 }
 const CAMPOS = {
   "Projetos": [["nome","Nome do projeto"],["cliente","Cliente"],["unidade","Unidade/pedreira"],["responsavel","Responsável técnico"],["data","Data","date"],["descricao","Descrição","textarea"],["fotos","Fotos e anexos","photos"]],
@@ -170,7 +180,7 @@ async function carregarRegistrosSupabase(){
   let localItems=[];
   try{localItems=JSON.parse(localStorage.getItem(key(name))||"[]");}catch{}
   localItems.forEach(item=>{if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);});
-  const filaPendente=lerFilaOffline().filter(item=>item.name===name);
+  const filaPendente=lerFilaOffline().filter(item=>item.name===name&&item.ownerId===usuarioAtual.id);
   const idsExcluidos=new Set(filaPendente.filter(item=>item.action==="delete").map(item=>String(item.id)));
   const idsAtualizados=new Set(filaPendente.filter(item=>item.action==="upsert").map(item=>String(item.id)));
   const remoteItems=(data||[]).filter(row=>row.module===name&&!idsExcluidos.has(String(row.id))).map(row=>({...row.payload,_id:row.id}));
@@ -186,7 +196,7 @@ async function carregarRegistrosSupabase(){
  }
 }
 async function salvarRegistroSupabase(name,data){
- if(!navigator.onLine||lerFilaOffline().some(item=>item.id===data._id)){
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id)){
   enfileirarOperacao({action:"upsert",id:data._id,name,data});
   if(navigator.onLine)await sincronizarFilaOffline();
   return;
@@ -195,7 +205,7 @@ async function salvarRegistroSupabase(name,data){
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
 async function excluirRegistroSupabase(id,name){
- if(!navigator.onLine||lerFilaOffline().some(item=>item.id===id)){
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
   enfileirarOperacao({action:"delete",id,name});
   if(navigator.onLine)await sincronizarFilaOffline();
   return;
