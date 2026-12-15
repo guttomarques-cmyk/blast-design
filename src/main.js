@@ -177,11 +177,17 @@ function atualizarDashboard(){
  if(ultima){
   const registros=ler("Carregamento").filter(item=>item.data);
   const datas=registros.map(item=>String(item.data)).sort((a,b)=>b.localeCompare(a));
-  if(datas.length){
-   const partes=datas[0].split("-");
-   ultima.textContent=partes.length===3?partes.reverse().join("/"):datas[0];
-  }else ultima.textContent="Sem registros";
+  if(datas.length){const partes=datas[0].split("-");ultima.textContent=partes.length===3?partes.reverse().join("/"):datas[0];}
+  else ultima.textContent="Sem registros";
  }
+ const qualidade=ler("Controle de Qualidade da Perfuração");
+ const comparativos=ler("Comparativo Planejado × Executado");
+ const posDetonacao=ler("Pós-Detonação");
+ const avaliados=qualidade.filter(x=>["Conforme","Conforme com ressalvas","Não conforme"].includes(String(x.conformidade||"")));
+ const conformes=avaliados.filter(x=>x.conformidade==="Conforme").length;
+ const taxa=avaliados.length?(conformes/avaliados.length*100):null;
+ const metricas={"metric-qualidade":qualidade.length,"metric-conformativos":conformes,"metric-comparativos":comparativos.length,"metric-posdetonacao":posDetonacao.length,"metric-taxa-conformidade":taxa===null?"—":taxa.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%","metric-inspecoes-avaliadas":avaliados.length};
+ Object.entries(metricas).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=value;});
 }
 function marcarNavegacao(name){
  document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>b.classList.toggle("active",name?(b.dataset.module===name):b.hasAttribute("data-home")));
