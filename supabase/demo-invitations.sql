@@ -2,8 +2,6 @@
 -- Migração aditiva: cria apenas a tabela e RPCs próprios do recurso.
 -- Não altera tabelas nem políticas RLS existentes do Portal do Cliente.
 
-create extension if not exists pgcrypto with schema extensions;
-
 create table if not exists public.bd_demo_invites (
   id uuid primary key default gen_random_uuid(),
   token_hash text not null unique,
@@ -34,9 +32,9 @@ begin
   if p_duration_minutes not in (10,15,30) then
     raise exception 'Duração inválida.';
   end if;
-  v_token := encode(extensions.gen_random_bytes(24), 'hex');
+  v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
   insert into public.bd_demo_invites(token_hash,duration_minutes,created_by)
-  values (encode(extensions.digest(v_token,'sha256'),'hex'),p_duration_minutes,(select auth.uid()))
+  values (md5(v_token),p_duration_minutes,(select auth.uid()))
   returning id into v_id;
   return jsonb_build_object('id',v_id,'token',v_token,'duration_minutes',p_duration_minutes);
 end;
@@ -51,13 +49,13 @@ as $$
 declare
   v_row public.bd_demo_invites%rowtype;
 begin
-  if p_token is null or length(p_token) <> 48 then
+  if p_token is null or length(p_token) <> 64 then
     return jsonb_build_object('valid',false);
   end if;
   update public.bd_demo_invites
      set first_used_at = coalesce(first_used_at,now()),
          expires_at = coalesce(expires_at,now() + (duration_minutes * interval '1 minute'))
-   where token_hash = encode(extensions.digest(p_token,'sha256'),'hex')
+   where token_hash = md5(p_token)
      and revoked_at is null
      and (expires_at is null or expires_at > now())
   returning * into v_row;
