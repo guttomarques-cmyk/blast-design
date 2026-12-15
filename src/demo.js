@@ -104,9 +104,10 @@ async function init(){
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
  const {data:{session}}=await supabase.auth.getSession();
- if(!session)return;
- const {data:profile}=await supabase.from("bd_profiles").select("role,active").eq("user_id",session.user.id).maybeSingle();
- if(profile?.role==="admin"&&profile.active){button.hidden=false;button.onclick=openAdminPanel;}
+ if(session){
+  const {data:profile}=await supabase.from("bd_profiles").select("role,active").eq("user_id",session.user.id).maybeSingle();
+  if(profile?.role==="admin"&&profile.active){button.hidden=false;button.onclick=openAdminPanel;}
+ }
  await import("./main.js");
 }
 init();
