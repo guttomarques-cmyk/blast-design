@@ -101,15 +101,17 @@ function renderizar() {
   const minX=Math.min(...xs)-80, maxX=Math.max(...xs)+80;
   const minY=Math.min(...ys)-80, maxY=Math.max(...ys)+80;
   const vbW=Math.max(300,maxX-minX), vbH=Math.max(220,maxY-minY);
-  svg.setAttribute("viewBox",`${minX+panX} ${minY+panY} ${vbW} ${vbH}`);
-  svg.setAttribute("preserveAspectRatio","xMinYMin meet");
-  // Tamanho em escala 1:1 com o viewBox; o contêiner permite rolagem horizontal.
-  svg.style.width=`${vbW}px`;
-  svg.style.height=`${vbH}px`;
-  svg.style.minWidth=`${vbW}px`;
-  svg.style.maxWidth="none";
+  // Enquadramento automático: todos os furos cabem na largura disponível do celular.
+  const zoomW=vbW/zoom, zoomH=vbH/zoom;
+  const zoomX=minX+(vbW-zoomW)/2+panX, zoomY=minY+(vbH-zoomH)/2+panY;
+  svg.setAttribute("viewBox",`${zoomX} ${zoomY} ${zoomW} ${zoomH}`);
+  svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+  svg.style.width="100%";
+  svg.style.height="260px";
+  svg.style.minWidth="0";
+  svg.style.maxWidth="100%";
   svg.style.maxHeight="none";
-  svg.style.transform=`scale(${zoom})`;
+  svg.style.transform="none";
   svg.innerHTML=`
     <defs><pattern id="grade" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#30383e" stroke-width="1"/></pattern></defs>
     <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="#171c20"/>
