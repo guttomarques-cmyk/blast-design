@@ -38,3 +38,7 @@
 .bd-3d-wrap{overflow:auto}
 .bd-3d-wrap svg{width:100%;height:auto;min-height:360px;max-height:680px;user-select:none}
 @media(max-width:560px){.bd-material-stats{grid-template-columns:1fr}.bd-3d-wrap svg{min-width:700px}}
+
+.bd-photo-reference{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#cbd1d5;font-size:11px}
+.bd-photo-reference-title{font-weight:800;letter-spacing:1px;color:#f2c400}
+.bd-photo-reference img{max-width:min(100%,620px);max-height:260px;object-fit:contain;object-position:left center;border:1px solid #59636a;border-radius:8px;background:#171c20}
