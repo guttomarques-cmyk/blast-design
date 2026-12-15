@@ -170,9 +170,12 @@ async function carregarRegistrosSupabase(){
   let localItems=[];
   try{localItems=JSON.parse(localStorage.getItem(key(name))||"[]");}catch{}
   localItems.forEach(item=>{if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);});
-  const remoteItems=(data||[]).filter(row=>row.module===name).map(row=>({...row.payload,_id:row.id}));
+  const filaPendente=lerFilaOffline().filter(item=>item.name===name);
+  const idsExcluidos=new Set(filaPendente.filter(item=>item.action==="delete").map(item=>String(item.id)));
+  const idsAtualizados=new Set(filaPendente.filter(item=>item.action==="upsert").map(item=>String(item.id)));
+  const remoteItems=(data||[]).filter(row=>row.module===name&&!idsExcluidos.has(String(row.id))).map(row=>({...row.payload,_id:row.id}));
   const remoteIds=new Set(remoteItems.map(item=>String(item._id)));
-  const localOnly=localItems.filter(item=>!remoteIds.has(String(item._id)));
+  const localOnly=localItems.filter(item=>!remoteIds.has(String(item._id))||idsAtualizados.has(String(item._id)));
   for(const item of localOnly){
    try{await salvarRegistroSupabase(name,item);}catch(error){
     localStorage.setItem("blast-design-pending-sync-"+usuarioAtual.id,"1");
@@ -183,12 +186,20 @@ async function carregarRegistrosSupabase(){
  }
 }
 async function salvarRegistroSupabase(name,data){
- if(!navigator.onLine){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.id===data._id)){
+  enfileirarOperacao({action:"upsert",id:data._id,name,data});
+  if(navigator.onLine)await sincronizarFilaOffline();
+  return;
+ }
  const {error}=await supabase.from("bd_operational_records").upsert({id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data});
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
 async function excluirRegistroSupabase(id,name){
- if(!navigator.onLine){enfileirarOperacao({action:"delete",id,name});return;}
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.id===id)){
+  enfileirarOperacao({action:"delete",id,name});
+  if(navigator.onLine)await sincronizarFilaOffline();
+  return;
+ }
  const {error}=await supabase.from("bd_operational_records").delete().eq("id",id);
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"delete",id,name});return;}throw error;}
 }
