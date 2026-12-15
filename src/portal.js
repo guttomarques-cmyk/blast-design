@@ -80,7 +80,12 @@ async function uploadArquivo(projectId,root,user,profile){
 }
 
 async function renderClient(root,user,profile){
- const {data:projects,error}=await supabase.from("bd_portal_projects").select("*,bd_companies(name),bd_project_files(*)").eq("published",true).order("created_at",{ascending:false});
+ if(!profile.company_id){
+  root.innerHTML=`<div class="app-panel portal-msg error">Sua conta não está vinculada a uma empresa. Solicite a regularização ao administrador.</div>`;
+  return;
+ }
+ // O portal do cliente é sempre limitado à empresa vinculada ao perfil autenticado.
+ const {data:projects,error}=await supabase.from("bd_portal_projects").select("*,bd_companies(name),bd_project_files(*)").eq("company_id",profile.company_id).eq("published",true).order("created_at",{ascending:false});
  if(error){root.innerHTML=`<div class="app-panel portal-msg error">${esc(error.message)}</div>`;return;}
  root.innerHTML=`<div class="portal-toolbar"><div><strong>${esc(profile.full_name||user.email)}</strong><span>Empresa: carregando...</span></div><button class="app-btn secondary" id="portal-logout">Sair</button></div><div id="portal-msg" class="portal-msg"></div><div class="portal-projects">${projects?.length?projects.map(p=>`<article class="app-panel"><div class="portal-project-title"><div><h2>${esc(p.title)}</h2><small>${esc(p.bd_companies?.name||"")}</small></div><span class="portal-status">Publicado</span></div><p>${esc(p.description)}</p>${p.payload?.summary?`<div class="portal-summary">${esc(p.payload.summary)}</div>`:""}<div class="portal-operational" id="operational-${p.id}"><small>Carregando acompanhamento operacional...</small></div><div class="portal-files" id="files-${p.id}"></div></article>`).join(""):"<div class='app-panel'>Nenhum projeto foi liberado para sua conta ainda.</div>"}</div>`;
  document.getElementById("portal-logout").onclick=()=>sair(root);
@@ -102,6 +107,6 @@ async function renderClient(root,user,profile){
     }
    }
   }
-  const {data:files}=await supabase.from("bd_project_files").select("*").eq("project_id",p.id);const box=document.getElementById("files-"+p.id);if(!box)continue;if(!files?.length){box.innerHTML="<small>Nenhum documento anexado.</small>";continue;}const {data:access}=await supabase.from("bd_project_access").select("can_view,can_download").eq("project_id",p.id).eq("user_id",user.id).maybeSingle();for(const f of files){const canDownload=!!p.allow_downloads&&!!access?.can_view&&!!access?.can_download&&!!f.downloadable;if(!canDownload){const item=document.createElement("span");item.className="portal-file-link";item.textContent=f.label+" · download não autorizado";box.append(item);continue;}const {data:link,error:linkErr}=await supabase.storage.from("bd-client-files").createSignedUrl(f.storage_path,600);if(linkErr)continue;const a=document.createElement("a");a.href=link.signedUrl;a.target="_blank";a.rel="noopener";a.textContent=(f.mime_type==="application/pdf"?"PDF · ":"Arquivo · ")+f.label+" · abrir/baixar";a.className="portal-file-link";box.append(a);}}
+  const {data:files}=await supabase.from("bd_project_files").select("*").eq("project_id",p.id);const box=document.getElementById("files-"+p.id);if(!box)continue;if(!files?.length){box.innerHTML="<small>Nenhum documento anexado.</small>";continue;}for(const f of files){const canDownload=!!p.allow_downloads&&!!f.downloadable;if(!canDownload){const item=document.createElement("span");item.className="portal-file-link";item.textContent=f.label+" · download não autorizado";box.append(item);continue;}const {data:link,error:linkErr}=await supabase.storage.from("bd-client-files").createSignedUrl(f.storage_path,600);if(linkErr)continue;const a=document.createElement("a");a.href=link.signedUrl;a.target="_blank";a.rel="noopener";a.textContent=(f.mime_type==="application/pdf"?"PDF · ":"Arquivo · ")+f.label+" · abrir/baixar";a.className="portal-file-link";box.append(a);}}
  const {data:company}=await supabase.from("bd_companies").select("name").eq("id",profile.company_id).maybeSingle();root.querySelector(".portal-toolbar span").textContent="Empresa: "+(company?.name||"");
 }
