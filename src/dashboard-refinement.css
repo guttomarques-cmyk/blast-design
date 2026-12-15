@@ -84,6 +84,10 @@
  .bd-status-pill{display:none}
 }
 @media(max-width:420px){
+ .bd-topbar{gap:6px}
+ .bd-top-actions{flex:0 0 auto;gap:4px}
+ .bd-user{flex:0 0 30px;width:30px;height:30px}
+ .bd-top-actions #bd-logout{min-height:32px;padding:6px 8px;font-size:9px}
  .bd-content{padding:17px 11px}
  .bd-dashboard-hero{min-height:350px}
  .bd-dashboard-hero h2{font-size:26px}
