@@ -1,4 +1,4 @@
-const CACHE_NAME = "blast-design-pwa-v1";
+const CACHE_NAME = "blast-design-pwa-v2";
 const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",
