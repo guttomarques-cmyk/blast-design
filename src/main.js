@@ -236,37 +236,70 @@ async function carregarRegistrosSupabase(){
   if(resposta.error)throw resposta.error;
   data=resposta.data;
  }catch(error){if(falhaDeConexao(error)){atualizarStatusConexao();return;}throw error;}
+
+ // Migração legada sem duplicar grandes registros no LocalStorage.
+ // O conteúdo antigo é lido diretamente e enviado ao Supabase; nunca criamos
+ // cópias integrais em "backup-*" e na chave por usuário (causa do quota exceeded).
  const legacyOwnerKey="blast-design-legacy-records-owner";
- let legacyOwner=localStorage.getItem(legacyOwnerKey);
- Object.keys(CAMPOS).forEach(name=>{
-  const scopedKey=key(name),legacyKey="blast-design-registros-"+name;
-  if(!localStorage.getItem(scopedKey)&&(!legacyOwner||legacyOwner===usuarioAtual.id)){
-   const legacy=localStorage.getItem(legacyKey);
-   if(legacy){
-    localStorage.setItem("blast-design-backup-"+usuarioAtual.id+"-"+name,legacy);
-    localStorage.setItem(scopedKey,legacy);
+ let legacyOwner=null;
+ try{legacyOwner=localStorage.getItem(legacyOwnerKey);}catch{}
+ const podeMigrarLegado=!legacyOwner||legacyOwner===usuarioAtual.id;
+ let legadoMigradoIntegralmente=true;
+
+ for(const name of [...Object.keys(CAMPOS),"Documentos"]){
+  const scopedKey=key(name);
+  const legacyKey="blast-design-registros-"+name;
+  let localItems=[];
+  try{
+   const scopedRaw=localStorage.getItem(scopedKey);
+   if(scopedRaw)localItems=JSON.parse(scopedRaw)||[];
+  }catch{localItems=[];}
+  let legacyItems=[];
+  if(podeMigrarLegado){
+   try{
+    const legacyRaw=localStorage.getItem(legacyKey);
+    if(legacyRaw)legacyItems=JSON.parse(legacyRaw)||[];
+    if(!Array.isArray(legacyItems))legacyItems=[];
+   }catch(error){
+    console.warn("BLAST DESIGN: registro legado de "+name+" não pôde ser interpretado; conteúdo original preservado.",error);
+    legadoMigradoIntegralmente=false;
    }
   }
- });
- if(!legacyOwner){localStorage.setItem(legacyOwnerKey,usuarioAtual.id);legacyOwner=usuarioAtual.id;}
- for(const name of [...Object.keys(CAMPOS),"Documentos"]){
-  let localItems=[];
-  try{localItems=JSON.parse(localStorage.getItem(key(name))||"[]");}catch{}
-  localItems.forEach(item=>{if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);});
+  const idsLocais=new Set(localItems.map(item=>String(item._id||"")));
+  for(const item of legacyItems){
+   if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);
+   if(!idsLocais.has(String(item._id))){localItems.push(item);idsLocais.add(String(item._id));}
+  }
   const filaPendente=lerFilaOffline().filter(item=>item.name===name&&item.ownerId===usuarioAtual.id);
   const idsExcluidos=new Set(filaPendente.filter(item=>item.action==="delete").map(item=>String(item.id)));
   const idsAtualizados=new Set(filaPendente.filter(item=>item.action==="upsert").map(item=>String(item.id)));
   const remoteItems=(data||[]).filter(row=>row.module===name&&!idsExcluidos.has(String(row.id))).map(row=>({...row.payload,_id:row.id}));
   const remoteIds=new Set(remoteItems.map(item=>String(item._id)));
   const localOnly=localItems.filter(item=>!remoteIds.has(String(item._id))||idsAtualizados.has(String(item._id)));
+  let moduloSincronizado=true;
   for(const item of localOnly){
-   try{await salvarRegistroSupabase(name,item);}catch(error){
-    localStorage.setItem("blast-design-pending-sync-"+usuarioAtual.id,"1");
+   try{await salvarRegistroSupabase(name,item);}
+   catch(error){
+    moduloSincronizado=false;
+    legadoMigradoIntegralmente=false;
+    console.error("BLAST DESIGN: registro local de "+name+" mantido para nova tentativa de sincronização.",error);
    }
   }
   const merged=[...remoteItems,...localOnly];
-  localStorage.setItem(key(name),JSON.stringify(merged));
+  try{
+   localStorage.setItem(scopedKey,JSON.stringify(merged));
+  }catch(error){
+   // O Supabase permanece como fonte principal; falta de espaço local não pode bloquear login.
+   if(error?.name!=="QuotaExceededError"&&error?.name!=="NS_ERROR_DOM_QUOTA_REACHED")console.warn("BLAST DESIGN: cache local indisponível para "+name,error);
+  }
+  if(legacyItems.length&&moduloSincronizado){
+   try{localStorage.removeItem(legacyKey);}catch{}
+  }
  }
+ if(legadoMigradoIntegralmente){
+  try{localStorage.setItem(legacyOwnerKey,usuarioAtual.id);}catch{}
+ }
+ atualizarStatusConexao("registros carregados da nuvem");
 }
 async function salvarRegistroSupabase(name,data){
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id)){
