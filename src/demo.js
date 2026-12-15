@@ -7,7 +7,7 @@ const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
 
 function addStyles(){
  if($("#bd-demo-styles"))return;
- const link=document.createElement("link");link.id="bd-demo-styles";link.rel="stylesheet";link.href="/src/demo.css?v=20261215-3";document.head.append(link);
+ const link=document.createElement("link");link.id="bd-demo-styles";link.rel="stylesheet";link.href="/src/demo.css?v=20261215-4";document.head.append(link);
 }
 function lockPage(message){
  document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
@@ -60,6 +60,16 @@ function openAdminPanel(){
   <div class="bd-demo-kicker">GESTÃO DE ACESSOS</div><h2 id="bd-demo-title">Convites de demonstração</h2>
   <p>Crie um link temporário para apresentar o BLAST DESIGN sem cadastrar um cliente.</p>
   <form id="bd-demo-create"><label>Duração do acesso<select name="duration"><option value="10">10 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option></select></label><button class="bd-demo-button" type="submit">＋ Gerar convite</button></form>
+  <div class="bd-temp-access">
+   <div class="bd-demo-kicker">LOGIN E SENHA PROVISÓRIOS</div><h3>Acesso visitante</h3>
+   <p>Crie uma conta temporária para o cliente entrar pela tela normal de login. Os dados ficam isolados neste aparelho e não são sincronizados com a nuvem.</p>
+   <form id="bd-visitor-create">
+    <label>Nome do cliente<input name="full_name" maxlength="100" placeholder="Ex.: Pedreira Exemplo" required></label>
+    <label>Validade<select name="duration"><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="240">4 horas</option><option value="1440">1 dia</option><option value="4320">3 dias</option></select></label>
+    <button class="bd-demo-button" type="submit">＋ Criar login provisório</button>
+   </form>
+   <div id="bd-visitor-created" hidden></div>
+  </div>
   <div id="bd-demo-created" hidden></div>
   <div class="bd-demo-list-head"><strong>Convites recentes</strong><button type="button" id="bd-demo-refresh">Atualizar</button></div>
   <div id="bd-demo-list"><p class="muted">Carregando convites...</p></div>
@@ -90,13 +100,36 @@ function openAdminPanel(){
   $("#bd-demo-copy",created).onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$("#bd-demo-copy",created).textContent="Link copiado!";}catch{$("input",created).select();document.execCommand("copy");$("#bd-demo-copy",created).textContent="Link copiado!";}};
   await refresh();
  };
+ const visitorForm=$("#bd-visitor-create",modal),visitorCreated=$("#bd-visitor-created",modal);
+ visitorForm.onsubmit=async e=>{
+  e.preventDefault();
+  const button=visitorForm.querySelector('button[type="submit"]');
+  const values=new FormData(visitorForm);
+  button.disabled=true;button.textContent="Criando acesso...";
+  visitorCreated.hidden=true;
+  const {data,error}=await supabase.functions.invoke("create-temporary-visitor",{body:{full_name:String(values.get("full_name")||"").trim(),duration_minutes:Number(values.get("duration"))}});
+  button.disabled=false;button.textContent="＋ Criar login provisório";
+  if(error||data?.error){
+   visitorCreated.hidden=false;
+   visitorCreated.innerHTML='<p class="error">'+esc(data?.error||error?.message||"Não foi possível criar o acesso.")+'</p>';
+   return;
+  }
+  const expires=new Date(data.expires_at).toLocaleString("pt-BR");
+  const credentials="BLAST DESIGN · Acesso visitante\nCliente: "+data.full_name+"\nLogin: "+data.email+"\nSenha: "+data.password+"\nVálido até: "+expires;
+  visitorCreated.hidden=false;
+  visitorCreated.innerHTML='<div class="bd-demo-created-card"><b>Login provisório criado</b><label>Login<input readonly value="'+esc(data.email)+'"></label><label>Senha<input readonly value="'+esc(data.password)+'"></label><small>Válido até '+esc(expires)+'</small><div><button type="button" class="bd-demo-button" id="bd-visitor-copy">Copiar login e senha</button></div></div>';
+  $("#bd-visitor-copy",visitorCreated).onclick=async()=>{
+   try{await navigator.clipboard.writeText(credentials);$("#bd-visitor-copy",visitorCreated).textContent="Credenciais copiadas!";}
+   catch{$("#bd-visitor-copy",visitorCreated).textContent="Selecione e copie os campos acima.";}
+  };
+ };
  refresh();
 }
 async function init(){
  const params=new URLSearchParams(location.search),token=params.get("demo");
  if(token){await startDemo(token);return;}
  addStyles();
- const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Convites demo";
+ const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Acessos temporários";
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
  // Captura no documento antes dos handlers globais da aplicação.
