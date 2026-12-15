@@ -35,7 +35,7 @@ function ler(name){
  }catch{return []}
 }
 function renderLista(name,items){const target=document.getElementById("registros");if(!target)return;target.innerHTML=items.length?`<table class="app-table"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id");return `<tr ${name==="Projetos"?`data-open-project="${esc(x._id)}" class="bd-project-row"`:""}><td>${i+1}</td><td>${esc(fields.slice(0,3).map(([k,v])=>v).filter(Boolean).join(" • "))}</td><td><button class="app-btn secondary" data-delete="${esc(x._id||i)}">Excluir</button></td></tr>`}).join("")}</tbody></table>`:'<div class="app-empty">Nenhum registro cadastrado ainda.</div>';if(name==="Projetos")target.querySelectorAll("[data-open-project]").forEach(row=>{row.style.cursor="pointer";row.title="Clique para abrir este projeto";row.onclick=e=>{if(e.target.closest("button"))return;abrirAreaProjeto(row.dataset.openProject);};});
- target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=()=>{const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,data);atualizarDashboard();};});}
+ target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=()=>{const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);localStorage.setItem(key(name),JSON.stringify(data));renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();};});}
 function abrirAreaProjeto(id){
  const p=ler("Projetos").find(x=>x._id===id);if(!p){alert("Projeto não encontrado.");return;}
  projetoAtivoId=id;
