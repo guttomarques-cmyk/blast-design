@@ -4,6 +4,7 @@ const $ = (s,root=document) => root.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BACKUP_KEY="bd-demo-original-storage";
 const DEMO_FLAG="bd-demo-active";
+const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
 
 function addStyles(){
  if($("#bd-demo-styles"))return;
@@ -20,12 +21,13 @@ function isolateLocalData(){
  }
  localStorage.clear();
  sessionStorage.setItem(DEMO_FLAG,"1");
+ sessionStorage.setItem(DEMO_STORAGE_SESSION_KEY,crypto.randomUUID?.()||("demo-"+Date.now()+"-"+Math.random().toString(36).slice(2)));
 }
 function restoreLocalData(){
  if(sessionStorage.getItem(DEMO_FLAG)!=="1")return;
  localStorage.clear();
  try{const data=JSON.parse(sessionStorage.getItem(BACKUP_KEY)||"{}");for(const [k,v] of Object.entries(data))localStorage.setItem(k,v);}catch{}
- sessionStorage.removeItem(BACKUP_KEY);sessionStorage.removeItem(DEMO_FLAG);
+ sessionStorage.removeItem(BACKUP_KEY);sessionStorage.removeItem(DEMO_FLAG);sessionStorage.removeItem(DEMO_STORAGE_SESSION_KEY);
 }
 async function startDemo(token){
  addStyles();
