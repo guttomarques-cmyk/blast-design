@@ -9,3 +9,36 @@
  .bd-top-actions{width:100%;max-width:100%;gap:10px;justify-content:flex-end;flex-wrap:wrap}
  .bd-top-actions #open-projects,.bd-top-actions #open-client-portal,.bd-top-actions #open-demo-invites{padding:8px 11px;font-size:10px;min-height:38px}
 }
+
+
+/* Cabeçalho: espaçamento reforçado e prioritário sobre as regras responsivas antigas. */
+.bd-topbar .bd-top-actions{
+  display:flex!important;
+  align-items:center!important;
+  flex-wrap:wrap!important;
+  column-gap:24px!important;
+  row-gap:14px!important;
+}
+.bd-topbar .bd-top-actions > #open-projects,
+.bd-topbar .bd-top-actions > #open-client-portal,
+.bd-topbar .bd-top-actions > #open-demo-invites{
+  flex:0 0 auto!important;
+  margin:0!important;
+  white-space:nowrap!important;
+}
+@media(max-width:680px){
+  .bd-topbar .bd-top-actions{
+    width:100%!important;
+    justify-content:flex-end!important;
+    column-gap:16px!important;
+    row-gap:12px!important;
+    padding:5px 0!important;
+  }
+  .bd-topbar .bd-top-actions > #open-projects,
+  .bd-topbar .bd-top-actions > #open-client-portal,
+  .bd-topbar .bd-top-actions > #open-demo-invites{
+    min-height:40px!important;
+    padding:9px 12px!important;
+    font-size:11px!important;
+  }
+}
