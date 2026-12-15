@@ -451,3 +451,20 @@ button { -webkit-tap-highlight-color: transparent; }
   .app-page-head .app-btn, #form-registro, .app-actions { display:none !important; }
   .app-report-card, .app-panel { break-inside:avoid; }
 }
+
+
+/* Autenticação e sincronização Supabase */
+#bd-auth-gate{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 70% 20%,#3a3425 0%,transparent 38%),linear-gradient(135deg,#101619,#1c252a 65%,#292c2a);color:#eef2f3}
+#bd-auth-gate[hidden]{display:none!important}
+.bd-auth-card{width:min(100%,440px);padding:clamp(24px,5vw,38px);background:#1a2227;border:1px solid #3b474e;border-radius:16px;box-shadow:0 25px 70px #0008}
+.bd-auth-brand{font-size:25px;font-weight:950;letter-spacing:1.5px;color:#f4f6f7}.bd-auth-brand span{color:#f2c400}
+.bd-auth-kicker{margin:26px 0 8px;color:#f2c400;font-size:10px;font-weight:900;letter-spacing:1.8px}
+.bd-auth-card h1{margin:0 0 9px;font-size:26px;color:#fff}.bd-auth-copy{margin:0 0 24px;color:#aab5bb;font-size:13px;line-height:1.6}
+#bd-auth-form{display:grid;gap:14px}#bd-auth-form label{display:grid;gap:7px;color:#cbd3d7;font-size:12px}
+#bd-auth-form input{width:100%;min-height:46px;padding:11px 13px;border:1px solid #46535a;border-radius:8px;background:#11171b;color:#fff;font-size:14px}
+#bd-auth-form input:focus{outline:2px solid #f2c400;border-color:#f2c400}
+#bd-auth-form button{min-height:46px;margin-top:5px;font-size:13px}
+#bd-auth-message{min-height:18px;color:#ffb0a8;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#bd-logout{min-height:36px}
+.bd-layout[hidden]{display:none!important}
+@media(max-width:480px){.bd-auth-card{padding:24px 20px}.bd-auth-card h1{font-size:23px}}
