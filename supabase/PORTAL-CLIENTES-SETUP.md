@@ -32,3 +32,14 @@ Por segurança, a criação de contas de autenticação não é feita pelo naveg
 - A chave publishable pode estar no frontend; nunca exponha Secret key ou service_role.
 - Não armazene senhas em tabelas próprias.
 - RLS deve permanecer habilitado nas tabelas do portal e o bucket bd-client-files deve permanecer privado.
+
+## Convites temporários de demonstração
+1. No Supabase → SQL Editor, execute `supabase/demo-invitations.sql` uma única vez.
+2. Entre no BLAST DESIGN com o usuário administrador do Portal do Cliente.
+3. Na barra superior, use **Convites demo** e escolha 10, 15 ou 30 minutos.
+4. Copie o link ou envie diretamente pelo WhatsApp.
+5. O cronômetro começa no primeiro acesso. O painel permite consultar e cancelar convites.
+
+O convite é validado no Supabase e o prazo de expiração é registrado no banco. Durante a demonstração, os dados locais do navegador são isolados e restaurados ao encerrar/fechar a sessão; os dados criados durante a demonstração são descartados. O ambiente de demonstração não abre o Portal do Cliente. Não compartilhe links de demonstração em canais públicos.
+
+A migração cria somente a tabela `bd_demo_invites` e funções RPC próprias do recurso. Ela não altera as tabelas nem as políticas RLS existentes do Portal do Cliente.
