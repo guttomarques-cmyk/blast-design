@@ -103,13 +103,17 @@ async function init(){
  const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Convites demo";
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
- // Acionamento delegado em captura para evitar conflito com a inicialização da interface principal.
- document.addEventListener("click",event=>{
-  const trigger=event.target.closest("#open-demo-invites");
-  if(!trigger)return;
+ // Listener diretamente no botão: evita depender de delegação global e não interfere
+ // nos listeners dos demais atalhos do cabeçalho.
+ button.addEventListener("click",event=>{
   event.preventDefault();
-  event.stopImmediatePropagation();
-  openAdminPanel();
+  event.stopPropagation();
+  try{
+   openAdminPanel();
+  }catch(error){
+   console.error("BLAST DESIGN: falha ao abrir Convites demo.",error);
+   alert("Não foi possível abrir os Convites demo. Verifique a conexão e tente novamente.");
+  }
  },true);
 
  // O login principal acontece em main.js. A versão anterior verificava a sessão
