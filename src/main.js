@@ -103,6 +103,20 @@ const CAMPOS = {
    ["ocorrencia","Ocorrências ou anomalias observadas","select",["Nenhuma identificada","Ocorrência identificada - requer avaliação técnica","Registro inconclusivo"]],
    ["observacoes","Observações técnicas e evidências de campo","textarea"],["conclusao","Conclusão / avaliação pós-detonação","textarea"],["fotos","Fotografias do resultado do desmonte","photos"]
   ],
+  "Sismografia": [
+   ["bancada","Bancada / identificação da frente"],["data","Data do monitoramento","date"],["hora","Horário do evento","time"],["responsavel","Responsável pelo monitoramento"],
+   ["sismografo","Fabricante / modelo do sismógrafo"],["numeroSerie","Número de série do equipamento"],["certificadoCalibracao","Certificado de calibração / rastreabilidade"],["validadeCalibracao","Validade da calibração","date"],
+   ["pontoMonitoramento","Identificação do ponto de monitoramento"],["distancia","Distância entre detonação e sensor (m)","number"],["coordenadas","Coordenadas / localização do sensor"],
+   ["ppv","Velocidade de vibração de pico - PPV (mm/s)","number"],["frequencia","Frequência dominante (Hz)","number"],["componenteTransversal","Componente transversal (mm/s)","number"],["componenteVertical","Componente vertical (mm/s)","number"],["componenteLongitudinal","Componente longitudinal (mm/s)","number"],
+   ["criterioReferencia","Critério / limite de referência utilizado"],["resultado","Resultado da avaliação","select",["Dentro do critério informado","Acima do critério informado","Aguardando avaliação","Não avaliado"]],
+   ["observacoes","Observações técnicas / condições do monitoramento","textarea"],["fotos","Registros, gráficos e evidências do monitoramento","photos"]
+  ],
+  "Gestão de Custos": [
+   ["bancada","Bancada / identificação da frente"],["data","Data do lançamento","date"],["periodo","Período de referência"],["responsavel","Responsável pelo lançamento"],
+   ["custoPerfuracao","Custo de perfuração (R$)","number"],["custoExplosivos","Custo dos explosivos (R$)","number"],["custoAcessorios","Custo dos acessórios (R$)","number"],["custoCarregamento","Custo de carregamento / mão de obra (R$)","number"],["custoEquipamentos","Custo de equipamentos (R$)","number"],["custoTransporte","Custo de transporte (R$)","number"],["outrosCustos","Outros custos operacionais (R$)","number"],
+   ["custoTotal","Custo total apurado (R$)","number"],["producaoToneladas","Produção / massa desmontada (t)","number"],["custoPorTonelada","Custo por tonelada apurado (R$/t)","number"],
+   ["criterioApuracao","Critério utilizado na apuração dos custos","textarea"],["observacoes","Observações / justificativas / documentos de referência","textarea"],["fotos","Notas, comprovantes e evidências","photos"]
+  ],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["documentoIdentificacao",'Documento de identificação "CPF/RG"',"digits"]],
   "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["observacoes","Observações","textarea"]]
 };
@@ -115,6 +129,8 @@ const DESCRICOES_MODULO = {
  "Comparativo Planejado × Executado":"Comparação dos parâmetros previstos no croqui com os dados medidos em campo, destacando diferenças absolutas e percentuais.",
  "Carregamento":"Registro operacional vinculado à bancada e à equipe responsável.",
  "Pós-Detonação":"Registro técnico dos resultados observados após o desmonte, com evidências, monitoramento e avaliação.",
+ "Sismografia":"Registro dos monitoramentos de vibração, identificação dos equipamentos, pontos de medição, PPV, frequência e evidências.",
+ "Gestão de Custos":"Lançamento e acompanhamento dos custos operacionais de perfuração, carregamento, explosivos, equipamentos e produção.",
  "Equipe":"Cadastro e organização dos profissionais envolvidos.",
  "Configurações":"Preferências gerais e identificação da unidade de trabalho."
 };
