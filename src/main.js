@@ -165,7 +165,7 @@ function abrirModulo(name, atualizarHistorico=true){
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId);window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
-  const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração"].includes(n)):Object.keys(CAMPOS);
+  const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração"].includes(n)):Object.keys(CAMPOS).filter(n=>n!=="Perfuração");
   app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">DOCUMENTAÇÃO TÉCNICA</span><h1>Relatórios</h1><p>Visão consolidada dos registros disponíveis neste aparelho.</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><div class="app-report-grid">${names.map(n=>{const total=projetoAtivoId?registrosDoProjeto(n).length:ler(n).length;return `<article class="app-report-card"><span>${esc(n)}</span><strong>${String(total).padStart(2,"0")}</strong><small>${total===1?"registro":"registros"} disponíveis</small></article>`;}).join("")}</div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">SAÍDA DE DADOS</span><h2>Exportação e impressão</h2><p>Gere uma cópia dos dados registrados ou prepare a impressão.</p></div></div><div class="app-actions"><button class="app-btn" id="print">Imprimir / salvar PDF</button><button class="app-btn secondary" id="export">Exportar backup completo (JSON)</button></div></div></section>`;
   document.getElementById("back").onclick=voltar;
   document.getElementById("print").onclick=()=>window.print();
