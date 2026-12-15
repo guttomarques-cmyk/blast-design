@@ -66,23 +66,16 @@ function pintarFuro(id) {
   salvarCroquiSilencioso();renderizar();
 }
 function gerarPorLinha() {
+  // Reúne todas as quantidades configuradas em uma única fileira horizontal.
+  // A largura do desenho acompanha a quantidade total de furos.
   furos=[];
-  // Espaçamento físico do desenho aumenta com a quantidade de furos,
-  // evitando que os símbolos se sobreponham e pareçam desaparecer.
-  const margemX=90, margemY=100, passoX=48, passoY=55;
-  const maxCol=Math.max(1,...linhasConfiguradas);
-  const largura=Math.max(1200, margemX*2+(maxCol-1)*passoX);
-  const altura=Math.max(760, margemY*2+(linhasConfiguradas.length-1)*passoY);
-  linhasConfiguradas.forEach((q,l)=>{
-    const larguraLinha=Math.max(0,(q-1)*passoX);
-    const inicio=(largura-larguraLinha)/2;
-    for(let c=0;c<q;c++){
-      furos.push({id:furos.length+1,x:inicio+c*passoX,y:margemY+l*passoY,linha:l+1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
-    }
-  });
-  selecionado=null;renderizar();
+  const total=linhasConfiguradas.reduce((s,q)=>s+Math.max(0,Number(q)||0),0);
+  const margemX=90, y=180, passoX=48;
+  for(let c=0;c<total;c++){
+    furos.push({id:c+1,x:margemX+c*passoX,y,linha:1,posicao:c+1,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",tempoLigacao:""});
+  }
+  selecionado=null;panX=0;panY=0;zoom=1;renderizar();
 }
-
 function novoFuro(x, y) {
   const id = furos.length ? Math.max(...furos.map(f => f.id)) + 1 : 1;
   furos.push({ id, x, y, prevista: numero("profundidade") || 10, executada: "", categoria: "normal", observacao: "", status: "Pendente" });
@@ -96,25 +89,25 @@ function renderizar() {
   if (!svg) return;
   const larguraBase=1200, alturaBase=760, margem=90;
   if (!furos.length) {
-    const linhas=Math.max(1,Math.min(200,Number(valor("linhas"))||4));
-    const colunas=Math.max(1,Math.min(200,Number(valor("colunas"))||8));
-    const dx=48, dy=55;
-    const largura=Math.max(larguraBase, margem*2+(colunas-1)*dx);
-    const altura=Math.max(alturaBase, margem*2+(linhas-1)*dy);
-    for(let l=0;l<linhas;l++) for(let c=0;c<colunas;c++) {
-      const inicio=(largura-(colunas-1)*dx)/2;
-      furos.push({id:furos.length+1,x:inicio+c*dx,y:margem+l*dy,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente"});
+    const linhas=Math.max(1,Math.min(30,linhasConfiguradas.length||4));
+    const total=linhasConfiguradas.reduce((s,q)=>s+Math.max(0,Number(q)||0),0)||32;
+    const dx=48, inicio=90, y=180;
+    for(let c=0;c<total;c++) {
+      furos.push({id:furos.length+1,x:inicio+c*dx,y,prevista:numero("profundidade")||10,executada:"",categoria:"normal",observacao:"",status:"Pendente",linha:1,posicao:c+1});
     }
   }
   const xs=furos.map(f=>Number(f.x)||0), ys=furos.map(f=>Number(f.y)||0);
-  const minX=Math.min(0,...xs)-70, maxX=Math.max(larguraBase,...xs)+70;
-  const minY=Math.min(0,...ys)-70, maxY=Math.max(alturaBase,...ys)+70;
-  const vbW=Math.max(300,maxX-minX), vbH=Math.max(240,maxY-minY);
+  // Enquadra os limites reais de todos os furos, sem impor uma área fixa que corte a fileira.
+  const minX=Math.min(...xs)-80, maxX=Math.max(...xs)+80;
+  const minY=Math.min(...ys)-80, maxY=Math.max(...ys)+80;
+  const vbW=Math.max(300,maxX-minX), vbH=Math.max(220,maxY-minY);
   svg.setAttribute("viewBox",`${minX+panX} ${minY+panY} ${vbW} ${vbH}`);
-  svg.setAttribute("preserveAspectRatio","xMidYMid meet");
-  // Mantém distância visual entre furos em malhas grandes; a área pode ser rolada.
-  svg.style.width=`${Math.max(900,vbW*.72)}px`;
-  svg.style.height=`${Math.max(500,vbH*.72)}px`;
+  svg.setAttribute("preserveAspectRatio","xMinYMin meet");
+  // Tamanho em escala 1:1 com o viewBox; o contêiner permite rolagem horizontal.
+  svg.style.width=`${vbW}px`;
+  svg.style.height=`${vbH}px`;
+  svg.style.minWidth=`${vbW}px`;
+  svg.style.maxWidth="none";
   svg.style.maxHeight="none";
   svg.style.transform=`scale(${zoom})`;
   svg.innerHTML=`
@@ -122,7 +115,7 @@ function renderizar() {
     <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="#171c20"/>
     <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="url(#grade)"/>
     <rect x="0" y="0" width="${Math.max(larguraBase,maxX-70)}" height="${Math.max(alturaBase,maxY-70)}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
-    <text x="20" y="24" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
+    <text x="${minX+20}" y="${minY+24}" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
     ${furos.map(f=>{const cor=f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400");return `<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?12:8}" fill="${cor}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?3:1.5}"/><text x="${f.x}" y="${f.y-13}" fill="#f4f4f4" font-size="12" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="3">${f.id}</text></g>`}).join("")}
     ${desenho.length>1?`<path d="${desenho.length===2?"M "+desenho[0].x+" "+desenho[0].y+" L "+desenho[1].x+" "+desenho[1].y:desenho.slice(1).reduce((d,p,i)=>{const a=desenho[i],mx=(a.x+p.x)/2,my=(a.y+p.y)/2;return d+" Q "+a.x+" "+a.y+" "+mx+" "+my;},"M "+desenho[0].x+" "+desenho[0].y)+" L "+desenho[desenho.length-1].x+" "+desenho[desenho.length-1].y}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`:""}
   `;
