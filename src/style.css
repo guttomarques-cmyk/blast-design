@@ -93,3 +93,21 @@
  .croqui-page .bd-panel{padding:11px;margin:11px 0}
  .croqui-page .bd-panel h2{font-size:16px;margin-bottom:9px}
 }
+
+/* Registro de produtos do carregamento e resumo compacto do croqui */
+.croqui-page .bd-explosive-list{display:grid;gap:6px;margin-top:10px}
+.croqui-page .bd-explosive-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:#242b30;border:1px solid #414a51;border-radius:7px}
+.croqui-page .bd-explosive-row span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.croqui-page .bd-explosive-row strong{font-size:12px;color:#f0f2f3}
+.croqui-page .bd-explosive-row small{font-size:11px;color:#aab4ba}
+.croqui-page .bd-explosive-row .bd-btn{padding:5px 8px;font-size:11px;flex-shrink:0}
+.croqui-page .bd-croqui-summary{gap:7px;margin:9px 0}
+.croqui-page .bd-croqui-summary div{padding:8px 9px;border-radius:7px}
+.croqui-page .bd-croqui-summary small{font-size:10px;line-height:1.2}
+.croqui-page .bd-croqui-summary strong{font-size:16px;margin-top:4px}
+@media(max-width:560px){
+ .croqui-page .bd-croqui-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .croqui-page .bd-croqui-summary div{padding:7px 6px}
+ .croqui-page .bd-croqui-summary strong{font-size:14px}
+ .croqui-page .bd-explosive-row{padding:7px 8px}
+}
