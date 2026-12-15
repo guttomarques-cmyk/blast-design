@@ -21,7 +21,7 @@
 }
 .bd-topbar .bd-top-actions > #open-projects,
 .bd-topbar .bd-top-actions > #open-client-portal,
-.bd-topbar .bd-top-actions > #open-demo-invites{
+.bd-topbar .bd-top-actions > #open-demo-invites{position:relative!important;z-index:102!important;pointer-events:auto!important;touch-action:manipulation;
   flex:0 0 auto!important;
   margin:0!important;
   white-space:nowrap!important;
