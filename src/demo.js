@@ -7,7 +7,7 @@ const DEMO_FLAG="bd-demo-active";
 
 function addStyles(){
  if($("#bd-demo-styles"))return;
- const link=document.createElement("link");link.id="bd-demo-styles";link.rel="stylesheet";link.href="/src/demo.css";document.head.append(link);
+ const link=document.createElement("link");link.id="bd-demo-styles";link.rel="stylesheet";link.href="/src/demo.css?v=20261215-2";document.head.append(link);
 }
 function lockPage(message){
  document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
@@ -103,17 +103,16 @@ async function init(){
  const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Convites demo";
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
- // Listener diretamente no botão: evita depender de delegação global e não interfere
- // nos listeners dos demais atalhos do cabeçalho.
- button.addEventListener("click",event=>{
+ // Captura no documento antes dos handlers globais da aplicação.
+ // O botão é criado dinamicamente; este listener delegado permanece válido após atualizações da interface.
+ document.addEventListener("click",event=>{
+  const target=event.target;
+  const trigger=target instanceof Element?target.closest("#open-demo-invites"):null;
+  if(!trigger)return;
   event.preventDefault();
-  event.stopPropagation();
-  try{
-   openAdminPanel();
-  }catch(error){
-   console.error("BLAST DESIGN: falha ao abrir Convites demo.",error);
-   alert("Não foi possível abrir os Convites demo. Verifique a conexão e tente novamente.");
-  }
+  event.stopImmediatePropagation();
+  try{openAdminPanel();}
+  catch(error){console.error("Falha ao abrir Convites demo:",error);alert("Erro ao abrir Convites demo. Consulte o console para detalhes.");}
  },true);
 
  // O login principal acontece em main.js. A versão anterior verificava a sessão
