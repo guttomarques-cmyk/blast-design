@@ -9,7 +9,26 @@ let usuarioAtual = null;
 let interfaceIniciada = false;
 const CAMPOS = {
   "Projetos": [["nome","Nome do projeto"],["cliente","Cliente"],["unidade","Unidade/pedreira"],["responsavel","Responsável técnico"],["data","Data","date"],["descricao","Descrição","textarea"],["fotos","Fotos e anexos","photos"]],
-  "Bancadas": [["codigo","Código da bancada"],["projeto","Projeto relacionado"],["altura","Altura (m)","number"],["material","Material rochoso"],["frente","Identificação da frente"],["observacoes","Observações","textarea"],["fotos","Fotos da bancada","photos"]],
+  "Bancadas": [
+   ["codigo","Código / identificação da bancada"],["projeto","Projeto relacionado"],["frente","Frente / setor / praça de trabalho"],["data","Data da caracterização","date"],["responsavel","Técnico responsável pela inspeção"],
+   ["material","Litologia / tipo de rocha","select",["Basalto","Granito","Arenito","Calcário","Gnaisse","Quartzito","Minério","Material misto","Outro / não identificado"]],
+   ["descricaoMaterial","Descrição do material e variações litológicas","textarea"],["grauAlteracao","Grau de alteração da rocha","select",["Sã","Pouco alterada","Medianamente alterada","Muito alterada","Completamente alterada / solo residual","Variável ao longo da bancada"]],
+   ["resistencia","Condição / resistência aparente","select",["Muito competente","Competente","Moderadamente competente","Pouco competente","Friável / desagregável","Heterogênea"]],
+   ["altura","Altura da bancada (m)","number"],["extensao","Extensão / comprimento da frente (m)","number"],["largura","Largura da praça / plataforma (m)","number"],["azimute","Azimute / orientação da frente (°)","number"],["anguloFace","Ângulo aparente da face (°)","number"],["larguraBerma","Largura da berma / praça (m)","number"],
+   ["condicaoFace","Condição geral da face livre","select",["Regular e contínua","Irregular","Escalonada","Côncava","Convexa","Parcialmente obstruída","Sem face livre definida"]],
+   ["trincas","Presença de trincas","select",["Não","Sim","Não avaliado"]],["detalheTrincas","Localização, direção, abertura e intensidade das trincas","textarea"],
+   ["fraturas","Presença de fraturas / juntas","select",["Não identificadas","Poucas","Moderadas","Intensas","Muito fraturada","Não avaliado"]],["orientacaoFraturas","Orientação / mergulho / espaçamento das descontinuidades","textarea"],
+   ["falhas","Presença de falhas, planos de fraqueza ou contatos geológicos","select",["Não identificados","Sim","Não avaliado"]],["detalheFalhas","Descrição e localização das falhas / contatos","textarea"],
+   ["materialPe","Material solto ou acumulado no pé da bancada","select",["Ausente","Pouco","Moderado","Elevado","Não avaliado"]],["detalhePe","Descrição, altura aproximada e extensão do material no pé","textarea"],
+   ["matacos","Presença de matacos / blocos soltos","select",["Não","Sim - isolados","Sim - diversos","Concentração significativa","Não avaliado"]],["detalheMatacos","Localização, dimensões aproximadas e condição dos matacos","textarea"],
+   ["degraus","Presença de degraus / ressaltos / irregularidades na face","select",["Não","Sim - pequenos","Sim - moderados","Sim - acentuados","Não avaliado"]],["detalheDegraus","Altura, posição e extensão dos degraus ou ressaltos","textarea"],
+   ["crista","Condição da crista da bancada","select",["Regular","Irregular","Com trincas","Com blocos soltos","Com material acumulado","Rebaixada / abatida","Não avaliado"]],["condicaoPe","Condição do pé / linha de base","select",["Regular","Irregular","Com material acumulado","Com blocos / matacos","Com água / lama","Não avaliado"]],
+   ["agua","Presença de água / umidade","select",["Seca","Úmida","Infiltração pontual","Água acumulada","Fluxo contínuo","Não avaliado"]],["detalheAgua","Localização e intensidade da água / infiltração","textarea"],
+   ["relevo","Relevo e topografia da praça","select",["Plano","Leve inclinação","Inclinação moderada","Muito irregular","Com depressões / elevações","Escalonado"]],["detalheRelevo","Descrever desníveis, inclinações e variações de cota","textarea"],
+   ["obstrucoes","Interferências / obstruções na área","select",["Não identificadas","Equipamentos","Estruturas / instalações","Rede elétrica / tubulações","Drenagens / valetas","Acessos / vias","Outras"]],["detalheObstrucoes","Descrever interferências, distâncias e localização","textarea"],
+   ["acesso","Condição de acesso e circulação","select",["Adequada","Restrita","Precária","Bloqueada / interditada","Não avaliado"]],
+   ["observacoes","Parecer técnico / observações complementares","textarea"],["fotos","Fotos da bancada e dos pontos observados","photos"]
+  ],
   "Perfuração": [["bancada","Bancada"],["data","Data","date"],["equipamento","Equipamento/perfuratriz"],["diametro","Diâmetro (pol.)"],["profundidade","Profundidade (m)","number"],["quantidade","Quantidade de furos","number"],["responsavel","Responsável"],["observacoes","Observações","textarea"],["fotos","Fotos da perfuração","photos"]],
   "Carregamento": [["bancada","Bancada"],["data","Data","date"],["responsavel","Responsável"],["produto","Produto/material"],["quantidade","Quantidade de furos","number"],["observacoes","Registro técnico / observações","textarea"],["fotos","Fotos do carregamento","photos"]],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["contato","Contato"],["permissao","Perfil/permissão"]],
@@ -31,10 +50,14 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Descrição e anexos",ajuda:"Contexto e referências visuais, quando necessário.",ids:["descricao","fotos"]}
  ],
  "Bancadas":[
-  {titulo:"Identificação da bancada",ajuda:"Projeto relacionado e identificação da frente.",ids:["codigo","projeto","frente"]},
-  {titulo:"Características geológicas e geométricas",ajuda:"Altura e material rochoso informado.",ids:["altura","material"]},
-  {titulo:"Observações e referências",ajuda:"Notas e fotos de campo, se disponíveis.",ids:["observacoes","fotos"]}
- ],
+  {titulo:"Identificação e responsabilidade",ajuda:"Identificação da frente, vínculo com o projeto e responsável pela caracterização.",ids:["codigo","projeto","frente","data","responsavel"]},
+  {titulo:"Caracterização geológica e geomecânica",ajuda:"Litologia, alteração, competência do maciço e descrição das unidades presentes.",ids:["material","descricaoMaterial","grauAlteracao","resistencia"]},
+  {titulo:"Geometria e configuração da bancada",ajuda:"Dimensões, orientação da frente e geometria observada em campo.",ids:["altura","extensao","largura","azimute","anguloFace","larguraBerma"]},
+  {titulo:"Face livre e descontinuidades",ajuda:"Condição da face, trincas, fraturas, juntas, falhas e planos de fraqueza.",ids:["condicaoFace","trincas","detalheTrincas","fraturas","orientacaoFraturas","falhas","detalheFalhas"]},
+  {titulo:"Condições da crista, pé e blocos",ajuda:"Material acumulado, matacos, blocos soltos e irregularidades da bancada.",ids:["materialPe","detalhePe","matacos","detalheMatacos","degraus","detalheDegraus","crista","condicaoPe"]},
+  {titulo:"Relevo, água e interferências",ajuda:"Topografia da praça, drenagem, umidade, obstáculos e condições de acesso.",ids:["agua","detalheAgua","relevo","detalheRelevo","obstrucoes","detalheObstrucoes","acesso"]},
+  {titulo:"Parecer técnico e documentação",ajuda:"Registro de condições relevantes, ressalvas e evidências fotográficas.",ids:["observacoes","fotos"]}
+  ],
  "Perfuração":[
   {titulo:"Identificação da operação",ajuda:"Bancada, data, equipamento e responsável.",ids:["bancada","data","equipamento","responsavel"]},
   {titulo:"Parâmetros registrados",ajuda:"Dados medidos ou registrados em campo.",ids:["diametro","profundidade","quantidade"]},
@@ -71,9 +94,10 @@ function marcarNavegacao(name){
 }
 function mostrarPainel(){app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
 function voltar(){if(projetoAtivoId){abrirAreaProjeto(projetoAtivoId);return;}if(location.hash.startsWith("#modulo=")){history.back();}else{mostrarPainel();}}
-function campo([id,label,type="text"]){
+function campo([id,label,type="text",options=[]]){
  if(type==="photos")return `<label class="app-field app-field-upload"><span>${label}</span><input name="fotos" type="file" accept="image/*" multiple><small>Até 4 fotos por cadastro. As imagens são reduzidas antes de serem armazenadas.</small></label>`;
- if(type==="textarea")return `<label class="app-field app-field-wide"><span>${label}</span><textarea name="${id}" rows="3" placeholder="Escreva aqui..."></textarea></label>`;
+ if(type==="textarea")return `<label class="app-field app-field-wide"><span>${label}</span><textarea name="${id}" rows="3" placeholder="Descreva as condições observadas em campo..."></textarea></label>`;
+ if(type==="select")return `<label class="app-field"><span>${label}</span><select name="${id}"><option value="">Selecione...</option>${options.map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join("")}</select></label>`;
  const step=type==="number"?' step="any" inputmode="decimal"':"";
  return `<label class="app-field"><span>${label}</span><input name="${id}" type="${type}"${step}></label>`;
 }
