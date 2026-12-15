@@ -32,6 +32,7 @@ async function startDemo(token){
  let result=await supabase.rpc("bd_redeem_demo_invite",{p_token:token});
  if(result.error||!result.data?.valid){lockPage("O convite é inválido, já foi cancelado ou expirou.");return;}
  isolateLocalData();
+ await import("./main.js");
  const expiry=new Date(result.data.expires_at).getTime();
  document.body.classList.add("bd-demo-mode");
  const banner=document.createElement("div");banner.className="bd-demo-banner";banner.id="bd-demo-banner";
@@ -106,5 +107,6 @@ async function init(){
  if(!session)return;
  const {data:profile}=await supabase.from("bd_profiles").select("role,active").eq("user_id",session.user.id).maybeSingle();
  if(profile?.role==="admin"&&profile.active){button.hidden=false;button.onclick=openAdminPanel;}
+ await import("./main.js");
 }
 init();
