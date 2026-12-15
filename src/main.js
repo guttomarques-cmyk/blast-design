@@ -39,6 +39,8 @@ function abrirModulo(name, atualizarHistorico=true){
 if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");}
 else{
  document.querySelectorAll("[data-home]").forEach(btn=>btn.onclick=()=>{history.pushState({},"",location.pathname);mostrarPainel();});
+ const projectsBtn=document.getElementById("open-projects");
+ if(projectsBtn)projectsBtn.onclick=()=>abrirModulo("Projetos");
  const portalBtn=document.getElementById("open-client-portal");
  const abrirPortalTela=()=>{history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
  if(portalBtn)portalBtn.onclick=abrirPortalTela; 
