@@ -106,8 +106,8 @@ function renderizar() {
   }
   const xs=furos.map(f=>Number(f.x)||0), ys=furos.map(f=>Number(f.y)||0);
   // Enquadra os limites reais de todos os furos, sem impor uma área fixa que corte a fileira.
-  const minX=Math.min(...xs)-80, maxX=Math.max(...xs)+80;
-  const minY=Math.min(...ys)-80, maxY=Math.max(...ys)+80;
+  const minX=xs.length?Math.min(...xs)-80:0, maxX=xs.length?Math.max(...xs)+80:300;
+  const minY=ys.length?Math.min(...ys)-80:0, maxY=ys.length?Math.max(...ys)+80:220;
   const vbW=Math.max(300,maxX-minX), vbH=Math.max(220,maxY-minY);
   // Enquadramento automático: todos os furos cabem na largura disponível do celular.
   const zoomW=vbW/zoom, zoomH=vbH/zoom;
