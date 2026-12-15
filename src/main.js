@@ -74,6 +74,20 @@ const CAMPOS = {
    ["observacoes","Parecer técnico / observações complementares","textarea"],["fotos","Fotos da bancada e dos pontos observados","photos"]
   ],
   "Perfuração": [["bancada","Bancada"],["data","Data","date"],["equipamento","Equipamento/perfuratriz"],["diametro","Diâmetro (pol.)"],["profundidade","Profundidade (m)","number"],["quantidade","Quantidade de furos","number"],["responsavel","Responsável"],["observacoes","Observações","textarea"],["fotos","Fotos da perfuração","photos"]],
+  "Controle de Qualidade da Perfuração": [
+   ["bancada","Bancada / identificação da frente"],["data","Data da inspeção","date"],["responsavel","Responsável pela conferência"],["equipamento","Equipamento / perfuratriz"],["diametro","Diâmetro nominal do furo (pol.)","number"],
+   ["identificacaoFuro","Identificação / numeração dos furos"],["quantidadePlanejada","Quantidade de furos planejada","number"],["quantidadeExecutada","Quantidade de furos executada","number"],
+   ["profundidadePlanejada","Profundidade planejada (m)","number"],["profundidadeExecutada","Profundidade medida (m)","number"],
+   ["afastamentoPlanejado","Afastamento planejado (m)","number"],["espacamentoPlanejado","Espaçamento planejado (m)","number"],
+   ["inclinacaoPlanejada","Inclinação planejada (°)","number"],["inclinacaoExecutada","Inclinação medida (°)","number"],
+   ["azimutePlanejado","Azimute planejado (°)","number"],["azimuteExecutado","Azimute medido (°)","number"],
+   ["posicaoColar","Conferência da posição do colarinho"],["desvioColarinho","Desvio observado no colarinho (cm)","number"],
+   ["condicaoFuro","Condição interna do furo","select",["Livre / desobstruído","Parcialmente obstruído","Obstruído","Com água","Não verificado"]],
+   ["integridadeBoca","Condição da boca do furo","select",["Íntegra","Com desmoronamento","Com material solto","Não avaliada"]],
+   ["conformidade","Resultado da inspeção","select",["Conforme","Conforme com ressalvas","Não conforme","Aguardando medição"]],
+   ["naoConformidade","Desvios / não conformidades identificados","textarea"],["acaoCorretiva","Ação corretiva ou recomendação","textarea"],
+   ["observacoes","Observações técnicas da inspeção","textarea"],["fotos","Fotos e evidências da perfuração","photos"]
+  ],
   "Carregamento": [["bancada","Bancada"],["data","Data","date"],["responsavel","Responsável"],["produto","Produto/material"],["quantidade","Quantidade de furos","number"],["observacoes","Registro técnico / observações","textarea"],["fotos","Fotos do carregamento","photos"]],
   "Pós-Detonação": [
    ["bancada","Bancada / identificação da frente"],["data","Data da detonação","date"],["hora","Horário da detonação","time"],["responsavel","Responsável pelo registro"],
@@ -96,6 +110,7 @@ const DESCRICOES_MODULO = {
  "Projetos":"Identificação do empreendimento, cliente e responsabilidade técnica.",
  "Bancadas":"Caracterização da frente de lavra e das condições da bancada.",
  "Perfuração":"Registro da execução e dos parâmetros de perfuração.",
+ "Controle de Qualidade da Perfuração":"Inspeção dos parâmetros planejados e medidos, conformidade e desvios da execução.",
  "Carregamento":"Registro operacional vinculado à bancada e à equipe responsável.",
  "Pós-Detonação":"Registro técnico dos resultados observados após o desmonte, com evidências, monitoramento e avaliação.",
  "Equipe":"Cadastro e organização dos profissionais envolvidos.",
@@ -120,6 +135,13 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Identificação da operação",ajuda:"Bancada, data, equipamento e responsável.",ids:["bancada","data","equipamento","responsavel"]},
   {titulo:"Parâmetros registrados",ajuda:"Dados medidos ou registrados em campo.",ids:["diametro","profundidade","quantidade"]},
   {titulo:"Observações e anexos",ajuda:"Notas e registros fotográficos da execução.",ids:["observacoes","fotos"]}
+ ],
+ "Controle de Qualidade da Perfuração":[
+  {titulo:"Identificação da inspeção",ajuda:"Identifique a bancada, a data, o responsável e o equipamento inspecionado.",ids:["bancada","data","responsavel","equipamento","diametro","identificacaoFuro"]},
+  {titulo:"Quantidade e profundidade",ajuda:"Compare a quantidade de furos e as profundidades planejadas com os valores executados e medidos.",ids:["quantidadePlanejada","quantidadeExecutada","profundidadePlanejada","profundidadeExecutada"]},
+  {titulo:"Geometria e alinhamento",ajuda:"Registre os parâmetros geométricos previstos e as medições realizadas em campo.",ids:["afastamentoPlanejado","espacamentoPlanejado","inclinacaoPlanejada","inclinacaoExecutada","azimutePlanejado","azimuteExecutado","posicaoColar","desvioColarinho"]},
+  {titulo:"Condição e conformidade",ajuda:"Avalie a condição dos furos e classifique o resultado da inspeção.",ids:["condicaoFuro","integridadeBoca","conformidade"]},
+  {titulo:"Desvios, ações e evidências",ajuda:"Documente não conformidades, recomendações e fotografias.",ids:["naoConformidade","acaoCorretiva","observacoes","fotos"]}
  ],
  "Carregamento":[
   {titulo:"Identificação da operação",ajuda:"Bancada, data e responsável pelo registro.",ids:["bancada","data","responsavel"]},
@@ -252,7 +274,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Pós-Detonação","◈"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Pós-Detonação","◈"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
