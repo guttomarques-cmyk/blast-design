@@ -42,3 +42,7 @@
 .bd-photo-reference{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#cbd1d5;font-size:11px}
 .bd-photo-reference-title{font-weight:800;letter-spacing:1px;color:#f2c400}
 .bd-photo-reference img{max-width:min(100%,620px);max-height:260px;object-fit:contain;object-position:left center;border:1px solid #59636a;border-radius:8px;background:#171c20}
+
+/* Croqui 2D responsivo: não força largura fixa no celular. */
+@media(max-width:850px){#vista-2d .bd-canvas-wrap{width:100%;overflow-x:hidden;overflow-y:hidden;touch-action:pan-y}#vista-2d .bd-canvas-wrap svg{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:260px!important;max-height:none!important;transform:none!important}}
+@media(max-width:520px){#vista-2d .bd-canvas-wrap{padding:5px}#vista-2d .bd-canvas-wrap svg{width:100%!important;min-width:0!important;height:240px!important}}
