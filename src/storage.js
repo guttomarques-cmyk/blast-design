@@ -77,6 +77,6 @@ export const bdStorage={
   if(!database)return;
   writeChain=writeChain.then(()=>transacao("readwrite",store=>store.delete(key))).catch(error=>{console.error("BLAST DESIGN: falha ao remover item do IndexedDB.",error);});
  },
- key(index){const prefix=storagePrefix(),keys=Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:"));return keys.map(k=>prefix?k.slice(prefix.length):k)[index]??null;},
+ key(index){const prefix=storagePrefix(),keys=Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:")&&!k.startsWith("bd-visitor:"));return keys.map(k=>prefix?k.slice(prefix.length):k)[index]??null;},
  get length(){const prefix=storagePrefix();return Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:")).length;}
 };
