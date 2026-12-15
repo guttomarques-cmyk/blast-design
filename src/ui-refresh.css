@@ -498,7 +498,7 @@ button { -webkit-tap-highlight-color: transparent; }
   background-color: #172126;
   background-image:
     linear-gradient(90deg, rgba(12, 18, 22, .94) 0%, rgba(12, 18, 22, .76) 58%, rgba(12, 18, 22, .36) 100%),
-    url("/images/blast-design-mining-header.svg");
+    url("https://images.pexels.com/photos/41335348/pexels-photo-41335348.jpeg?auto=compress&cs=tinysrgb&w=1600");
   background-position: center, 58% center;
   background-size: cover;
   box-shadow: 0 9px 24px rgba(0, 0, 0, .22);
