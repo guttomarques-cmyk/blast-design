@@ -1,4 +1,5 @@
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
+import { abrirPortal } from "./portal.js";
 
 const app = document.getElementById("app");
 const painel = document.getElementById("painel-original");
@@ -37,7 +38,10 @@ function abrirModulo(name, atualizarHistorico=true){
 }
 if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");}
 else{
- document.querySelectorAll("[data-home]").forEach(btn=>btn.onclick=()=>{history.pushState({},"",location.pathname);mostrarPainel();}); 
+ document.querySelectorAll("[data-home]").forEach(btn=>btn.onclick=()=>{history.pushState({},"",location.pathname);mostrarPainel();});
+ const portalBtn=document.getElementById("open-client-portal");
+ const abrirPortalTela=()=>{history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
+ if(portalBtn)portalBtn.onclick=abrirPortalTela; 
   document.querySelectorAll("[data-module]").forEach(card=>{
   card.setAttribute("role","button");card.setAttribute("tabindex","0");
   card.onclick=()=>abrirModulo(card.dataset.module);
@@ -45,9 +49,11 @@ else{
  });
  window.addEventListener("popstate",()=>{
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
-  if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
+  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
+  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else mostrarPainel();
  });
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
- if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+ if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
+ else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
