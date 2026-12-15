@@ -75,6 +75,19 @@ const CAMPOS = {
   ],
   "Perfuração": [["bancada","Bancada"],["data","Data","date"],["equipamento","Equipamento/perfuratriz"],["diametro","Diâmetro (pol.)"],["profundidade","Profundidade (m)","number"],["quantidade","Quantidade de furos","number"],["responsavel","Responsável"],["observacoes","Observações","textarea"],["fotos","Fotos da perfuração","photos"]],
   "Carregamento": [["bancada","Bancada"],["data","Data","date"],["responsavel","Responsável"],["produto","Produto/material"],["quantidade","Quantidade de furos","number"],["observacoes","Registro técnico / observações","textarea"],["fotos","Fotos do carregamento","photos"]],
+  "Pós-Detonação": [
+   ["bancada","Bancada / identificação da frente"],["data","Data da detonação","date"],["hora","Horário da detonação","time"],["responsavel","Responsável pelo registro"],
+   ["litologia","Litologia predominante","select",["Basalto","Granito","Arenito","Calcário","Gnaisse","Quartzito","Minério","Material misto","Outro / não identificado"]],
+   ["fragmentacao","Resultado visual da fragmentação","select",["Muito fina","Fina","Adequada ao objetivo","Grosseira","Heterogênea","Não avaliada"]],
+   ["distribuicao","Descrição da distribuição granulométrica e presença de matacos","textarea"],
+   ["deslocamento","Deslocamento / acomodação da pilha","select",["Adequado","Parcial","Insuficiente","Excessivo","Não avaliado"]],
+   ["piso","Condição do piso após o desmonte","select",["Regular","Irregular","Com repé","Com material espalhado","Não avaliado"]],
+   ["backbreak","Condição da crista / ocorrência de backbreak","select",["Não observado","Leve","Moderado","Significativo","Não avaliado"]],
+   ["projecao","Projeção de fragmentos observada","select",["Não observada","Dentro da área prevista","Além da área prevista","Não avaliada"]],
+   ["vibracao","Velocidade de vibração de pico (mm/s)","number"],["frequencia","Frequência dominante (Hz)","number"],["distancia","Distância do ponto de monitoramento (m)","number"],["sismografo","Identificação do sismógrafo / estação"],
+   ["ocorrencia","Ocorrências ou anomalias observadas","select",["Nenhuma identificada","Ocorrência identificada - requer avaliação técnica","Registro inconclusivo"]],
+   ["observacoes","Observações técnicas e evidências de campo","textarea"],["conclusao","Conclusão / avaliação pós-detonação","textarea"],["fotos","Fotografias do resultado do desmonte","photos"]
+  ],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["documentoIdentificacao",'Documento de identificação "CPF/RG"',"digits"]],
   "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["observacoes","Observações","textarea"]]
 };
@@ -84,6 +97,7 @@ const DESCRICOES_MODULO = {
  "Bancadas":"Caracterização da frente de lavra e das condições da bancada.",
  "Perfuração":"Registro da execução e dos parâmetros de perfuração.",
  "Carregamento":"Registro operacional vinculado à bancada e à equipe responsável.",
+ "Pós-Detonação":"Registro técnico dos resultados observados após o desmonte, com evidências, monitoramento e avaliação.",
  "Equipe":"Cadastro e organização dos profissionais envolvidos.",
  "Configurações":"Preferências gerais e identificação da unidade de trabalho."
 };
@@ -111,6 +125,13 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Identificação da operação",ajuda:"Bancada, data e responsável pelo registro.",ids:["bancada","data","responsavel"]},
   {titulo:"Dados do registro",ajuda:"Produto/material e quantidade informada.",ids:["produto","quantidade"]},
   {titulo:"Observações e anexos",ajuda:"Documentação complementar do acompanhamento.",ids:["observacoes","fotos"]}
+ ],
+ "Pós-Detonação":[
+  {titulo:"Identificação do desmonte",ajuda:"Identifique a bancada, a data, o horário e o responsável pelo registro.",ids:["bancada","data","hora","responsavel","litologia"]},
+  {titulo:"Avaliação da fragmentação e pilha",ajuda:"Registre somente as condições observadas após o desmonte.",ids:["fragmentacao","distribuicao","deslocamento","piso"]},
+  {titulo:"Condições da frente e projeção",ajuda:"Documente as condições visuais observadas na crista e na área do desmonte.",ids:["backbreak","projecao","ocorrencia"]},
+  {titulo:"Monitoramento sismográfico",ajuda:"Informe os resultados medidos e os dados do ponto de monitoramento, quando disponíveis.",ids:["vibracao","frequencia","distancia","sismografo"]},
+  {titulo:"Parecer técnico e evidências",ajuda:"Registre a avaliação, as observações e as fotografias do resultado.",ids:["observacoes","conclusao","fotos"]}
  ],
  "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e documento de identificação.",ids:["nome","funcao","documentoIdentificacao"]}],
  "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade","observacoes"]}]
@@ -231,7 +252,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Pós-Detonação","◈"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
