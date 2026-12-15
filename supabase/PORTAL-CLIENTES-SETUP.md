@@ -1,20 +1,34 @@
 # Portal do Cliente — BLAST DESIGN
 
-Esta etapa prepara a estrutura de banco de dados para empresas, perfis, projetos publicados, atribuição individual de projetos, permissões de visualização/download e arquivos privados.
+## O que já está no aplicativo
+- Entrada "Portal do Cliente" na barra superior.
+- Login por Supabase Auth.
+- Área administrativa para cadastrar empresas, vincular usuários, publicar projetos, atribuir permissões e enviar PDFs/imagens.
+- Área do cliente para consultar projetos publicados e arquivos liberados.
+- A separação entre empresas é aplicada pelas políticas RLS do banco.
 
-## Ativação necessária
-1. Criar um projeto Supabase.
-2. Executar supabase/portal-clientes.sql no SQL Editor.
-3. Configurar VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY nas variáveis de ambiente de build do Cloudflare.
-4. Nunca expor a chave service_role no navegador.
-5. Criar o primeiro usuário pelo Supabase Auth e promover o perfil a admin conforme comentário no final do SQL.
-6. Criar a empresa COPLAN, convidar usuários pelo fluxo seguro do Supabase Auth, associar os perfis à empresa e atribuir somente os projetos autorizados.
-7. Testar com duas contas cliente distintas antes de liberar o portal.
+## Ativação inicial obrigatória
+1. No Supabase, abra Authentication → Users → Add user e crie seu usuário administrador com seu e-mail e uma senha forte.
+2. Copie o UUID desse usuário.
+3. No SQL Editor, execute o comando abaixo, substituindo o UUID e o nome:
+   `insert into public.bd_profiles(user_id,full_name,role,company_id,active) values ('UUID_DO_ADMIN','Administrador BLAST DESIGN','admin',null,true);`
+4. Execute também o arquivo `supabase/portal-clientes-seguranca.sql` no SQL Editor. Ele corrige a política de leitura dos arquivos para exigir autorização explícita de download.
+5. Abra o aplicativo, clique em Portal do Cliente e entre com o usuário administrador criado no passo 1.
+6. Cadastre a empresa (ex.: COPLAN).
+7. Para cada cliente, crie o usuário em Authentication → Users, copie o UUID e use o formulário "Vincular usuário cliente" no portal.
+8. Cadastre os projetos, atribua acesso ao usuário e publique somente quando estiver revisado.
 
-## Modelo de acesso
-- Administrador: gerencia empresas, usuários, projetos, publicação e permissões.
-- Cliente: leitura somente dos projetos atribuídos; downloads dependem das permissões do projeto e do arquivo.
-- A separação é aplicada por RLS no banco, não apenas por filtros de interface.
+## Como cadastrar clientes
+Por segurança, a criação de contas de autenticação não é feita pelo navegador do aplicativo. O administrador cria o usuário em Supabase Authentication → Users e depois vincula o UUID à empresa no Portal do Cliente. Nunca peça ou armazene a senha do cliente no BLAST DESIGN.
 
-## Limitação atual
-A aplicação ainda salva os módulos operacionais em localStorage e não está conectada a este banco. Os projetos existentes não ficam disponíveis online automaticamente. A próxima etapa é integrar autenticação e interface do portal, migrar os projetos selecionados para bd_portal_projects.payload e gerar links assinados temporários para arquivos privados. Não armazenar senhas em tabelas próprias.
+## Limitações importantes desta primeira integração
+- Os cadastros antigos dos módulos operacionais continuam no armazenamento local do aparelho. Eles não são sincronizados nem publicados automaticamente.
+- O formulário de projeto do portal permite cadastrar título, descrição e um resumo técnico; ainda não importa automaticamente um projeto completo, croqui 2D/3D ou relatórios dos módulos antigos.
+- Os arquivos enviados ficam no bucket privado. O link temporário só é emitido para usuários com projeto publicado e permissões de visualização/download.
+- A política de arquivos exige projeto com downloads habilitados, usuário atribuído com can_download e arquivo marcado como downloadable.
+- Antes de uso real, testar com duas contas de empresas diferentes e confirmar que uma não consegue consultar os projetos da outra.
+
+## Segurança
+- A chave publishable pode estar no frontend; nunca exponha Secret key ou service_role.
+- Não armazene senhas em tabelas próprias.
+- RLS deve permanecer habilitado nas tabelas do portal e o bucket bd-client-files deve permanecer privado.
