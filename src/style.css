@@ -46,3 +46,26 @@
 /* Croqui 2D responsivo: não força largura fixa no celular. */
 @media(max-width:850px){#vista-2d .bd-canvas-wrap{width:100%;overflow-x:hidden;overflow-y:hidden;touch-action:pan-y}#vista-2d .bd-canvas-wrap svg{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:260px!important;max-height:none!important;transform:none!important}}
 @media(max-width:520px){#vista-2d .bd-canvas-wrap{padding:5px}#vista-2d .bd-canvas-wrap svg{width:100%!important;min-width:0!important;height:240px!important}}
+
+
+/* Ajuste de proporção do editor: controles compactos e área de desenho ampliada */
+#vista-2d .bd-tools{gap:6px}
+#vista-2d .bd-tools .bd-btn{padding:7px 9px;font-size:12px;line-height:1.2;border-radius:6px}
+.bd-tabs{gap:6px}
+.bd-tab{padding:7px 14px;font-size:12px}
+#vista-2d .bd-canvas-wrap svg{height:320px!important}
+#vista-3d .bd-3d-wrap{width:100%;overflow:hidden}
+#vista-3d .bd-3d-wrap svg{width:100%;min-width:0;max-width:100%;min-height:420px;height:auto}
+@media(max-width:560px){
+  .bd-panel-head{gap:8px;align-items:center}
+  #vista-2d .bd-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #vista-2d .bd-tools .bd-btn{min-width:0;width:100%;padding:8px 4px;font-size:11px;white-space:normal}
+  .bd-tabs{flex-shrink:0}
+  .bd-tab{padding:6px 11px;font-size:11px}
+  #vista-2d .bd-canvas-wrap{padding:4px}
+  #vista-2d .bd-canvas-wrap svg{height:310px!important}
+  #vista-3d .bd-3d-wrap{padding:4px}
+  #vista-3d .bd-3d-wrap svg{width:100%!important;min-width:0!important;max-width:100%!important;min-height:390px;height:auto}
+  #vista-3d .bd-actions{gap:6px}
+  #vista-3d .bd-actions .bd-btn{padding:7px 8px;font-size:11px}
+}
