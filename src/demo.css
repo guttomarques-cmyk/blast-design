@@ -42,3 +42,14 @@
     font-size:11px!important;
   }
 }
+
+.bd-temp-access{margin:22px 0;padding:16px;background:#10171b;border:1px solid #46525a;border-radius:10px}
+.bd-temp-access h3{margin:6px 0;color:#fff;font-size:17px}
+.bd-temp-access>p{margin:5px 0 14px;color:#9eabb2;font-size:12px;line-height:1.5}
+.bd-temp-access form{display:grid!important;grid-template-columns:1fr 1fr;align-items:end!important;gap:12px!important;margin:12px 0!important}
+.bd-temp-access form label{display:grid;gap:7px;color:#cbd3d8;font-size:12px}
+.bd-temp-access input,.bd-temp-access select,.bd-demo-created-card label input{min-width:0;width:100%;background:#10171b;color:#f4f6f7;border:1px solid #46525a;border-radius:7px;padding:11px}
+.bd-temp-access form button{grid-column:1/-1}
+.bd-demo-created-card label{display:grid;gap:5px;color:#aeb8be;font-size:11px;margin:8px 0}
+.bd-demo-created-card small{color:#9eabb2;font-size:11px}
+@media(max-width:560px){.bd-temp-access form{grid-template-columns:1fr}}
