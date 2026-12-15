@@ -57,49 +57,21 @@ function openAdminPanel(){
  const modal=document.createElement("div");modal.id="bd-demo-modal";modal.className="bd-demo-modal";
  modal.innerHTML=`<section class="bd-demo-dialog" role="dialog" aria-modal="true" aria-labelledby="bd-demo-title">
   <button class="bd-demo-close" type="button" aria-label="Fechar">×</button>
-  <div class="bd-demo-kicker">GESTÃO DE ACESSOS</div><h2 id="bd-demo-title">Convites de demonstração</h2>
-  <p>Crie um link temporário para apresentar o BLAST DESIGN sem cadastrar um cliente.</p>
-  <form id="bd-demo-create"><label>Duração do acesso<select name="duration"><option value="10">10 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option></select></label><button class="bd-demo-button" type="submit">＋ Gerar convite</button></form>
+  <div class="bd-demo-kicker">GESTÃO DE ACESSOS</div><h2 id="bd-demo-title">Criar acesso provisório</h2>
+  <p>Gere um login e uma senha para o cliente entrar pela tela normal do BLAST DESIGN. O acesso expira automaticamente.</p>
   <div class="bd-temp-access">
-   <div class="bd-demo-kicker">LOGIN E SENHA PROVISÓRIOS</div><h3>Acesso visitante</h3>
-   <p>Crie uma conta temporária para o cliente entrar pela tela normal de login. Os dados ficam isolados neste aparelho e não são sincronizados com a nuvem.</p>
    <form id="bd-visitor-create">
     <label>Nome do cliente<input name="full_name" maxlength="100" placeholder="Ex.: Pedreira Exemplo" required></label>
     <label>Validade<select name="duration"><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="240">4 horas</option><option value="1440">1 dia</option><option value="4320">3 dias</option></select></label>
-    <button class="bd-demo-button" type="submit">＋ Criar login provisório</button>
+    <button class="bd-demo-button" type="submit">＋ Criar login e senha</button>
    </form>
    <div id="bd-visitor-created" hidden></div>
   </div>
-  <div id="bd-demo-created" hidden></div>
-  <div class="bd-demo-list-head"><strong>Convites recentes</strong><button type="button" id="bd-demo-refresh">Atualizar</button></div>
-  <div id="bd-demo-list"><p class="muted">Carregando convites...</p></div>
-  <small class="bd-demo-note">O tempo começa no primeiro acesso. Cada convite pode ser usado em uma demonstração por vez; o link é individual e pode ser cancelado.</small>
+  <small class="bd-demo-note">O visitante acessa os módulos em ambiente isolado. Os registros de demonstração ficam somente no aparelho e não alteram os dados reais.</small>
  </section>`;
  document.body.append(modal);
  $(".bd-demo-close",modal).onclick=()=>modal.remove();
  modal.addEventListener("click",e=>{if(e.target===modal)modal.remove();});
- const list=$("#bd-demo-list",modal),created=$("#bd-demo-created",modal);
- async function refresh(){
-  const {data,error}=await supabase.rpc("bd_list_demo_invites");
-  if(error){list.innerHTML='<p class="error">Não foi possível carregar. Execute a migração de convites no Supabase.</p>';return;}
-  list.innerHTML=data?.length?data.map(i=>{
-   const status=i.revoked_at?"Cancelado":!i.first_used_at?"Aguardando primeiro acesso":new Date(i.expires_at)<=new Date()?"Expirado":"Em demonstração";
-   return `<article class="bd-demo-invite"><div><b>${i.duration_minutes} min</b><small>${new Date(i.created_at).toLocaleString("pt-BR")}</small><span>${status}</span></div>${!i.revoked_at&&(!i.expires_at||new Date(i.expires_at)>new Date())?`<button type="button" data-revoke="${i.id}">Cancelar</button>`:""}</article>`;
-  }).join(""):'<p class="muted">Nenhum convite criado ainda.</p>';
-  list.querySelectorAll("[data-revoke]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await supabase.rpc("bd_revoke_demo_invite",{p_invite_id:b.dataset.revoke});if(error){b.disabled=false;alert(error.message);return;}await refresh();});
- }
- $("#bd-demo-refresh",modal).onclick=refresh;
- $("#bd-demo-create",modal).onsubmit=async e=>{
-  e.preventDefault();const button=$("button[type=submit]",e.currentTarget);button.disabled=true;button.textContent="Gerando...";
-  const duration=Number(new FormData(e.currentTarget).get("duration"));
-  const {data,error}=await supabase.rpc("bd_create_demo_invite",{p_duration_minutes:duration});
-  button.disabled=false;button.textContent="＋ Gerar convite";
-  if(error){created.hidden=false;created.innerHTML='<p class="error">Não foi possível criar. Confirme se a migração foi executada e se seu perfil é administrador.</p>';return;}
-  const url=new URL(location.pathname,location.origin);url.searchParams.set("demo",data.token);
-  created.hidden=false;created.innerHTML=`<div class="bd-demo-created-card"><b>Convite criado · ${duration} minutos</b><input readonly value="${esc(url.href)}" aria-label="Link do convite"><div><button type="button" id="bd-demo-copy" class="bd-demo-button">Copiar link</button><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conheça o BLAST DESIGN por este acesso demonstrativo: "+url.href)}">Enviar pelo WhatsApp ↗</a></div></div>`;
-  $("#bd-demo-copy",created).onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$("#bd-demo-copy",created).textContent="Link copiado!";}catch{$("input",created).select();document.execCommand("copy");$("#bd-demo-copy",created).textContent="Link copiado!";}};
-  await refresh();
- };
  const visitorForm=$("#bd-visitor-create",modal),visitorCreated=$("#bd-visitor-created",modal);
  visitorForm.onsubmit=async e=>{
   e.preventDefault();
@@ -108,7 +80,7 @@ function openAdminPanel(){
   button.disabled=true;button.textContent="Criando acesso...";
   visitorCreated.hidden=true;
   const {data,error}=await supabase.functions.invoke("create-temporary-visitor",{body:{full_name:String(values.get("full_name")||"").trim(),duration_minutes:Number(values.get("duration"))}});
-  button.disabled=false;button.textContent="＋ Criar login provisório";
+  button.disabled=false;button.textContent="＋ Criar login e senha";
   if(error||data?.error){
    visitorCreated.hidden=false;
    visitorCreated.innerHTML='<p class="error">'+esc(data?.error||error?.message||"Não foi possível criar o acesso.")+'</p>';
@@ -123,7 +95,6 @@ function openAdminPanel(){
    catch{$("#bd-visitor-copy",visitorCreated).textContent="Selecione e copie os campos acima.";}
   };
  };
- refresh();
 }
 async function init(){
  const params=new URLSearchParams(location.search),token=params.get("demo");
