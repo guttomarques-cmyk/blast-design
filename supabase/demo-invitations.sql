@@ -72,9 +72,9 @@ set search_path = ''
 as $$
 declare v_row public.bd_demo_invites%rowtype;
 begin
-  if p_token is null or length(p_token) <> 48 then return jsonb_build_object('valid',false); end if;
+  if p_token is null or length(p_token) <> 64 then return jsonb_build_object('valid',false); end if;
   select * into v_row from public.bd_demo_invites
-   where token_hash=encode(extensions.digest(p_token,'sha256'),'hex')
+   where token_hash=md5(p_token)
      and revoked_at is null and expires_at is not null and expires_at > now();
   if not found then return jsonb_build_object('valid',false); end if;
   return jsonb_build_object('valid',true,'expires_at',v_row.expires_at,'duration_minutes',v_row.duration_minutes);
