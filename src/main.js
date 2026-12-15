@@ -540,7 +540,7 @@ async function validarAcessoDaConta(){
   const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
-  if(profile)localStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));else localStorage.removeItem(profileKey);
+  if(profile){try{localStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{localStorage.removeItem(profileKey);}catch{}}
  }catch(error){
   if(!falhaDeConexao(error))throw error;
   try{profile=JSON.parse(localStorage.getItem(profileKey)||"null");}catch{profile=null;}
