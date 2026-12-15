@@ -97,7 +97,8 @@ function voltar(){if(projetoAtivoId){abrirAreaProjeto(projetoAtivoId);return;}if
 function campo([id,label,type="text",options=[]]){
  if(type==="photos")return `<label class="app-field app-field-upload"><span>${label}</span><input name="fotos" type="file" accept="image/*" multiple><small>Até 4 fotos por cadastro. As imagens são reduzidas antes de serem armazenadas.</small></label>`;
  if(type==="textarea")return `<label class="app-field app-field-wide"><span>${label}</span><textarea name="${id}" rows="3" placeholder="Descreva as condições observadas em campo..."></textarea></label>`;
- if(type==="select")return `<label class="app-field"><span>${label}</span><select name="${id}"><option value="">Selecione...</option>${options.map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join("")}</select></label>`;\n if(type==="document")return `<label class="app-field"><span>${label}</span><input name="${id}" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="Digite somente os números" data-document-mask></label>`;
+ if(type==="select")return `<label class="app-field"><span>${label}</span><select name="${id}"><option value="">Selecione...</option>${options.map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join("")}</select></label>`;
+ if(type==="document")return `<label class="app-field"><span>${label}</span><input name="${id}" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="Digite somente os números" data-document-mask></label>`;
  const step=type==="number"?' step="any" inputmode="decimal"':"";
  return `<label class="app-field"><span>${label}</span><input name="${id}" type="${type}"${step}></label>`;
 }
