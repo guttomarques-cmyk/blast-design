@@ -274,7 +274,7 @@ function abrirModulo(name, atualizarHistorico=true){
  if(name==="Projetos")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
- if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId);window.scrollTo(0,0);return;}
+ if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
   const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração","Carregamento"].includes(n)):Object.keys(CAMPOS).filter(n=>!["Perfuração","Carregamento"].includes(n));
