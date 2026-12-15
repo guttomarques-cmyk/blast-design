@@ -69,3 +69,27 @@
   #vista-3d .bd-actions{gap:6px}
   #vista-3d .bd-actions .bd-btn{padding:7px 8px;font-size:11px}
 }
+
+
+/* Croqui: campos compactos, mantendo área confortável de toque */
+.croqui-page .bd-form-grid{gap:9px}
+.croqui-page .bd-form-grid label{gap:4px;font-size:11px}
+.croqui-page .bd-form-grid input,
+.croqui-page .bd-form-grid select,
+.croqui-page .bd-form-grid textarea{padding:7px 8px;min-height:36px;font-size:12px;border-radius:6px}
+.croqui-page .bd-row-config{gap:7px}
+.croqui-page .bd-row-count{min-width:78px;gap:4px;font-size:11px}
+.croqui-page .bd-row-count input{padding:6px 7px;min-height:36px;font-size:12px;border-radius:6px}
+.croqui-page .bd-panel{padding:16px}
+.croqui-page .bd-panel h2{margin-bottom:11px}
+@media(max-width:560px){
+ .croqui-page .bd-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .croqui-page .bd-form-grid label{font-size:10.5px}
+ .croqui-page .bd-form-grid input,
+ .croqui-page .bd-form-grid select,
+ .croqui-page .bd-form-grid textarea{padding:6px 7px;min-height:36px;font-size:12px}
+ .croqui-page .bd-row-config{gap:6px}
+ .croqui-page .bd-row-count{min-width:calc(33.333% - 6px);flex:1 1 calc(33.333% - 6px)}
+ .croqui-page .bd-panel{padding:11px;margin:11px 0}
+ .croqui-page .bd-panel h2{font-size:16px;margin-bottom:9px}
+}
