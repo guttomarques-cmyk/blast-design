@@ -103,11 +103,34 @@ async function init(){
  const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Convites demo";
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
- const {data:{session}}=await supabase.auth.getSession();
- if(session){
-  const {data:profile}=await supabase.from("bd_profiles").select("role,active").eq("user_id",session.user.id).maybeSingle();
-  if(profile?.role==="admin"&&profile.active){button.hidden=false;button.onclick=openAdminPanel;}
+ button.onclick=openAdminPanel;
+
+ // O login principal acontece em main.js. A versão anterior verificava a sessão
+ // antes desse login e, por isso, deixava o botão oculto após a autenticação.
+ let checkInProgress=false;
+ async function syncAdminButton(userId){
+  if(checkInProgress)return;
+  if(!userId){button.hidden=true;return;}
+  checkInProgress=true;
+  try{
+   const {data:profile,error}=await supabase.from("bd_profiles").select("role,active").eq("user_id",userId).maybeSingle();
+   button.hidden=!!error||profile?.role!=="admin"||profile?.active!==true;
+  }catch{
+   button.hidden=true;
+  }finally{
+   checkInProgress=false;
+  }
  }
+ const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+  if(event==="SIGNED_OUT"){button.hidden=true;return;}
+  if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"||event==="INITIAL_SESSION"){
+   const userId=session?.user?.id;
+   Promise.resolve().then(()=>syncAdminButton(userId));
+  }
+ });
+ const {data:{session}}=await supabase.auth.getSession();
+ await syncAdminButton(session?.user?.id);
  await import("./main.js");
+ window.addEventListener("pagehide",()=>subscription.unsubscribe(),{once:true});
 }
 init();
