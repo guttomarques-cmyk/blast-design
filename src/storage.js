@@ -3,10 +3,13 @@ const DB_VERSION=1;
 const STORE_NAME="kv";
 const memory=new Map();
 const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
+const VISITOR_STORAGE_SESSION_KEY="bd-visitor-storage-session";
 function storageKey(key){
  let sessionId=null;
  try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
- return sessionId?"bd-demo:"+sessionId+":"+String(key):String(key);
+ if(sessionId)return "bd-demo:"+sessionId+":"+String(key);
+ try{if(sessionStorage.getItem("bd-visitor-active")==="1")return "bd-visitor:"+(sessionStorage.getItem(VISITOR_STORAGE_SESSION_KEY)||"visitor")+":"+String(key);}catch{}
+ return String(key);
 }
 let database=null;
 let writeChain=Promise.resolve();
@@ -58,7 +61,9 @@ export async function inicializarArmazenamento(){
 function storagePrefix(){
  let sessionId=null;
  try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
- return sessionId?"bd-demo:"+sessionId+":":"";
+ if(sessionId)return "bd-demo:"+sessionId+":";
+ try{if(sessionStorage.getItem("bd-visitor-active")==="1")return "bd-visitor:"+(sessionStorage.getItem(VISITOR_STORAGE_SESSION_KEY)||"visitor")+":";}catch{}
+ return "";
 }
 export const bdStorage={
  getItem(key){key=storageKey(key);return memory.has(key)?memory.get(key):null;},
