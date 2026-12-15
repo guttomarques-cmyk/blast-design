@@ -37,13 +37,16 @@ export async function inicializarArmazenamento(){
  for(const item of existentes)memory.set(item.key,item.value);
  // Migra todos os dados legados antes de removê-los do LocalStorage.
  const legado=[];
+ const chavesLegadas=[];
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key!==null&&!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}
+  if(key!==null){chavesLegadas.push(key);if(!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}}
  }
  if(legado.length){
   await transacao("readwrite",store=>{for(const item of legado)store.put(item);});
-  for(const item of legado){memory.set(item.key,item.value);localStorage.removeItem(item.key);}
+  for(const item of legado)memory.set(item.key,item.value);
+  // Remove cópias antigas somente depois de confirmar a gravação no IndexedDB.
+  for(const key of chavesLegadas)localStorage.removeItem(key);
  }
 }
 export const bdStorage={
