@@ -9,6 +9,7 @@ let furos = [];
 let selecionado = null;
 let modo = "selecionar";
 let zoom = 1;
+let panX = 0, panY = 0;
 let rotacao = 0;
 let tilt3d = 0;
 let zoom3d = 1;
@@ -42,6 +43,11 @@ function renderizarLinhas() {
   });
 }
 
+function renderizarEditorCategorias(){
+  const alvo=document.getElementById("editor-categorias");if(!alvo)return;
+  alvo.innerHTML=Object.entries(CATEGORIAS).map(([k,v])=>`<label class="bd-color-item">${esc(v.nome)}<input type="color" data-category-color="${k}" value="${v.cor}"></label>`).join("");
+  alvo.querySelectorAll("[data-category-color]").forEach(el=>el.oninput=()=>{CATEGORIAS[el.dataset.categoryColor].cor=el.value;renderizar();salvarCroquiSilencioso();});
+}
 function renderizarTempos() {
   const alvo=document.getElementById("legenda-tempos");
   if(!alvo)return;
@@ -99,8 +105,9 @@ function renderizar() {
   const minX=Math.min(0,...xs), maxX=Math.max(largura,...xs), minY=Math.min(0,...ys), maxY=Math.max(altura,...ys);
   const vbW=Math.max(300,maxX-minX+120), vbH=Math.max(240,maxY-minY+120);
   const offsetX=60-minX, offsetY=60-minY;
-  svg.setAttribute("viewBox",`${minX-60} ${minY-60} ${vbW} ${vbH}`);
+  svg.setAttribute("viewBox",`${minX-60+panX} ${minY-60+panY} ${vbW} ${vbH}`);
   svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+  svg.style.transform=`scale(${zoom})`;
   svg.innerHTML=`
     <defs><pattern id="grade" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#30383e" stroke-width="1"/></pattern></defs>
     <rect x="${minX-60}" y="${minY-60}" width="${vbW}" height="${vbH}" fill="#171c20"/>
@@ -108,7 +115,7 @@ function renderizar() {
     <rect x="0" y="0" width="${largura}" height="${altura}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
     <text x="20" y="-22" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
     ${furos.map(f=>`<g data-hole="${f.id}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?17:12}" fill="${f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400")}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?4:2}"/><text x="${f.x}" y="${f.y-22}" fill="#f4f4f4" font-size="17" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="4">${f.id}</text></g>`).join("")}
-    ${desenho.length>1?`<polyline points="${desenho.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`:""}
+    ${desenho.length>1?`<path d="${desenho.length===2?"M "+desenho[0].x+" "+desenho[0].y+" L "+desenho[1].x+" "+desenho[1].y:desenho.slice(1).reduce((d,p,i)=>{const a=desenho[i],mx=(a.x+p.x)/2,my=(a.y+p.y)/2;return d+" Q "+a.x+" "+a.y+" "+mx+" "+my;},"M "+desenho[0].x+" "+desenho[0].y)+" L "+desenho[desenho.length-1].x+" "+desenho[desenho.length-1].y}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`:""}
   `;
   document.getElementById("total-furos").textContent=furos.length;
   document.getElementById("total-selecionados").textContent=selecionado?1:0;
@@ -259,10 +266,10 @@ export function telaCroqui() {
   </div><div class="bd-actions"><button class="bd-btn" id="gerar-furos">Gerar/atualizar furos</button><button class="bd-btn bd-muted" id="salvar-local">Salvar rascunho neste aparelho</button><button class="bd-btn bd-muted" id="exportar-json">Exportar dados</button></div><p class="bd-hint">A geração cria uma representação inicial a partir das linhas e colunas informadas. Confira e ajuste a posição dos furos no desenho.</p></div>
   <div class="bd-stats"><div><small>Total de furos</small><strong id="total-furos">0</strong></div><div><small>Selecionados</small><strong id="total-selecionados">0</strong></div><div><small>Metros previstos</small><strong id="metros-previstos">0 m</strong></div><div><small>Metros executados</small><strong id="metros-executados">0 m</strong></div><div><small>Conferidos</small><strong id="furos-conferidos">0</strong></div><div><small>Pendentes</small><strong id="furos-pendentes">0</strong></div></div>
   <div class="bd-panel"><div class="bd-panel-head"><div><h2>2. Visualização da bancada</h2><p>Um único croqui com alternância entre vista superior 2D e modelo 3D.</p></div><div class="bd-tabs"><button class="bd-tab active" data-view="2d">2D</button><button class="bd-tab" data-view="3d">3D</button></div></div>
-   <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo desenho livre, arraste o dedo ou mouse.</p></div>
+   <div id="vista-2d"><div class="bd-tools"><button class="bd-btn" data-mode="selecionar">Selecionar / mover</button><button class="bd-btn bd-muted" data-mode="adicionar">+ Adicionar furo</button><button class="bd-btn bd-muted" data-mode="desenhar">Desenho livre</button><button class="bd-btn bd-muted" data-mode="linha">Linha</button><button class="bd-btn bd-muted" data-mode="pan">Mover área</button><button class="bd-btn bd-muted" id="modo-pintura">Pintar tempos</button><button class="bd-btn bd-muted" id="zoom-menos">−</button><button class="bd-btn bd-muted" id="zoom-mais">+</button><button class="bd-btn bd-danger" id="excluir-furo">Excluir selecionado</button></div><div class="bd-canvas-wrap"><svg id="planta-furos" viewBox="0 0 800 460" role="img" aria-label="Croqui superior da perfuração"></svg></div><div class="bd-time-panel"><strong>Tempos de ligação · selecione uma cor e pinte os furos</strong><div id="legenda-tempos" class="bd-time-legend"></div></div><div class="bd-legend" id="legenda-categorias"></div><p class="bd-hint">Escolha um tempo e passe o dedo sobre os furos para colorir. Toque em um furo para conferir. No modo adicionar, toque no desenho. No modo desenho livre, arraste o dedo ou mouse.</p></div>
    <div id="vista-3d" hidden><div class="bd-canvas-wrap bd-3d-wrap"><svg id="modelo-3d" viewBox="0 0 600 390" role="img" aria-label="Modelo tridimensional esquemático da bancada"></svg></div><div class="bd-actions"><button class="bd-btn bd-muted" id="girar-esquerda">Girar à esquerda</button><button class="bd-btn bd-muted" id="girar-direita">Girar à direita</button><button class="bd-btn bd-muted" id="zoom3d-menos">− Aproximar</button><button class="bd-btn bd-muted" id="zoom3d-mais">＋ Afastar</button><button class="bd-btn bd-muted" id="resetar-3d">Vista inicial</button></div><p class="bd-hint">Modelo geométrico esquemático gerado com altura da bancada e distribuição dos furos cadastrados. Não substitui levantamento topográfico ou modelo geológico medido.</p></div>
   </div>
-  <div class="bd-panel"><h2>3. Categorias e conferência</h2><p>Selecione um furo no desenho para abrir sua ficha individual, registrar profundidade executada, categoria, observações e status.</p><div class="bd-legend" id="legenda-categorias-2"></div><div id="quantitativo-categorias" class="bd-category-counts"></div><button class="bd-btn bd-muted" id="imprimir">Gerar relatório A4 paisagem / salvar em PDF</button></div>
+  <div class="bd-panel"><h2>3. Categorias e conferência</h2><p>Selecione um furo no desenho para abrir sua ficha individual, registrar profundidade executada, categoria, observações e status.</p><div class="bd-legend" id="legenda-categorias-2"></div><div id="editor-categorias" class="bd-category-editor"></div><div id="quantitativo-categorias" class="bd-category-counts"></div><button class="bd-btn bd-muted" id="imprimir">Gerar relatório A4 paisagem / salvar em PDF</button></div>
   <div class="bd-panel"><h2>4. Histórico de revisões</h2><p>As revisões registram data, responsável e alterações realizadas neste aparelho.</p><div id="historico-revisoes"></div></div>
   <div class="bd-disclaimer">Ferramenta de registro, documentação e conferência. A representação é esquemática e não substitui análise, validação ou aprovação por profissional legalmente habilitado.</div>
  </section>
@@ -271,16 +278,16 @@ export function telaCroqui() {
 }
 
 export function iniciarCroqui(voltar) {
- furos=[]; selecionado=null; modo="selecionar"; zoom=1; rotacao=0; tilt3d=0; zoom3d=1; desenho=[]; pintandoTempo=false; linhasConfiguradas=[8,8,8,8];
+ furos=[]; selecionado=null; modo="selecionar"; zoom=1; panX=0; panY=0; rotacao=0; tilt3d=0; zoom3d=1; desenho=[]; pintandoTempo=false; linhasConfiguradas=[8,8,8,8];
  document.getElementById("voltar-painel").onclick=voltar;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("vista-2d").hidden=b.dataset.view!=="2d";document.getElementById("vista-3d").hidden=b.dataset.view!=="3d";});
  document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));});
  document.getElementById("gerar-furos").onclick=()=>{gerarPorLinha();salvarCroquiSilencioso();registrarRevisao("Malha de furos gerada/atualizada");}; 
- renderizarLinhas();renderizarTempos(); 
+ renderizarLinhas();renderizarTempos();renderizarEditorCategorias(); 
  document.getElementById("adicionar-linha").onclick=()=>{if(linhasConfiguradas.length>=30)return alert("Limite de 30 linhas por croqui.");linhasConfiguradas.push(8);renderizarLinhas();}; 
  document.getElementById("modo-pintura").onclick=()=>{pintandoTempo=!pintandoTempo;modo=pintandoTempo?"pintar":"selecionar";document.getElementById("modo-pintura").classList.toggle("active",pintandoTempo);};
- document.getElementById("zoom-mais").onclick=()=>{zoom=Math.min(1.8,zoom+.1);renderizar();};
- document.getElementById("zoom-menos").onclick=()=>{zoom=Math.max(.6,zoom-.1);renderizar();};
+ document.getElementById("zoom-mais").onclick=()=>{zoom=Math.min(2.5,zoom+.1);renderizar();};
+ document.getElementById("zoom-menos").onclick=()=>{zoom=Math.max(.5,zoom-.1);renderizar();};
  document.getElementById("excluir-furo").onclick=()=>{if(!selecionado)return alert("Selecione um furo para excluir.");if(!confirm("Excluir o furo selecionado?"))return;const id=selecionado;furos=furos.filter(f=>f.id!==id);selecionado=null;registrarRevisao("Furo "+id+" excluído");salvarCroquiSilencioso();renderizar();};
  document.getElementById("girar-esquerda").onclick=()=>{rotacao-=15;renderizar3D();};
  document.getElementById("girar-direita").onclick=()=>{rotacao+=15;renderizar3D();};
@@ -303,10 +310,10 @@ export function iniciarCroqui(voltar) {
  palco3d.onpointerup=palco3d.onpointercancel=()=>{arrastando3d=false;ultimo3d=null;};
  palco3d.onwheel=e=>{e.preventDefault();zoom3d=Math.max(.65,Math.min(1.7,zoom3d+(e.deltaY<0?.08:-.08)));renderizar3D();};
  const ponto=e=>{const r=svg.getBoundingClientRect();const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};};
- svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="pintar"&&alvo){pintarFuro(Number(alvo.dataset.hole));arrastando=true;svg.setPointerCapture(e.pointerId);return;}if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="desenhar"||modo==="linha"){arrastando=true;inicioArrasto=p;desenho=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
- svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
+ svg.onpointerdown=e=>{const p=ponto(e);const alvo=e.target.closest("[data-hole]");if(modo==="pintar"&&alvo){pintarFuro(Number(alvo.dataset.hole));arrastando=true;svg.setPointerCapture(e.pointerId);return;}if(modo==="adicionar"){novoFuro(p.x,p.y);return;}if(modo==="pan"){arrastando=true;inicioArrasto={clientX:e.clientX,clientY:e.clientY};svg.setPointerCapture(e.pointerId);return;}if(modo==="desenhar"||modo==="linha"){arrastando=true;inicioArrasto=p;desenho=[p];svg.setPointerCapture(e.pointerId);return;}if(alvo){const id=Number(alvo.dataset.hole);selecionado=id;abrirInspecao(id);if(modo==="selecionar"){arrastando=true;inicioArrasto={...p, id};svg.setPointerCapture(e.pointerId);}}};
+ svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;if(modo==="pan"&&inicioArrasto){const dx=e.clientX-inicioArrasto.clientX,dy=e.clientY-inicioArrasto.clientY;panX-=dx/Math.max(.1,zoom);panY-=dy/Math.max(.1,zoom);inicioArrasto={clientX:e.clientX,clientY:e.clientY};renderizar();return;}const p=ponto(e);if(modo==="desenhar"){desenho.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}else if(modo==="linha"){desenho=[inicioArrasto,p];renderizar();}};
  svg.onpointerup=()=>{if(modo==="desenhar"||modo==="linha"){if(desenho.length>1){const pontos=desenho;desenho=pontos;salvarCroquiSilencioso();}}arrastando=false;inicioArrasto=null;};
  const salvo=localStorage.getItem("blast-design-croqui");
  if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
- renderizarHistorico();renderizar();
+ renderizarHistorico();renderizarEditorCategorias();renderizar();
 }
