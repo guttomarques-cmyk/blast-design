@@ -174,34 +174,100 @@ function renderizar() {
 function renderizar3D() {
  const svg=document.getElementById("modelo-3d");if(!svg)return;
  const h=Math.max(.1,Number(valor("altura-bancada"))||12),rot=rotacao*Math.PI/180,tilt=tilt3d*Math.PI/180,scale=zoom3d;
- const project=(x,y,z)=>{const xr=x*Math.cos(rot)-y*Math.sin(rot),yr=x*Math.sin(rot)+y*Math.cos(rot),yy=yr*Math.cos(tilt)-z*Math.sin(tilt);return [400+xr*scale,285+yy*scale-z*Math.cos(tilt)*scale*.65];};
- const nx=18,ny=9,x0=-260,y0=-125,dx=520/nx,dy=250/ny;
- const rockZ=(i,j)=>Math.sin(i*1.31+j*.72)*10+Math.cos(i*.57-j*1.17)*7+Math.sin((i+j)*.39)*5+((i*17+j*13)%11)-5;
- const topo=Array.from({length:ny+1},(_,j)=>Array.from({length:nx+1},(_,i)=>[x0+i*dx,y0+j*dy,rockZ(i,j)]));
+ const project=(x,y,z)=>{const xr=x*Math.cos(rot)-y*Math.sin(rot),yr=x*Math.sin(rot)+y*Math.cos(rot),yy=yr*Math.cos(tilt)-z*Math.sin(tilt);return [400+xr*scale,300+yy*scale-z*Math.cos(tilt)*scale*.65];};
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const noise=(x,y)=>Math.sin(x*.031+y*.019)*.42+Math.sin(x*.071-y*.047)*.23+Math.cos(x*.013+y*.061)*.2+Math.sin((x+y)*.11)*.1;
+ const surfaceZ=(x,y)=>noise(x,y)*15+Math.sin(x*.018)*3+Math.cos(y*.025)*2;
  const poly=pts=>pts.map(q=>q.map(n=>Number(n).toFixed(1)).join(",")).join(" ");
- let topMesh="",cracks="";
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const cell=[topo[j][i],topo[j][i+1],topo[j+1][i+1],topo[j+1][i]],shade=92+((i*7+j*11)%34);topMesh+=`<polygon points="${poly(cell.map(v=>project(...v)))}" fill="rgb(${shade},${shade+3},${shade+5})" stroke="#343b40" stroke-width="1.1"/>`;}
- for(let k=0;k<12;k++){const pts=[];for(let n=0;n<=12;n++){const x=x0+((k*43+n*31)%520),y=y0+((k*67+n*19)%250),i=Math.max(0,Math.min(nx,Math.round((x-x0)/dx))),j=Math.max(0,Math.min(ny,Math.round((y-y0)/dy)));pts.push(project(x,y,rockZ(i,j)+1.5));}cracks+=`<polyline points="${poly(pts)}" fill="none" stroke="#252b2f" stroke-width="1.8" opacity=".72"/>`;}
- const frontTop=[],frontBase=[],sideTop=[],sideBase=[];
- for(let i=0;i<=nx;i++){const v=topo[ny][i];frontTop.push(project(v[0],v[1],v[2]));frontBase.push(project(v[0],v[1],v[2]-h*10));}
- for(let j=0;j<=ny;j++){const v=topo[j][nx];sideTop.push(project(v[0],v[1],v[2]));sideBase.push(project(v[0],v[1],v[2]-h*10));}
- const frontFace=`<polygon points="${poly([...frontTop,...frontBase.slice().reverse()])}" fill="url(#rockFace)" stroke="#596166" stroke-width="2"/>`;
- const sideFace=`<polygon points="${poly([...sideTop,...sideBase.slice().reverse()])}" fill="url(#rockSide)" stroke="#596166" stroke-width="2"/>`;
- let strata="";for(let k=1;k<=5;k++){const line=frontTop.map((q,i)=>{const v=topo[ny][i];return project(v[0],v[1],v[2]-h*10*k/6);});strata+=`<polyline points="${poly(line)}" fill="none" stroke="#252c30" stroke-width="2" opacity=".8"/>`;}
- const xs=furos.map(f=>Number(f.x)||0),ys=furos.map(f=>Number(f.y)||0);
- const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
- // Usa a mesma escala nos dois eixos: a malha 3D mantém as proporções do croqui 2D.
- const faixaX=Math.max(1,maxX-minX),faixaY=Math.max(1,maxY-minY);
- const escalaMalha=Math.min(480/faixaX,210/faixaY);
- const larguraMalha=faixaX*escalaMalha,alturaMalha=faixaY*escalaMalha;
- const inicioMalhaX=-larguraMalha/2,inicioMalhaY=-alturaMalha/2;
- const converterPonto3D=p=>{const x=inicioMalhaX+((Number(p.x)-minX)*escalaMalha),y=inicioMalhaY+((Number(p.y)-minY)*escalaMalha),ix=Math.max(0,Math.min(nx,Math.round((x-x0)/dx+nx/2))),iy=Math.max(0,Math.min(ny,Math.round((y-y0)/dy+ny/2)));return project(x,y,rockZ(ix,iy)+3);};
- const tracos3d=[...desenho,...(desenhoAtual.length>1?[desenhoAtual]:[])].filter(traco=>traco.length>1).map(traco=>`<polyline points="${poly(traco.map(converterPonto3D))}" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`).join("");
- const holes=furos.map(f=>{const q=converterPonto3D(f),x=inicioMalhaX+((Number(f.x)-minX)*escalaMalha),y=inicioMalhaY+((Number(f.y)-minY)*escalaMalha),ix=Math.max(0,Math.min(nx,Math.round((x-x0)/dx+nx/2))),iy=Math.max(0,Math.min(ny,Math.round((y-y0)/dy+ny/2))),z=rockZ(ix,iy)+2,bottom=project(x,y,z-Math.min(h*5,55)),cor=f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400");return `<g data-hole-3d="${f.id}"><line x1="${q[0]}" y1="${q[1]}" x2="${bottom[0]}" y2="${bottom[1]}" stroke="#15191c" stroke-width="5" opacity=".9"/><ellipse cx="${q[0]}" cy="${q[1]}" rx="8" ry="5.5" fill="#101416" stroke="${cor}" stroke-width="2.5"/><text x="${q[0]}" y="${q[1]-13}" text-anchor="middle" fill="#fff" font-size="12" font-weight="800" paint-order="stroke" stroke="#171c20" stroke-width="3">${esc(f.id)}</text></g>`;}).join("");
- svg.setAttribute("viewBox","0 0 800 560");
- svg.innerHTML=`<defs><linearGradient id="rockFace" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#858d91"/><stop offset=".48" stop-color="#555e63"/><stop offset="1" stop-color="#292f33"/></linearGradient><linearGradient id="rockSide" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#697176"/><stop offset="1" stop-color="#242a2e"/></linearGradient><filter id="rockTexture"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="3" seed="12"/><feColorMatrix values=".5 0 0 0 .2 .5 0 0 0 .22 .5 0 0 0 .24 0 0 0 .3 0"/></filter></defs><rect width="800" height="560" fill="#171c20"/>${sideFace}${frontFace}${strata}${topMesh}<polygon points="${poly([topo[0][0],topo[0][nx],topo[ny][nx],topo[ny][0]].map(v=>project(...v)))}" filter="url(#rockTexture)" opacity=".22"/>${cracks}${tracos3d}${holes}<text x="22" y="28" fill="#f2c400" font-size="14" font-weight="800">MACIÇO ROCHOSO · MODELO 3D ESQUEMÁTICO</text><text x="22" y="48" fill="#d0d6d9" font-size="11">Altura: ${h} m · ${furos.length} furos individualizados e numerados</text>`;
+ const facet=seed=>((Math.sin(seed*127.1+311.7)*43758.5453)%1+1)%1;
+ const nx=30,ny=14,xMin=-250,xMax=250,yMin=-120,yMax=120;
+ const top=Array.from({length:ny+1},(_,j)=>Array.from({length:nx+1},(_,i)=>{
+  const u=i/nx,v=j/ny,jitter=noise(i*19,j*23)*5,x=xMin+u*(xMax-xMin)+jitter,y=yMin+v*(yMax-yMin)+jitter*.7;
+  const rim=(i===0||i===nx||j===0||j===ny)?noise(i*37+9,j*29+5)*9:0;
+  return {x,y,z:surfaceZ(x,y)+rim};
+ }));
+ let topMesh="";
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  const pts=[top[j][i],top[j][i+1],top[j+1][i+1],top[j+1][i]],shade=Math.round(76+facet(i*71+j*113)*38);
+  topMesh+=`<polygon points="${poly(pts.map(p=>project(p.x,p.y,p.z)))}" fill="rgb(${shade},${shade+4},${shade+6})" stroke="#30373b" stroke-width=".75"/>`;
+ }
+ const faceCols=36,faceRows=15,face=[];
+ for(let j=0;j<=faceRows;j++){
+  const row=[];
+  for(let i=0;i<=faceCols;i++){
+   const u=i/faceCols,t=j/faceRows,x=xMin+u*(xMax-xMin),crestY=120+noise(x,91)*9+Math.sin(x*.043)*3;
+   const crestZ=surfaceZ(x,120)+noise(x,131)*4,baseZ=crestZ-h*10+noise(x,211)*7,bulge=Math.sin(u*Math.PI)*Math.sin(t*Math.PI)*noise(x*1.4,j*17)*10;
+   row.push({x:x+noise(x,j*13)*2,y:crestY+noise(x,j*31)*5+bulge*.35,z:crestZ+(baseZ-crestZ)*t+noise(x+31,j*23)*4+bulge});
+  }
+  face.push(row);
+ }
+ let faceMesh="";
+ for(let j=0;j<faceRows;j++)for(let i=0;i<faceCols;i++){
+  const pts=[face[j][i],face[j][i+1],face[j+1][i+1],face[j+1][i]],shade=Math.round(67+facet(i*31+j*83)*43);
+  faceMesh+=`<polygon points="${poly(pts.map(p=>project(p.x,p.y,p.z)))}" fill="rgb(${shade},${shade+3},${shade+5})" stroke="#242a2e" stroke-width=".8"/>`;
+ }
+ const faceOutline=poly([...face[0],...face[faceRows].slice().reverse()].map(p=>project(p.x,p.y,p.z)));
+ const sideCols=16,sideRows=15,side=[];
+ for(let j=0;j<=sideRows;j++){
+  const row=[];
+  for(let i=0;i<=sideCols;i++){
+   const v=i/sideCols,t=j/sideRows,y=yMin+v*(yMax-yMin),x=250+noise(250,y)*7,crest=surfaceZ(250,y)+noise(271,y)*4;
+   row.push({x:x+noise(y,j*11)*3,y,z:crest-h*10*t+noise(y,j*19)*5});
+  }
+  side.push(row);
+ }
+ let sideMesh="";
+ for(let j=0;j<sideRows;j++)for(let i=0;i<sideCols;i++){
+  const pts=[side[j][i],side[j][i+1],side[j+1][i+1],side[j+1][i]],shade=Math.round(55+facet(i*47+j*97)*36);
+  sideMesh+=`<polygon points="${poly(pts.map(p=>project(p.x,p.y,p.z)))}" fill="rgb(${shade},${shade+4},${shade+6})" stroke="#202629" stroke-width=".8"/>`;
+ }
+ let strata="",fissures="",blocks="";
+ for(let k=1;k<=7;k++){
+  const pts=[];
+  for(let i=0;i<=faceCols;i++){const p=face[Math.min(faceRows-1,Math.floor(k*faceRows/8))][i];pts.push(project(p.x,p.y-1.8,p.z+noise(p.x,k*19)*3));}
+  strata+=`<polyline points="${poly(pts)}" fill="none" stroke="#171d20" stroke-width="${k%2?2.2:1.3}" opacity=".66"/>`;
+ }
+ for(let k=0;k<19;k++){
+  const u=.035+facet(k+8)*.93,t0=.08+facet(k+31)*.48,pts=[];
+  for(let n=0;n<=7;n++){
+   const t=t0+n*.065,x=xMin+u*(xMax-xMin)+Math.sin(n*1.7+k)*3,col=clamp(Math.round(u*faceCols),0,faceCols),row=clamp(Math.round(t*faceRows),0,faceRows),p=face[row][col];
+   pts.push(project(x,p.y-2,p.z+noise(x,k*13)*2));
+  }
+  fissures+=`<polyline points="${poly(pts)}" fill="none" stroke="${k%3===0?"#171c1f":"#343b3f"}" stroke-width="${k%3===0?2.5:1.2}" opacity=".78"/>`;
+ }
+ for(let k=0;k<34;k++){
+  const u=.04+facet(k+101)*.92,t=.22+facet(k+203)*.68,col=clamp(Math.round(u*faceCols),0,faceCols),row=clamp(Math.round(t*faceRows),0,faceRows),p=face[row][col],size=3+facet(k+307)*7;
+  const pts=[project(p.x-size,p.y-2,p.z-size*.45),project(p.x+size*.8,p.y-2,p.z-size*.25),project(p.x+size*.2,p.y-2,p.z+size*.65)];
+  blocks+=`<polygon points="${poly(pts)}" fill="#a0a6a7" opacity=".10" stroke="#111719" stroke-width=".8"/>`;
+ }
+ const toePts=[];for(let i=0;i<=faceCols;i++){const p=face[faceRows][i];toePts.push(project(p.x,p.y-5,p.z-2));}
+ const toe=`<polyline points="${poly(toePts)}" fill="none" stroke="#151a1d" stroke-width="5" opacity=".85"/>`;
+ let rubble="";
+ for(let k=0;k<62;k++){
+  const x=-270+facet(k+401)*540,y=139+facet(k+503)*48,z=-h*10+noise(x,y)*8+facet(k+607)*5,r=2+facet(k+709)*6;
+  const pts=[project(x-r,y,z),project(x+r*1.4,y+2,z-r*.3),project(x+r*.2,y-3,z+r*.7)];
+  rubble+=`<polygon points="${poly(pts)}" fill="${k%3===0?"#697176":"#454d51"}" stroke="#202629" stroke-width=".7" opacity=".88"/>`;
+ }
+ const xs=furos.map(f=>Number(f.x)||0),ys=furos.map(f=>Number(f.y)||0),minX=xs.length?Math.min(...xs):0,maxX=xs.length?Math.max(...xs):1,minY=ys.length?Math.min(...ys):0,maxY=ys.length?Math.max(...ys):1,faixaX=Math.max(1,maxX-minX),faixaY=Math.max(1,maxY-minY);
+ const tracos3d=[...desenho,...(desenhoAtual.length>1?[desenhoAtual]:[])].filter(traco=>traco.length>1).map(traco=>{
+  const pts=traco.map(p=>{const x=-220+((Number(p.x)-minX)/faixaX)*440,y=-92+((Number(p.y)-minY)/faixaY)*184;return project(x,y,surfaceZ(x,y)+4);});
+  return `<polyline points="${poly(pts)}" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`;
+ }).join("");
+ const holes=furos.map(f=>{
+  const x=-220+((Number(f.x)-minX)/faixaX)*440,y=-92+((Number(f.y)-minY)/faixaY)*184,z=surfaceZ(x,y)+3,q=project(x,y,z),depth=Math.min(Math.max(Number(f.executada)||Number(f.prevista)||h,h*.35),h)*7,bottom=project(x,y,z-depth),cor=f.tempoLigacao?TEMPOS_LIGACAO[f.tempoLigacao]?.cor:(CATEGORIAS[f.categoria]?.cor||"#f2c400");
+  return `<g data-hole-3d="${f.id}"><line x1="${q[0]}" y1="${q[1]}" x2="${bottom[0]}" y2="${bottom[1]}" stroke="#111719" stroke-width="5" opacity=".9"/><ellipse cx="${q[0]}" cy="${q[1]}" rx="8" ry="5.5" fill="#101416" stroke="${cor}" stroke-width="2.5"/><text x="${q[0]}" y="${q[1]-13}" text-anchor="middle" fill="#fff" font-size="12" font-weight="800" paint-order="stroke" stroke="#171c20" stroke-width="3">${esc(f.id)}</text></g>`;
+ }).join("");
+ svg.setAttribute("viewBox","0 0 800 600");
+ svg.innerHTML=`<defs>
+  <linearGradient id="rockAtmosphere" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#222a2e"/><stop offset="1" stop-color="#111619"/></linearGradient>
+  <filter id="rockGrain" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="4" seed="18" result="grain"/><feColorMatrix in="grain" type="saturate" values="0" result="gray"/><feComponentTransfer><feFuncA type="table" tableValues="0 .24"/></feComponentTransfer><feBlend in="SourceGraphic" in2="gray" mode="soft-light"/></filter>
+ </defs>
+ <rect width="800" height="600" fill="url(#rockAtmosphere)"/><ellipse cx="405" cy="478" rx="330" ry="42" fill="#090d0f" opacity=".48"/>
+ ${sideMesh}${faceMesh}${topMesh}<polygon points="${faceOutline}" fill="#92999b" opacity=".12" filter="url(#rockGrain)"/>
+ ${strata}${fissures}${blocks}${toe}${rubble}${tracos3d}${holes}
+ <text x="22" y="28" fill="#f2c400" font-size="14" font-weight="800" letter-spacing="1">MACIÇO ROCHOSO · VISUALIZAÇÃO 3D</text>
+ <text x="22" y="49" fill="#d0d6d9" font-size="11">Altura informada: ${h} m · ${furos.length} furos posicionados conforme o croqui</text>`;
 }
-
 function abrirInspecao(id) {
   const f = furos.find(x=>x.id===id);
   if (!f) return;
