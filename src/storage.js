@@ -55,6 +55,11 @@ export async function inicializarArmazenamento(){
   for(const key of chavesLegadas)localStorage.removeItem(key);
  }
 }
+function storagePrefix(){
+ let sessionId=null;
+ try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
+ return sessionId?"bd-demo:"+sessionId+":":"";
+}
 export const bdStorage={
  getItem(key){key=storageKey(key);return memory.has(key)?memory.get(key):null;},
  setItem(key,value){
@@ -67,6 +72,6 @@ export const bdStorage={
   if(!database)return;
   writeChain=writeChain.then(()=>transacao("readwrite",store=>store.delete(key))).catch(error=>{console.error("BLAST DESIGN: falha ao remover item do IndexedDB.",error);});
  },
- key(index){const prefix=storageKey("");return Array.from(memory.keys()).filter(k=>k.startsWith(prefix)).map(k=>k.slice(prefix.length))[index]??null;},
- get length(){const prefix=storageKey("");return Array.from(memory.keys()).filter(k=>k.startsWith(prefix)).length;}
+ key(index){const prefix=storagePrefix(),keys=Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:"));return keys.map(k=>prefix?k.slice(prefix.length):k)[index]??null;},
+ get length(){const prefix=storagePrefix();return Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:")).length;}
 };
