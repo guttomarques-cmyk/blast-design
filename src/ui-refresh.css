@@ -483,3 +483,43 @@ button { -webkit-tap-highlight-color: transparent; }
 .portal-operational-fields span{display:flex;flex-direction:column;gap:3px;min-width:0}
 .portal-operational-fields strong{font-size:.9rem;overflow-wrap:anywhere}
 @media(max-width:600px){.portal-operational{padding:12px}.portal-operational-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Cabeçalho da marca: identidade visual com referência à mineração */
+.bd-brand {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 116px;
+  padding: 18px 12px 17px;
+  border: 1px solid rgba(185, 198, 204, .18);
+  border-bottom: 1px solid rgba(242, 196, 0, .48);
+  border-radius: 11px;
+  background-color: #172126;
+  background-image:
+    linear-gradient(90deg, rgba(12, 18, 22, .94) 0%, rgba(12, 18, 22, .76) 58%, rgba(12, 18, 22, .36) 100%),
+    url("/images/blast-design-mining-header.svg");
+  background-position: center, 58% center;
+  background-size: cover;
+  box-shadow: 0 9px 24px rgba(0, 0, 0, .22);
+}
+.bd-brand > * { position: relative; z-index: 1; }
+.bd-brand .bd-logo {
+  color: #f5f7f8;
+  font-size: 25px;
+  letter-spacing: 1.7px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .65);
+}
+.bd-brand .bd-logo span { color: #f2c400; }
+.bd-brand small {
+  color: #d2dadd;
+  font-size: 8px;
+  letter-spacing: 1.25px;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
+}
+.bd-brand:after {
+  width: 48px;
+  height: 3px;
+  margin-top: 12px;
+  background: linear-gradient(90deg, #f2c400, rgba(242, 196, 0, .2));
+}
