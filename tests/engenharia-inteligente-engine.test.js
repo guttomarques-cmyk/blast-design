@@ -204,7 +204,7 @@ test("histórico pós-detonação vazio não cria comparações", async () => {
 test("resumo econômico histórico exige custos completos, massa e base equivalente", async () => {
   const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
   const base = {
-    bancada: "B-01", periodo: "2026-11", criterioApuracao: "Custo direto por bancada",
+    bancada: "B-01", periodo: "2026-11", criterioApuracao: "Custo direto por bancada", _projectId:"projeto-1",
     custoPerfuracao: 100, custoExplosivos: 200, custoAcessorios: 30,
     custoCarregamento: 40, custoEquipamentos: 50, custoTransporte: 60,
     outrosCustos: 20, producaoToneladas: 1000
@@ -228,6 +228,7 @@ test("resumo econômico histórico exige custos completos, massa e base equivale
 test("não agrupa custos sem período ou critério de apuração", async () => {
   const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
   const complete = {
+    _projectId:"projeto-1", periodo:"2026-11", criterioApuracao:"Apuração direta",
     custoPerfuracao: 1, custoExplosivos: 1, custoAcessorios: 1,
     custoCarregamento: 1, custoEquipamentos: 1, custoTransporte: 1,
     outrosCustos: 1, producaoToneladas: 10
@@ -235,4 +236,17 @@ test("não agrupa custos sem período ou critério de apuração", async () => {
   const result = summarizeEconomicHistory([complete, complete]);
   assert.equal(result.usableRecords, 2);
   assert.equal(result.comparableGroups.length, 0);
+});
+
+
+test("não agrupa registros econômicos sem identificação de projeto", async () => {
+  const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const complete = {
+    periodo:"2026-11", criterioApuracao:"Apuração direta",
+    custoPerfuracao:1,custoExplosivos:1,custoAcessorios:1,custoCarregamento:1,
+    custoEquipamentos:1,custoTransporte:1,outrosCustos:1,producaoToneladas:10
+  };
+  const result=summarizeEconomicHistory([complete,complete]);
+  assert.equal(result.usableRecords,2);
+  assert.equal(result.comparableGroups.length,0);
 });
