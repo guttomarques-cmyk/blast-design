@@ -33,6 +33,13 @@ export function assessDataQuality(sections = []) {
         required: Boolean(field.required),
         status,
         valuePresent: present,
+        value: present ? field.value : null,
+        unit: field.requiresUnit ? (hasValue(field.unit) ? field.unit : null) : (field.unit || null),
+        source: hasValue(field.source) ? field.source : null,
+        sourceType: hasValue(field.sourceType) ? field.sourceType : null,
+        method: hasValue(field.method) ? field.method : null,
+        capturedAt: hasValue(field.capturedAt) ? field.capturedAt : null,
+        responsible: hasValue(field.responsible) ? field.responsible : null,
         sourceKnown,
         unitKnown,
         valid

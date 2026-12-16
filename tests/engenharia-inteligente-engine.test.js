@@ -374,3 +374,22 @@ test("histórico geológico vazio não cria classificação nem comparações", 
   assert.equal(summary.groups.length,0);
   assert.equal(summary.descriptiveOnly,true);
 });
+
+
+test("matriz de qualidade preserva valor, unidade e metadados de origem sem inventar dados", async () => {
+  const { assessDataQuality } = await import("../src/engenharia-inteligente-engine.js");
+  const result = assessDataQuality([{id:"campo",fields:[
+    {key:"altura",label:"Altura",value:14,required:true,requiresUnit:true,unit:"m",source:"Levantamento topográfico",sourceType:"documento",method:"Estação total",capturedAt:"2026-12-16",responsible:"Equipe de topografia"},
+    {key:"litologia",label:"Litologia",value:"Basalto",required:true}
+  ]}]);
+  assert.equal(result.items[0].value,14);
+  assert.equal(result.items[0].unit,"m");
+  assert.equal(result.items[0].source,"Levantamento topográfico");
+  assert.equal(result.items[0].sourceType,"documento");
+  assert.equal(result.items[0].method,"Estação total");
+  assert.equal(result.items[0].capturedAt,"2026-12-16");
+  assert.equal(result.items[0].responsible,"Equipe de topografia");
+  assert.equal(result.items[1].source,null);
+  assert.equal(result.items[1].unit,null);
+  assert.equal(result.items[1].status,"source_unverified");
+});
