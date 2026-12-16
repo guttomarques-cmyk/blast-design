@@ -123,3 +123,33 @@ test("não classifica como medição um registro sismográfico sem valores", asy
   const { validateVibrationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
   assert.equal(validateVibrationMeasurement({sismografo:"Equipamento"}).hasMeasurement,false);
 });
+
+
+test('resume histórico sismográfico e alerta sobre condições não equivalentes', async () => {
+  const { summarizeVibrationHistory } = await import('../src/engenharia-inteligente-engine.js');
+  const summary = summarizeVibrationHistory([
+    {ppv:2,frequencia:30,distancia:100,pontoMonitoramento:'P1',sismografo:'Modelo A'},
+    {ppv:4,frequencia:40,distancia:150,pontoMonitoramento:'P2',sismografo:'Modelo B'},
+    {ppv:0,frequencia:35,distancia:120}
+  ]);
+  assert.equal(summary.totalRecords,3);
+  assert.equal(summary.measuredRecords,2);
+  assert.equal(summary.excludedRecords,1);
+  assert.equal(summary.ppv.min,2);
+  assert.equal(summary.ppv.average,3);
+  assert.equal(summary.ppv.median,3);
+  assert.equal(summary.ppv.max,4);
+  assert.equal(summary.frequency.min,30);
+  assert.equal(summary.frequency.max,40);
+  assert.equal(summary.descriptiveOnly,true);
+  assert.ok(summary.warnings.some(item=>item.includes('distâncias')));
+  assert.ok(summary.warnings.some(item=>item.includes('pontos')));
+});
+
+test('histórico sismográfico vazio não inventa indicadores', async () => {
+  const { summarizeVibrationHistory } = await import('../src/engenharia-inteligente-engine.js');
+  const summary = summarizeVibrationHistory([]);
+  assert.equal(summary.measuredRecords,0);
+  assert.equal(summary.ppv.average,null);
+  assert.equal(summary.ppv.max,null);
+});
