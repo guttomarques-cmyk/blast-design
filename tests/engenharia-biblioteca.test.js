@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createLibraryEntry, activeLibraryEntries, libraryOptions,
-  visibleLibraryEntries, profilePayload, applyProfileToForm
+  visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile
 } from "../src/engenharia-biblioteca.js";
 
 test("cria item de catálogo com escopo e metadados", () => {
@@ -56,4 +56,29 @@ test("aplica perfil somente a campos existentes no formulário", () => {
   assert.deepEqual(applied, ["litologia", "maciço"]);
   assert.equal(controls.litologia.value, "Basalto");
   assert.equal(controls["maciço"].value, "Maciço compacto");
+});
+
+test("atualiza perfil preservando identidade e incrementando revisão", () => {
+  const original = {
+    id: "profile-1", entry_type: "profile", category: "geologia",
+    name: "Basalto padrão", description: "Perfil geológico",
+    payload: { litologia: "Basalto" }, revision: 2, project_id: "p1",
+    created_at: "2026-01-01T00:00:00.000Z", is_active: true
+  };
+  const updated = reviseLibraryProfile(original, {
+    name: "Basalto atualizado",
+    payload: { litologia: "Basalto", dureza: "Alta" }
+  });
+  assert.equal(updated.id, original.id);
+  assert.equal(updated.project_id, original.project_id);
+  assert.equal(updated.created_at, original.created_at);
+  assert.equal(updated.name, "Basalto atualizado");
+  assert.equal(updated.revision, 3);
+  assert.deepEqual(updated.payload, { litologia: "Basalto", dureza: "Alta" });
+  assert.notEqual(updated.updated_at, undefined);
+});
+
+test("impede atualização de item que não seja perfil ou sem campos", () => {
+  assert.throws(() => reviseLibraryProfile({ entry_type: "catalog_option" }, { payload: { litologia: "Basalto" } }), /perfil válido/);
+  assert.throws(() => reviseLibraryProfile({ entry_type: "profile", name: "Perfil", revision: 1 }, { payload: {} }), /ao menos um campo/);
 });
