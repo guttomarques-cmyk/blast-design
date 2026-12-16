@@ -1,0 +1,93 @@
+# BLAST DESIGN — Engenharia Inteligente
+
+## Decisão de produto aprovada
+
+Um único produto BLAST DESIGN, com módulos independentes e dados compartilhados segundo as permissões existentes. A Engenharia Inteligente possui dois níveis de utilização e dois modos de engenharia:
+
+| Nível | Embocamento | Bancada em Operação |
+|---|---|---|
+| Simplificado | Cadastro orientado, diagnóstico de dados, indicadores e relatório resumido | Cadastro da situação existente, diagnóstico, comparação econômica e relatório resumido |
+| Avançado | Memória técnica, referências, hipóteses, incertezas e trilha de revisão | Memória técnica, histórico, comparação de cenários, premissas econômicas e trilha de revisão |
+
+## Objetivo funcional
+
+O usuário informa os dados disponíveis sobre projeto, bancada, litologia, maciço, geometria, perfuração, equipamentos, resultados observados e custos. O sistema deve:
+
+1. Verificar consistência, unidades, campos ausentes e qualidade das fontes.
+2. Identificar se os dados são suficientes para cada tipo de análise.
+3. Calcular somente indicadores cuja base de dados esteja disponível e cuja fórmula esteja documentada.
+4. Comparar cenários tecnicamente elegíveis e economicamente comparáveis.
+5. Expor premissas, limitações, sensibilidade e incerteza.
+6. Gerar relatório técnico preliminar com os dados de entrada, resultados, fontes, versão do modelo e estado de revisão.
+7. Preservar o resultado e o histórico de revisão no registro do projeto.
+
+## Modos de engenharia
+
+### Embocamento
+
+Primeira detonação ou primeira aplicação em uma frente sem histórico comparável. Deve aceitar dados de mapeamento, observações geológicas, sondagens, testemunhos e caracterização geomecânica. A ausência de histórico deve ser explícita e elevar a incerteza; o sistema não deve preencher lacunas com valores presumidos.
+
+### Bancada em Operação
+
+Avalia uma situação existente com base nos dados informados e nos resultados medidos. Deve comparar o cenário de referência com alternativas candidatas, incluindo impacto em fragmentação, perfuração, produtividade e custo total, sem otimizar uma etapa isoladamente.
+
+## Biblioteca de modelos
+
+A biblioteca deverá catalogar, no mínimo, Langefors–Kihlström, Ash, Kuz-Ram e Cunningham, além de métodos complementares de caracterização geomecânica e avaliação de fragmentação.
+
+Antes de ativar qualquer modelo em cálculo de produção, cada implementação deve possuir:
+- referência bibliográfica e edição verificável;
+- domínio de aplicação e condições de validade;
+- definições de variáveis, unidades e conversões;
+- equações implementadas e testes independentes;
+- requisitos de dados de entrada;
+- limitações, sensibilidade e incerteza;
+- versão, data de revisão e responsável pela validação.
+
+A seleção de um modelo na interface, isoladamente, não significa que ele seja aplicável ou esteja validado para um caso concreto.
+
+## Otimizador de custos
+
+Comparar o custo global do processo, conforme a disponibilidade de dados:
+- perfuração e ferramentas;
+- manutenção e produtividade;
+- insumos e serviços de desmonte;
+- carregamento e transporte;
+- britagem e processamento;
+- matacões, retrabalho e perdas;
+- produção efetivamente medida.
+
+Indicadores devem informar período, moeda, unidade, origem dos preços, critério de rateio e massa de referência. Cenários sem dados equivalentes não devem ser apresentados como comparação conclusiva.
+
+## Relatório automático
+
+O relatório deve conter identificação, modo e nível, dados recebidos, qualidade/completude, caracterização, modelos e versões aplicados, cálculos reproduzíveis, cenários comparados, custos, limitações, incertezas, conclusão preliminar, evidências e campos de revisão/aprovação técnica. Deve permitir impressão ou exportação em PDF e manter histórico.
+
+## Controles de segurança e governança
+
+- A aplicação é ferramenta de apoio à decisão, não substitui o responsável técnico.
+- Nenhum resultado deve ser rotulado como pronto para execução sem revisão e aprovação formal.
+- Não gerar automaticamente instruções operacionais de carregamento, iniciação ou execução.
+- Não inventar dados, parâmetros, normas, preços ou precisão.
+- Referências normativas devem ser verificadas em fonte oficial e por edição/ano antes de serem incorporadas.
+- Mudanças de modelo devem ser versionadas; análises antigas preservam a versão usada originalmente.
+- A integração deve respeitar as permissões e políticas RLS existentes; esta entrega não altera políticas do Supabase.
+
+## Estado desta primeira entrega
+
+Implementada na branch `feature/engenharia-inteligente`:
+- entrada de dados para os dois modos e dois níveis;
+- cadastro de geologia, geometria, perfuração, histórico e custos;
+- cálculo de completude e indicadores econômicos básicos com dados informados;
+- relatório preliminar imprimível;
+- persistência usando o fluxo existente de registros.
+
+Ainda pendente:
+- comparação estruturada entre cenários;
+- motor de modelos matemáticos validado;
+- catálogo técnico de bits/equipamentos com dados de fabricantes;
+- análise de fragmentação e calibração com resultados de campo;
+- relatório PDF com layout documental definitivo;
+- testes automatizados, revisão de integração e testes em dispositivos.
+
+A primeira entrega não prescreve malha, bit, carga ou sequência operacional. A implementação desses componentes depende de especificação técnica, fontes verificadas, testes e validação por profissional habilitado.
