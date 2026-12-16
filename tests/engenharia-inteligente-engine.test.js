@@ -153,3 +153,22 @@ test('histórico sismográfico vazio não inventa indicadores', async () => {
   assert.equal(summary.ppv.average,null);
   assert.equal(summary.ppv.max,null);
 });
+
+
+test("controle documental cria versão inicial e trilha de auditoria", async () => {
+  const { createDocumentControl } = await import("../src/engenharia-inteligente-engine.js");
+  const control = createDocumentControl({ responsavel:"Técnico responsável", revisorTecnico:"Revisor", statusRevisao:"Em revisão", referenciaRevisao:"RT-001" }, "2026-12-16T18:00:00.000Z");
+  assert.equal(control.documentVersion, "1.0");
+  assert.equal(control.revision, 1);
+  assert.equal(control.responsible, "Técnico responsável");
+  assert.equal(control.reviewer, "Revisor");
+  assert.equal(control.reviewStatus, "Em revisão");
+  assert.equal(control.auditTrail.length, 1);
+  assert.equal(control.auditTrail[0].timestamp, "2026-12-16T18:00:00.000Z");
+});
+
+test("controle documental não aceita status de aprovação operacional", async () => {
+  const { createDocumentControl } = await import("../src/engenharia-inteligente-engine.js");
+  const control = createDocumentControl({statusRevisao:"Aprovado para detonação"});
+  assert.equal(control.reviewStatus, "Não revisado");
+});
