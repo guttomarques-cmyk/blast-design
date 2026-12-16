@@ -316,7 +316,7 @@ async function carregarRegistrosSupabase(){
  }
  // A biblioteca usa uma tabela própria para não modificar a estrutura dos registros operacionais.
  try{
-  const respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,is_active,created_at,updated_at").order("updated_at",{ascending:false});
+  const respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,revision_history,is_active,created_at,updated_at").order("updated_at",{ascending:false});
   if(respostaBiblioteca.error)throw respostaBiblioteca.error;
   const locais=ler("Biblioteca Engenharia");
   const filaBiblioteca=lerFilaOffline().filter(item=>item.entity==="engineering-library"&&item.ownerId===usuarioAtual.id);
@@ -368,6 +368,7 @@ async function salvarItemBibliotecaEngenharia(item){
   if(falhaDeConexao(error)){enfileirarOperacao({entity:"engineering-library",action:"upsert",id:item.id,name:"Biblioteca Engenharia",data:item});return {synced:false,queued:true};}
   const message=String(error?.message||"");
   if(error?.code==="42P01"||error?.code==="PGRST205"||/bd_engineering_library|schema cache|does not exist/i.test(message))return {synced:false,localOnly:true,setupRequired:true};
+  if(error?.code==="42703"||error?.code==="PGRST204"||/revision_history|could not find the .*column|column .* does not exist/i.test(message)){enfileirarOperacao({entity:"engineering-library",action:"upsert",id:item.id,name:"Biblioteca Engenharia",data:item});return {synced:false,queued:true,setupRequired:true};}
   throw error;
  }
 }
