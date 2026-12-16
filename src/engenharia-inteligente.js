@@ -385,7 +385,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoPosDetonacao.warnings.map(esc).join(" ")}</p>
     <p>Esta seção apenas organiza os registros qualitativos existentes. Não substitui medição granulométrica, não atribui causa aos resultados e não declara qual desmonte foi superior.</p>
          <h3>Vínculo histórico entre módulos operacionais</h3>
-     <p>${integracaoDados.historicoEventos.totalRecords} registros avaliados · ${integracaoDados.historicoEventos.multiModuleGroups.length} evento(s) com registros em mais de um módulo · ${integracaoDados.historicoEventos.unlinkedRecords} sem vínculo por falta de bancada/data.</p>
+     <p>${integracaoDados.historicoEventos.totalRecords} registros avaliados · ${integracaoDados.historicoEventos.multiModuleGroups.length} evento(s) com mais de um módulo · ${integracaoDados.historicoEventos.repeatedModuleGroups.length} evento(s) com possível repetição no mesmo módulo · ${integracaoDados.historicoEventos.unlinkedRecords} sem vínculo por falta de bancada/data.</p>
      ${integracaoDados.historicoEventos.multiModuleGroups.length?'<ul>'+integracaoDados.historicoEventos.multiModuleGroups.map(group=>'<li><strong>'+esc(group.bancada)+' · '+esc(group.date)+'</strong>: '+group.modules.map(esc).join(' · ')+'</li>').join('')+'</ul>':'<p>Nenhum evento possui registros vinculados em mais de um módulo por bancada e data exatas.</p>'}
      <p><strong>Ressalvas:</strong> ${integracaoDados.historicoEventos.warnings.map(esc).join(' ')}</p>
          <h3>Histórico econômico — Gestão de Custos</h3>
