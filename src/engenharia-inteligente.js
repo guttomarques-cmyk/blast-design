@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -199,7 +199,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     perfuracao:perfuracao?{...perfuracao,validacao:validateDrillingRecord(perfuracao.dados)}:null,
     controleQualidade:qualidade?{...qualidade,validacao:validateDrillingRecord(qualidade.dados)}:null,
     sismografia:sismografia?{...sismografia,validacao:validateVibrationMeasurement(sismografia.dados)}:null,
-    historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia)
+    historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia),
+    historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao)
    };
   };
   for(const tipo of Object.keys(mapasFontes)){
@@ -376,6 +377,11 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <p>PPV (mm/s) — mínimo: ${integracaoDados.historicoSismografia.ppv.min??"—"}; média: ${integracaoDados.historicoSismografia.ppv.average===null?"—":integracaoDados.historicoSismografia.ppv.average.toFixed(2)}; mediana: ${integracaoDados.historicoSismografia.ppv.median===null?"—":integracaoDados.historicoSismografia.ppv.median.toFixed(2)}; máximo: ${integracaoDados.historicoSismografia.ppv.max??"—"}.</p>
     <p>Frequência (Hz): ${integracaoDados.historicoSismografia.frequency.min??"—"} a ${integracaoDados.historicoSismografia.frequency.max??"—"}. Distância sensor-fonte (m): ${integracaoDados.historicoSismografia.distance.min??"—"} a ${integracaoDados.historicoSismografia.distance.max??"—"}.</p>
     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoSismografia.warnings.length?integracaoDados.historicoSismografia.warnings.map(esc).join(" "):"Nenhuma ressalva automática identificada na série."} Os indicadores são descritivos e não permitem, isoladamente, concluir conformidade, causalidade ou equivalência entre desmontes.</p>
+    <h3>Histórico de resultados pós-detonação — comparação descritiva</h3>
+    <p>Registros disponíveis: ${integracaoDados.historicoPosDetonacao.totalRecords}. Com resultados observados: ${integracaoDados.historicoPosDetonacao.recordsWithOutcomes}. Sem resultado registrado: ${integracaoDados.historicoPosDetonacao.excludedRecords}.</p>
+    ${integracaoDados.historicoPosDetonacao.groups.length?integracaoDados.historicoPosDetonacao.groups.map(group=>`<div class="ei-quality-item"><strong>${esc(group.bancada)} · ${esc(group.litologia)}</strong><span>${group.records.length} registro(s)</span></div><ul>${group.records.map(record=>`<li>${esc(record.data||"Data não informada")}: ${Object.entries(record.outcomes).map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</li>`).join("")}</ul>`).join(""):"<p>Não há grupos com identificação simultânea de bancada e litologia.</p>"}
+    <p><strong>Ressalvas:</strong> ${integracaoDados.historicoPosDetonacao.warnings.map(esc).join(" ")}</p>
+    <p>Esta seção apenas organiza os registros qualitativos existentes. Não substitui medição granulométrica, não atribui causa aos resultados e não declara qual desmonte foi superior.</p>
     <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
     <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
