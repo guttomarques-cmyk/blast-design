@@ -228,7 +228,7 @@ test("resumo econômico histórico exige custos completos, massa e base equivale
 test("não agrupa custos sem período ou critério de apuração", async () => {
   const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
   const complete = {
-    _projectId:"projeto-1", periodo:"2026-11", criterioApuracao:"Apuração direta",
+    _projectId:"projeto-1",
     custoPerfuracao: 1, custoExplosivos: 1, custoAcessorios: 1,
     custoCarregamento: 1, custoEquipamentos: 1, custoTransporte: 1,
     outrosCustos: 1, producaoToneladas: 10
