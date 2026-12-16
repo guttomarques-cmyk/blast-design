@@ -17,9 +17,11 @@ function styles(){
 
 export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
  styles();
- let nivel="simplificado",modo="embocamento",ultimoRelatorio=null;
+ let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={};
  const historico=Array.isArray(registros)?registros:[];
  const render=()=>{
+  const previousForm=app.querySelector("#ei-form");
+  if(previousForm) draftData=Object.fromEntries(new FormData(previousForm).entries());
   app.innerHTML=`<section class="app-page ei-page">
    <div class="app-page-head"><div><span class="app-eyebrow">MÓDULO DE ENGENHARIA</span><h1>Engenharia Inteligente</h1><p>Análise integrada de bancada, perfuração, fragmentação e custos.</p></div><button class="app-btn secondary" id="ei-back">← Voltar</button></div>
    <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica.</p>
@@ -61,6 +63,7 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
   app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
+  for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
   const costArea=app.querySelector("#ei-cost-preview");
   const costIds=["custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos"];
   const altCostIds=["altCustoPerfuracao","altCustoBits","altCustoInsumos","altCustoCarregamento","altCustoTransporte","altCustoBritagem","altCustoRetrabalho","altOutrosCustos"];
