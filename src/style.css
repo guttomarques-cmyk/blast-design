@@ -111,3 +111,135 @@
  .croqui-page .bd-croqui-summary strong{font-size:14px}
  .croqui-page .bd-explosive-row{padding:7px 8px}
 }
+
+
+/* BLAST DESIGN — correção transversal de enquadramento e leitura responsiva.
+   Mantém a identidade visual e as funções; evita cortes e sobreposição de textos. */
+#app, #app *, .bd-layout, .bd-main, .bd-content { min-width:0; }
+#app, .app-page, .app-panel, .portal-page, .portal-grid, .portal-toolbar,
+.portal-head, .portal-project, .portal-item { max-width:100%; }
+.app-page h1, .app-page h2, .app-page h3,
+.app-panel h2, .portal-page h1, .portal-page h2,
+.portal-project-title h2, .bd-section-head h2,
+.bd-breadcrumb, .bd-nav button, .app-field, .app-field label,
+.app-btn, .bd-btn, .portal-toolbar strong, .portal-toolbar span,
+.portal-project p, .portal-item, .portal-file-link {
+  min-width:0;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+.app-page, .portal-page { overflow-wrap:anywhere; }
+.app-page .app-panel, .portal-grid .app-panel { min-width:0; }
+.app-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+.app-field { min-width:0; line-height:1.4; }
+.app-field input, .app-field select, .app-field textarea,
+.app-form input, .app-form select, .app-form textarea {
+  min-width:0;
+  max-width:100%;
+}
+.app-actions, .portal-project-actions, .portal-files,
+.bd-actions, .bd-tools, .bd-tabs {
+  min-width:0;
+  flex-wrap:wrap;
+}
+.app-actions > *, .portal-project-actions > *, .portal-files > *,
+.bd-actions > *, .bd-tools > *, .bd-tabs > * {
+  max-width:100%;
+  min-width:0;
+}
+.app-btn, .bd-btn, .bd-tab, .portal-file-link {
+  white-space:normal;
+  line-height:1.3;
+  text-align:center;
+}
+.app-table { display:block; max-width:100%; overflow-x:auto; }
+.app-table th, .app-table td { overflow-wrap:anywhere; }
+.portal-table-wrap { max-width:100%; overflow-x:auto; }
+.portal-toolbar, .portal-head, .portal-project-title,
+.portal-item { min-width:0; }
+.portal-project-title { flex-wrap:wrap; }
+.portal-status { flex:0 0 auto; white-space:normal; text-align:center; }
+.bd-section-head { min-width:0; flex-wrap:wrap; gap:8px; }
+.bd-section-head > * { min-width:0; overflow-wrap:anywhere; }
+
+@media (max-width:760px) {
+  .bd-sidebar { min-width:0; width:100%; }
+  .bd-nav {
+    display:grid !important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px;
+    overflow:visible !important;
+    width:100%;
+  }
+  .bd-nav button {
+    width:100% !important;
+    min-width:0;
+    max-width:100%;
+    min-height:42px;
+    height:100%;
+    padding:9px 10px;
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    line-height:1.25;
+    align-items:center;
+  }
+  .bd-nav-icon { flex:0 0 20px; }
+  .bd-topbar {
+    height:auto !important;
+    min-height:58px;
+    padding:10px 12px !important;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .bd-breadcrumb { flex:1 1 100%; }
+  .bd-top-actions {
+    display:grid !important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+    width:100%;
+    min-width:0;
+  }
+  .bd-top-actions > * {
+    min-width:0;
+    max-width:100%;
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    text-align:center;
+    line-height:1.25;
+  }
+  .bd-project-shortcut,
+  .bd-top-actions #open-client-portal {
+    width:100%;
+    min-width:0;
+    padding:9px 7px !important;
+    white-space:normal !important;
+  }
+  .app-page { width:100%; min-width:0; padding:0 2px; }
+  .app-page h1 { font-size:clamp(19px,5vw,23px); line-height:1.2; }
+  .app-page h2, .app-panel h2 { line-height:1.3; overflow-wrap:anywhere; }
+  .app-panel { width:100%; min-width:0; padding:14px !important; }
+  .app-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .app-field { width:100%; }
+  .app-actions { display:flex; flex-direction:column; align-items:stretch; }
+  .app-actions > button, .app-actions > a,
+  .portal-project-actions > button, .portal-project-actions > a {
+    width:100%;
+    max-width:100%;
+  }
+  .portal-head, .portal-toolbar {
+    align-items:stretch;
+    flex-direction:column;
+  }
+  .portal-project-title { align-items:flex-start; }
+  .portal-item { align-items:flex-start; flex-wrap:wrap; }
+  .portal-files { display:grid; grid-template-columns:minmax(0,1fr); }
+  .portal-file-link { width:100%; }
+}
+@media (max-width:420px) {
+  .bd-nav { grid-template-columns:minmax(0,1fr); }
+  .bd-nav button { min-height:38px; }
+  .bd-top-actions { grid-template-columns:minmax(0,1fr); }
+  .bd-content { padding-left:11px !important; padding-right:11px !important; }
+  .app-panel { padding:11px !important; }
+  .app-btn, .bd-btn, .bd-tab { max-width:100%; }
+}
