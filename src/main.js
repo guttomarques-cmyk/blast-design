@@ -1,3 +1,27 @@
+// Registro do PWA e verificação de atualizações sem interromper formulários em andamento.
+function registrarAtualizacaoPWA(){
+ if(!("serviceWorker" in navigator))return;
+ const iniciar=async()=>{
+  try{
+   const registro=await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"});
+   const verificar=()=>registro.update().catch(error=>console.warn("BLAST DESIGN: não foi possível verificar atualizações agora.",error));
+   await verificar();
+   window.addEventListener("online",verificar);
+   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")verificar();});
+   registro.addEventListener("updatefound",()=>{
+    const novo=registro.installing;
+    if(novo)novo.addEventListener("statechange",()=>{
+     if(novo.state==="installed"&&navigator.serviceWorker.controller){
+      console.info("BLAST DESIGN: atualização pronta; será ativada com segurança após fechar e reabrir o aplicativo.");
+     }
+    });
+   });
+  }catch(error){console.warn("BLAST DESIGN: registro de atualização automática indisponível.",error);}
+ };
+ if(document.readyState==="complete")iniciar();else window.addEventListener("load",iniciar,{once:true});
+}
+registrarAtualizacaoPWA();
+
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
