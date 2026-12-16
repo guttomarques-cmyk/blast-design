@@ -488,17 +488,23 @@ export function summarizeOperationalEventHistory({
     records: group.records
   })).sort((a, b) => a.date.localeCompare(b.date) || a.bancada.localeCompare(b.bancada, "pt-BR"));
   const multiModuleGroups = linkedGroups.filter(group => group.modules.length > 1);
+  const repeatedModuleGroups = linkedGroups.map(group => ({
+    ...group,
+    repeatedModules: group.modules.filter(module => group.records.filter(record => record.module === module).length > 1)
+  })).filter(group => group.repeatedModules.length > 0);
   return {
     totalRecords: sources.reduce((sum, [, records]) => sum + (Array.isArray(records) ? records.length : 0), 0),
     linkedRecords: linkedGroups.reduce((sum, group) => sum + group.records.length, 0),
     unlinkedRecords: unlinked.length,
     eventGroups: linkedGroups,
     multiModuleGroups,
+    repeatedModuleGroups,
     unlinked,
     warnings: [
       "Vínculo realizado somente por correspondência exata de bancada e data; nomes ou datas divergentes permanecem separados.",
       "A correspondência organiza registros do mesmo evento, mas não comprova equivalência geológica, operacional, causalidade ou comparabilidade de desempenho.",
-      "Registros sem bancada e data identificáveis permanecem listados como não vinculados."
+      "Registros sem bancada e data identificáveis permanecem listados como não vinculados.",
+      "Mais de um registro do mesmo módulo na mesma bancada e data é sinalizado para conferência; o sistema não os deduplica nem presume que sejam evidências independentes."
     ],
     descriptiveOnly: true
   };
