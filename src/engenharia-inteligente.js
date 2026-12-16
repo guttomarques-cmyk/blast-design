@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -201,7 +201,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     sismografia:sismografia?{...sismografia,validacao:validateVibrationMeasurement(sismografia.dados)}:null,
     historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia),
     historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao),
-     historicoEconomico:summarizeEconomicHistory(fontesOperacionais.custos)
+     historicoEconomico:summarizeEconomicHistory(fontesOperacionais.custos),
+     historicoEventos:summarizeOperationalEventHistory({postDetonation:fontesOperacionais.posDetonacao,drilling:fontesOperacionais.perfuracao,drillingQuality:fontesOperacionais.qualidade,vibration:fontesOperacionais.sismografia,costs:fontesOperacionais.custos})
    };
   };
   for(const tipo of Object.keys(mapasFontes)){
@@ -383,6 +384,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ${integracaoDados.historicoPosDetonacao.groups.length?integracaoDados.historicoPosDetonacao.groups.map(group=>`<div class="ei-quality-item"><strong>${esc(group.bancada)} · ${esc(group.litologia)}</strong><span>${group.records.length} registro(s)</span></div><ul>${group.records.map(record=>`<li>${esc(record.data||"Data não informada")}: ${Object.entries(record.outcomes).map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</li>`).join("")}</ul>`).join(""):"<p>Não há grupos com identificação simultânea de bancada e litologia.</p>"}
     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoPosDetonacao.warnings.map(esc).join(" ")}</p>
     <p>Esta seção apenas organiza os registros qualitativos existentes. Não substitui medição granulométrica, não atribui causa aos resultados e não declara qual desmonte foi superior.</p>
+         <h3>Vínculo histórico entre módulos operacionais</h3>
+     <p>${integracaoDados.historicoEventos.totalRecords} registros avaliados · ${integracaoDados.historicoEventos.multiModuleGroups.length} evento(s) com registros em mais de um módulo · ${integracaoDados.historicoEventos.unlinkedRecords} sem vínculo por falta de bancada/data.</p>
+     ${integracaoDados.historicoEventos.multiModuleGroups.length?'<ul>'+integracaoDados.historicoEventos.multiModuleGroups.map(group=>'<li><strong>'+esc(group.bancada)+' · '+esc(group.date)+'</strong>: '+group.modules.map(esc).join(' · ')+'</li>').join('')+'</ul>':'<p>Nenhum evento possui registros vinculados em mais de um módulo por bancada e data exatas.</p>'}
+     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoEventos.warnings.map(esc).join(' ')}</p>
          <h3>Histórico econômico — Gestão de Custos</h3>
      <p>Registros no projeto: ${integracaoDados.historicoEconomico.totalRecords}. Com categorias de custo completas e produção válida: ${integracaoDados.historicoEconomico.usableRecords}. Incompletos ou inválidos: ${integracaoDados.historicoEconomico.excludedRecords}.</p>
      ${integracaoDados.historicoEconomico.records.length?'<ul>'+integracaoDados.historicoEconomico.records.map(record=>'<li>'+esc(record.bancada||'Bancada não identificada')+' · '+esc(record.date||'Data não informada')+' · '+(record.costPerTon===null?'Custo/t não calculado':money(record.costPerTon)+'/t')+' · '+(record.valid?'custos e produção completos':'pendências: '+esc([...record.missingCostCategories,...record.errors].join('; ')))+'</li>').join('')+'</ul>':'<p>Nenhum lançamento de Gestão de Custos disponível para este projeto.</p>'}
