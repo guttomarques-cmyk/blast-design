@@ -269,7 +269,12 @@ async function carregarRegistrosSupabase(){
   const legacyKey="blast-design-registros-"+name;
   let localItems=[];
   try{
-   const scopedRaw=bdStorage.getItem(scopedKey);
+   let scopedRaw=bdStorage.getItem(scopedKey);
+   if(!scopedRaw&&!organizacaoAtiva){
+    const oldUserKey="blast-design-registros-"+usuarioAtual.id+"-"+name;
+    scopedRaw=bdStorage.getItem(oldUserKey);
+    if(scopedRaw)bdStorage.setItem(scopedKey,scopedRaw);
+   }
    if(scopedRaw)localItems=JSON.parse(scopedRaw)||[];
   }catch{localItems=[];}
   let legacyItems=[];
@@ -447,7 +452,7 @@ function abrirModulo(name, atualizarHistorico=true){
  if(name==="Projetos")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
- if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
+ if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id,organizacaoAtiva?.id||null);window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
   const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração","Carregamento"].includes(n)):Object.keys(CAMPOS).filter(n=>!["Perfuração","Carregamento"].includes(n));
@@ -478,7 +483,7 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  document.getElementById("back").onclick=voltar;
  const form=document.getElementById("form-registro");
  if(name==="Comparativo Planejado × Executado"){
-  const ck="blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(projetoAtivoId||"geral");let croqui={};try{croqui=JSON.parse(bdStorage.getItem(ck)||"{}");}catch{}
+  const ck="blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(organizacaoAtiva?.id||"pessoal")+"-"+(projetoAtivoId||"geral");let croqui={};try{croqui=JSON.parse(bdStorage.getItem(ck)||"{}");}catch{}
   const cc=croqui.campos||{},fs=Array.isArray(croqui.furos)?croqui.furos:[];
   const defaults={bancada:cc.bancada||cc.frente||"",data:cc.data||new Date().toISOString().slice(0,10),responsavel:cc.responsavel||"",quantidadePlanejada:fs.length||"",profundidadeMediaPlanejada:fs.length?(fs.reduce((s,f)=>s+(Number(f.prevista)||0),0)/fs.length).toFixed(2):(cc.profundidade||""),afastamentoPlanejado:cc.afastamento||"",espacamentoPlanejado:cc.espacamento||"",alturaPlanejada:cc["altura-bancada"]||""};
   Object.entries(defaults).forEach(([id,v])=>{const el=form.elements.namedItem(id);if(el&&v!=="")el.value=v;});
