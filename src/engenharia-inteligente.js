@@ -1,3 +1,5 @@
+import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
+
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const number = value => Number(value || 0).toLocaleString("pt-BR",{maximumFractionDigits:2});
@@ -53,7 +55,7 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
       ${select("fonteDados","Origem predominante dos dados",["Medições de campo","Mapeamento geológico","Sondagens / testemunhos","Histórico operacional","Dados do cliente","Múltiplas fontes"])}
       ${select("confianca","Qualidade dos dados",["Alta — medidos e rastreáveis","Média — parcialmente estimados","Baixa — preliminares","Ainda não avaliada"])}
       ${area("referencias","Referências, normas e documentos aplicáveis","Informe norma, edição, documento técnico e critérios internos utilizados.")}${area("premissas","Premissas, limitações e incertezas","Registre hipóteses e informações que precisam ser verificadas.")}</div></section>`: ""}
-    <div class="ei-actions ei-no-print"><button class="ei-btn" type="submit">Gerar análise e relatório</button><button class="ei-btn secondary" type="reset">Limpar formulário</button></div>
+    <div id="ei-validation-errors" aria-live="assertive"></div><div class="ei-actions ei-no-print"><button class="ei-btn" type="submit">Gerar análise e relatório</button><button class="ei-btn secondary" type="reset">Limpar formulário</button></div>
    </form>
    <section id="ei-output" class="ei-panel ei-hidden"></section>
    <section class="ei-panel ei-no-print"><h2>Histórico de análises</h2><p>Registros salvos neste ambiente.</p><div id="ei-history"></div></section>
@@ -65,15 +67,13 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
   const form=app.querySelector("#ei-form");
   for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
   const costArea=app.querySelector("#ei-cost-preview");
-  const costIds=["custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos"];
-  const altCostIds=["altCustoPerfuracao","altCustoBits","altCustoInsumos","altCustoCarregamento","altCustoTransporte","altCustoBritagem","altCustoRetrabalho","altOutrosCustos"];
+  const costIds=COST_FIELDS;
+  const altCostIds=ALTERNATIVE_COST_FIELDS;
   const scenarioArea=app.querySelector("#ei-scenario-preview");
   const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
-   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
-   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
-   const comparable=total>0&&tons>0&&altTotal>0&&altTons>0;
-   const delta=comparable?altTotal/altTons-total/tons:null,pct=comparable?delta/(total/tons)*100:null;
+   const economics=calculateEconomics(data);
+   const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
    costArea.innerHTML=`<div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Base de produção</small><strong>${tons>0?number(tons)+" t":"Pendente"}</strong></div>`;
    scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
   };
@@ -82,24 +82,24 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
   form.onsubmit=async event=>{
    event.preventDefault();
    const data=Object.fromEntries(new FormData(form).entries());
-   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
-   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
-   const comparavel=total>0&&tons>0&&altTotal>0&&altTons>0;
-   const atualPorTonelada=tons>0?total/tons:null,alternativaPorTonelada=altTons>0?altTotal/altTons:null;
-   const variacaoPorTonelada=comparavel?alternativaPorTonelada-atualPorTonelada:null;
-   const variacaoPercentual=comparavel&&atualPorTonelada>0?variacaoPorTonelada/atualPorTonelada*100:null;
-   const dims=["altura","extensao","largura","profundidade"];
+   const validationErrors=validateNumericInputs(data);
+   const validationBox=app.querySelector("#ei-validation-errors");
+   if(validationBox){validationBox.innerHTML=validationErrors.length?`<div class="ei-notice" role="alert"><strong>Corrija os campos numéricos:</strong><ul>${validationErrors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`:"";}
+   if(validationErrors.length){validationBox?.scrollIntoView({behavior:"smooth",block:"center"});return;}
+   const economics=calculateEconomics(data);
+   const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,currentPerTon:atualPorTonelada,alternativePerTon:alternativaPorTonelada,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
+   const dims=["altura","extensao","largura"];
    const missing=dims.filter(id=>!(Number(data[id])>0));
    const completeness=[
     ["Identificação",Boolean(data.projeto||data.bancada)],
     ["Caracterização geológica",Boolean(data.litologia&&data.maciço)],
     ["Geometria",missing.length===0],
-    ["Perfuração",Boolean(data.diametro&&data.equipamento)],
+    ["Perfuração",Boolean(data.diametro&&data.equipamento&&Number(data.profundidade)>0)],
     ["Histórico",modo==="embocamento"?Boolean(data.descricao||data.historico):Boolean(data.numeroFogos||data.historico)],
     ["Custos",total>0&&tons>0]
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
-   const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:dims.every(id=>Number(data[id])>0)?Number(data.altura)*Number(data.extensao)*Number(data.largura):null,completude:percent,pendencias:missing};
+   const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
