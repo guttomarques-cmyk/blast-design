@@ -317,3 +317,17 @@ test("sinaliza divergência de litologia no mesmo evento para conferência", asy
   assert.equal(result.multiModuleGroups.length, 1);
   assert.equal(result.descriptiveOnly, true);
 });
+
+test("sinaliza variações de grafia da bancada sem corrigir o identificador original", async () => {
+  const { summarizeOperationalEventHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const result = summarizeOperationalEventHistory({
+    postDetonation: [{_id:"p1",bancada:"B-05",data:"2026-12-06"}],
+    drilling: [{_id:"d1",bancada:"b-05",data:"2026-12-06"}]
+  });
+  assert.equal(result.eventGroups.length, 1);
+  assert.equal(result.benchIdentityReviewGroups.length, 1);
+  assert.deepEqual(result.benchIdentityReviewGroups[0].benchLabelVariants, ["B-05", "b-05"]);
+  assert.equal(result.eventGroups[0].records[0].bancadaOriginal, "B-05");
+  assert.equal(result.eventGroups[0].records[1].bancadaOriginal, "b-05");
+  assert.equal(result.descriptiveOnly, true);
+});
