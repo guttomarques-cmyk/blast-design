@@ -43,6 +43,9 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
      ${field("custoPerfuracao","Custo de perfuração (R$)","number")}${field("custoBits","Custo de bits / ferramentas (R$)","number")}${field("custoInsumos","Outros custos diretos de desmonte (R$)","number")}${field("custoCarregamento","Carregamento (R$)","number")}${field("custoTransporte","Transporte (R$)","number")}${field("custoBritagem","Britagem / processamento (R$)","number")}${field("custoRetrabalho","Matacões / retrabalho (R$)","number")}${field("outrosCustos","Outros custos (R$)","number")}${field("producaoCusto","Toneladas correspondentes aos custos (t)","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}${area("premissasCustos","Premissas econômicas","Período considerado, origem dos preços, critério de rateio e itens não incluídos.")}</div>
      <div id="ei-cost-preview" class="ei-result-grid"></div>
     </section>
+    <section class="ei-panel"><h2>05 · Cenário alternativo para comparação</h2><p>Preencha custos e produção de uma alternativa já estudada ou orçada. A comparação utiliza somente valores informados e não prescreve mudanças operacionais.</p><div class="ei-form-grid">
+     ${field("cenarioNome","Identificação do cenário alternativo")}${field("altCustoPerfuracao","Perfuração — alternativa (R$)","number")}${field("altCustoBits","Bits / ferramentas — alternativa (R$)","number")}${field("altCustoInsumos","Outros custos diretos (R$)","number")}${field("altCustoCarregamento","Carregamento — alternativa (R$)","number")}${field("altCustoTransporte","Transporte — alternativa (R$)","number")}${field("altCustoBritagem","Britagem / processamento (R$)","number")}${field("altCustoRetrabalho","Matacões / retrabalho (R$)","number")}${field("altOutrosCustos","Outros custos — alternativa (R$)","number")}${field("altProducao","Toneladas correspondentes (t)","number")}
+    </div><div id="ei-scenario-preview" class="ei-result-grid"></div></section>
     ${nivel==="avancado"?`<section class="ei-panel"><h2>05 · Memória técnica e referências</h2><p>Selecione os modelos que deseja incluir na trilha de análise. A seleção registra a intenção de avaliação; não significa que os modelos já estejam calibrados ou que sejam aplicáveis automaticamente.</p><div class="ei-form-grid">
       ${select("modelos","Biblioteca de modelos",["Langefors–Kihlström","Ash","Kuz-Ram","Cunningham","Avaliação geomecânica complementar","Comparação de modelos"])}
       ${select("fonteDados","Origem predominante dos dados",["Medições de campo","Mapeamento geológico","Sondagens / testemunhos","Histórico operacional","Dados do cliente","Múltiplas fontes"])}
@@ -60,19 +63,28 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
   const form=app.querySelector("#ei-form");
   const costArea=app.querySelector("#ei-cost-preview");
   const costIds=["custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos"];
+  const altCostIds=["altCustoPerfuracao","altCustoBits","altCustoInsumos","altCustoCarregamento","altCustoTransporte","altCustoBritagem","altCustoRetrabalho","altOutrosCustos"];
+  const scenarioArea=app.querySelector("#ei-scenario-preview");
   const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
-   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0);
-   const tons=Number(data.producaoCusto)||0;
+   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
+   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
+   const comparable=total>0&&tons>0&&altTotal>0&&altTons>0;
+   const delta=comparable?altTotal/altTons-total/tons:null,pct=comparable?delta/(total/tons)*100:null;
    costArea.innerHTML=`<div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Base de produção</small><strong>${tons>0?number(tons)+" t":"Pendente"}</strong></div>`;
+   scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
   };
   form.querySelectorAll("input").forEach(el=>el.addEventListener("input",updateCosts));
   updateCosts();
   form.onsubmit=async event=>{
    event.preventDefault();
    const data=Object.fromEntries(new FormData(form).entries());
-   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0);
-   const tons=Number(data.producaoCusto)||0;
+   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
+   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
+   const comparavel=total>0&&tons>0&&altTotal>0&&altTons>0;
+   const atualPorTonelada=tons>0?total/tons:null,alternativaPorTonelada=altTons>0?altTotal/altTons:null;
+   const variacaoPorTonelada=comparavel?alternativaPorTonelada-atualPorTonelada:null;
+   const variacaoPercentual=comparavel&&atualPorTonelada>0?variacaoPorTonelada/atualPorTonelada*100:null;
    const dims=["altura","extensao","largura","profundidade"];
    const missing=dims.filter(id=>!(Number(data[id])>0));
    const completeness=[
@@ -84,7 +96,7 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
     ["Custos",total>0&&tons>0]
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
-   const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,volumeGeometrico:dims.every(id=>Number(data[id])>0)?Number(data.altura)*Number(data.extensao)*Number(data.largura):null,completude:percent,pendencias:missing};
+   const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:dims.every(id=>Number(data[id])>0)?Number(data.altura)*Number(data.extensao)*Number(data.largura):null,completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
@@ -93,7 +105,7 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
     <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
-    <h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
+    <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
     <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
    out.scrollIntoView({behavior:"smooth",block:"start"});
