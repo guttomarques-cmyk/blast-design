@@ -537,3 +537,65 @@ export function summarizeOperationalEventHistory({
     descriptiveOnly: true
   };
 }
+
+/**
+ * Organiza caracterizações históricas por bancada.
+ * Divergências são diferenças documentadas entre fichas, não inferências de mudança física.
+ */
+export function summarizeGeologicalHistory(records = []) {
+  const source = Array.isArray(records) ? records : [];
+  const fields = [
+    ["material","Litologia / material"],["grauAlteracao","Grau de alteração"],
+    ["resistencia","Condição / resistência aparente"],["fraturas","Fraturamento observado"],
+    ["orientacaoFraturas","Orientação das fraturas"],["falhas","Falhas / planos de fraqueza"],
+    ["detalheFalhas","Descrição de falhas"],["trincas","Trincas"],
+    ["detalheTrincas","Descrição de trincas"],["agua","Condição de água"],
+    ["condicaoFace","Condição da face"],["crista","Condição da crista"],
+    ["condicaoPe","Condição do pé"],["relevo","Relevo / topografia"],
+    ["descricaoMaterial","Descrição do material"]
+  ];
+  const normalize = value => String(value ?? "").trim().toLocaleLowerCase("pt-BR");
+  const snapshots = source.map((record,index) => {
+    const item = record || {};
+    const bancada = String(item.codigo || item.bancada || item.frente || "").trim();
+    const values = Object.fromEntries(fields.filter(([key])=>hasValue(item[key]))
+      .map(([key,label])=>[key,{label,value:String(item[key]).trim()}]));
+    return {index,id:item._id||null,bancada,
+      date:String(item.data||item.dataCaracterizacao||item.dataInspecao||"").trim()||null,values};
+  }).filter(item=>Object.keys(item.values).length>0);
+  const grouped = new Map(), ungrouped = [];
+  for (const item of snapshots) {
+    if (!item.bancada) { ungrouped.push(item); continue; }
+    const key = normalize(item.bancada);
+    if (!grouped.has(key)) grouped.set(key,{bancada:item.bancada,records:[]});
+    grouped.get(key).records.push(item);
+  }
+  const groups = [...grouped.values()].map(group=>{
+    const ordered=group.records.slice().sort((a,b)=>
+      String(a.date||"9999-99-99").localeCompare(String(b.date||"9999-99-99"))||a.index-b.index);
+    const divergences=[];
+    for(let i=1;i<ordered.length;i++){
+      const previous=ordered[i-1],current=ordered[i];
+      if(!previous.date||!current.date||previous.date===current.date)continue;
+      const differences=Object.keys(previous.values).filter(key=>current.values[key]&&
+        normalize(previous.values[key].value)!==normalize(current.values[key].value))
+        .map(key=>({key,label:current.values[key].label,previous:previous.values[key].value,current:current.values[key].value}));
+      if(differences.length)divergences.push({fromDate:previous.date,toDate:current.date,
+        fromRecordId:previous.id,toRecordId:current.id,differences});
+    }
+    const dates=ordered.map(item=>item.date).filter(Boolean);
+    return {bancada:group.bancada,records:ordered,divergences,
+      repeatedDates:[...new Set(dates.filter((date,index)=>dates.indexOf(date)!==index))],
+      undatedRecords:ordered.filter(item=>!item.date).length};
+  });
+  const warnings=[
+    "O histórico reúne caracterizações pela identificação da bancada; cada registro mantém sua própria data e evidência.",
+    "Divergências entre fichas indicam diferenças registradas, não comprovam alteração física do maciço nem identificam quando ou por que ela ocorreu.",
+    "Uma caracterização não é automaticamente atribuída a uma detonação: a proximidade de datas não comprova que represente as condições do evento.",
+    "Não há classificação geomecânica, cálculo de RMR/Q/GSI, inferência causal ou recomendação operacional."
+  ];
+  if(ungrouped.length)warnings.push("Caracterizações sem identificação de bancada foram mantidas separadas e não entraram nos grupos históricos.");
+  if(groups.every(group=>group.records.length<2))warnings.push("Não há bancada com duas ou mais caracterizações identificadas para examinar divergências históricas.");
+  return {totalRecords:source.length,recordsWithCharacterization:snapshots.length,
+    excludedRecords:source.length-snapshots.length,groups,ungrouped,warnings,descriptiveOnly:true};
+}

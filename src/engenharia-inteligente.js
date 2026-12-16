@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -44,6 +44,16 @@ function styles(){
  `;document.head.append(style);
 }
 
+function renderGeologicalHistory(history={}) {
+ const groups=Array.isArray(history.groups)?history.groups:[];
+ const ungrouped=Array.isArray(history.ungrouped)?history.ungrouped:[];
+ const groupHtml=groups.map(group=>{
+  const records=group.records.map(record=>'<li>'+esc(record.date||'Data não informada')+' · '+(record.id?'ID '+esc(record.id):'registro #'+(record.index+1))+' · '+Object.values(record.values).map(value=>esc(value.label)+': '+esc(value.value)).join(' · ')+'</li>').join('');
+  const differences=group.divergences.map(item=>esc(item.fromDate)+' → '+esc(item.toDate)+': '+item.differences.map(diff=>esc(diff.label)+' ('+esc(diff.previous)+' / '+esc(diff.current)+')').join('; ')).join(' | ');
+  return '<div class="ei-quality-item"><strong>'+esc(group.bancada)+'</strong><span>'+group.records.length+' registro(s) · '+group.divergences.length+' divergência(s) entre fichas</span></div><ul>'+records+'</ul>'+(differences?'<p><strong>Divergências registradas entre fichas:</strong> '+differences+'</p>':'')+(group.repeatedDates.length?'<p><strong>Conferir registros na mesma data:</strong> '+group.repeatedDates.map(esc).join(', ')+'</p>':'')+(group.undatedRecords?'<p>'+group.undatedRecords+' registro(s) sem data; mantidos sem comparação cronológica.</p>':'');
+ }).join('');
+ return '<h3>Histórico geológico por bancada</h3><p>'+(history.totalRecords||0)+' caracterização(ões) consultada(s) · '+(history.recordsWithCharacterization||0)+' com dados geológicos · '+groups.length+' bancada(s) agrupada(s) · '+ungrouped.length+' sem identificação de bancada.</p>'+(groupHtml||'<p>Nenhuma caracterização geológica com dados disponíveis.</p>')+'<p><strong>Ressalvas:</strong> '+(history.warnings||[]).map(esc).join(' ')+'</p><p>As fichas são contexto histórico da bancada. Não são automaticamente vinculadas a uma detonação específica e não demonstram equivalência das condições do maciço entre datas.</p>';
+}
 export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca: bibliotecaInicial=[],projectId=null,salvarRegistro,salvarItemBiblioteca,arquivarItemBiblioteca}){
  styles();
  let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={};
@@ -202,7 +212,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia),
     historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao),
      historicoEconomico:summarizeEconomicHistory(fontesOperacionais.custos),
-     historicoEventos:summarizeOperationalEventHistory({postDetonation:fontesOperacionais.posDetonacao,drilling:fontesOperacionais.perfuracao,drillingQuality:fontesOperacionais.qualidade,vibration:fontesOperacionais.sismografia,costs:fontesOperacionais.custos})
+     historicoEventos:summarizeOperationalEventHistory({postDetonation:fontesOperacionais.posDetonacao,drilling:fontesOperacionais.perfuracao,drillingQuality:fontesOperacionais.qualidade,vibration:fontesOperacionais.sismografia,costs:fontesOperacionais.custos}),
+      historicoGeologico:summarizeGeologicalHistory(fontesOperacionais.bancadas)
    };
   };
   for(const tipo of Object.keys(mapasFontes)){
@@ -384,7 +395,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ${integracaoDados.historicoPosDetonacao.groups.length?integracaoDados.historicoPosDetonacao.groups.map(group=>`<div class="ei-quality-item"><strong>${esc(group.bancada)} · ${esc(group.litologia)}</strong><span>${group.records.length} registro(s)</span></div><ul>${group.records.map(record=>`<li>${esc(record.data||"Data não informada")}: ${Object.entries(record.outcomes).map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</li>`).join("")}</ul>`).join(""):"<p>Não há grupos com identificação simultânea de bancada e litologia.</p>"}
     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoPosDetonacao.warnings.map(esc).join(" ")}</p>
     <p>Esta seção apenas organiza os registros qualitativos existentes. Não substitui medição granulométrica, não atribui causa aos resultados e não declara qual desmonte foi superior.</p>
-         <h3>Vínculo histórico entre módulos operacionais</h3>
+         ${renderGeologicalHistory(integracaoDados.historicoGeologico)}
+      <h3>Vínculo histórico entre módulos operacionais</h3>
      <p>${integracaoDados.historicoEventos.totalRecords} registros avaliados · ${integracaoDados.historicoEventos.multiModuleGroups.length} evento(s) com mais de um módulo · ${integracaoDados.historicoEventos.repeatedModuleGroups.length} evento(s) com possível repetição · ${integracaoDados.historicoEventos.identityReviewGroups.length} com divergência de litologia · ${integracaoDados.historicoEventos.benchIdentityReviewGroups.length} com variação de grafia da bancada · ${integracaoDados.historicoEventos.unlinkedRecords} sem vínculo por falta de bancada/data.</p>
      ${integracaoDados.historicoEventos.eventGroups.length?'<ul>'+integracaoDados.historicoEventos.eventGroups.map(group=>'<li><strong>'+esc(group.bancada)+' · '+esc(group.date)+'</strong><br>Com registros: '+group.modules.map(module=>esc(module)+' ('+group.moduleCounts[module]+')').join(' · ')+'<br>Rastreabilidade: '+group.records.map(record=>esc(record.module)+' — '+(record.id?'ID '+esc(record.id):'registro #'+(record.index+1))).join(' · ')+'<br>Sem registro associado: '+(group.modulesWithoutRecord.length?group.modulesWithoutRecord.map(esc).join(' · '):'nenhum dos módulos monitorados')+'</li>').join('')+'</ul>':'<p>Nenhum evento possui bancada e data suficientes para agrupamento.</p>'}
      ${integracaoDados.historicoEventos.benchIdentityReviewGroups.length?'<p><strong>Conferir identificação da bancada:</strong> '+integracaoDados.historicoEventos.benchIdentityReviewGroups.map(group=>esc(group.date)+' — '+group.benchLabelVariants.map(esc).join(' / ')).join('; ')+'</p>':''}
