@@ -22,3 +22,10 @@ Preparar a base para várias pedreiras e mineradoras na mesma plataforma, com or
 
 ## Estado
 Esta migração está versionada para revisão e teste. Não foi executada no Supabase de produção. Antes de ativar o compartilhamento no aplicativo, será necessário testar a migração em ambiente controlado e implementar a seleção da organização e o fluxo seguro de convite/ativação de membros.
+
+## Próximas entregas da implementação
+1. Tela para criar e selecionar a organização ativa.
+2. Associação de registros operacionais à organização selecionada.
+3. Convite/ativação de colaboradores por fluxo autenticado, sem inserir UUIDs manualmente.
+4. Permissões por função nos módulos e nas ações.
+5. Testes de isolamento entre duas organizações e de compatibilidade com contas antigas.
