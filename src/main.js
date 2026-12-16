@@ -216,8 +216,8 @@ const GRUPOS_FORMULARIO = {
  ],
  "Comparativo Planejado × Executado":[
   {titulo:"Identificação da comparação",ajuda:"Identifique a bancada, a data e o responsável pela conferência.",ids:["bancada","data","responsavel"]},
-  {titulo:"Quantidade e profundidade",ajuda:"Compare o quantitativo e a profundidade média previstos com os valores efetivamente medidos.",ids:["quantidadePlanejada","quantidadeExecutada","profundidadeMediaPlanejada","profundidadeMediaExecutada"]},
-  {titulo:"Geometria da bancada",ajuda:"Informe os parâmetros geométricos planejados e os valores medidos na execução.",ids:["afastamentoPlanejado","afastamentoExecutado","espacamentoPlanejado","espacamentoExecutado","alturaPlanejada","alturaExecutada"]},
+  {titulo:"Quantidade e profundidade executadas",ajuda:"Registre somente os valores medidos em campo; os valores planejados são recuperados do Croqui.",ids:["quantidadeExecutada","profundidadeMediaExecutada"]},
+  {titulo:"Geometria executada",ajuda:"Registre somente os valores medidos em campo; os parâmetros planejados são recuperados do Croqui.",ids:["afastamentoExecutado","espacamentoExecutado","alturaExecutada"]},
   {titulo:"Análise técnica",ajuda:"Registre causas prováveis, impactos, ressalvas e recomendações.",ids:["observacoes"]}
  ],
  "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e documento de identificação.",ids:["nome","funcao","documentoIdentificacao"]}],
