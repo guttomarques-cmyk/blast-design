@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -109,6 +109,17 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <section class="ei-panel"><h2>Dados próprios da análise</h2><p>A identificação da bancada, sua caracterização, geometria, execução da perfuração, resultados pós-detonação, medições sismográficas e custos são consultados nos módulos de origem acima. Aqui ficam somente os dados específicos da avaliação de engenharia e os parâmetros complementares que ainda não possuem cadastro próprio.</p><div class="ei-form-grid">
      ${field("responsavel","Responsável pela análise")}${select("objetivo","Objetivo principal",opts("objetivo",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"]))}${field("malhaAtual","Identificação da referência de malha / croqui")}${fieldList("bitAtual","Bit — fabricante e modelo",opts("bit",["Epiroc","Sandvik","Mincon","Rockmore","Outro / informar"]))}${select("metodoFuracao","Método de perfuração complementar",opts("metodo_furacao",DRILLING.method))}${select("condicaoFuracao","Condição da furação complementar",opts("condicao_furacao",DRILLING.condition))}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}
     </div></section>
+    <section class="ei-panel"><h2>Fragmentação observada — dados medidos</h2><p>Registre somente resultados obtidos em campo, peneiramento ou análise de imagem. Não são previsões do sistema. Informe os percentis D10, D50 e D80 em milímetros quando houver medição representativa.</p><div class="ei-form-grid">
+     ${select("metodoMedicaoFragmentacao","Método de medição",["Peneiramento","Análise de imagem","Relatório granulométrico de terceiro","Estimativa visual — não quantitativa"])}
+     ${field("dataMedicaoFragmentacao","Data da medição","date")}
+     ${field("amostrasFragmentacao","Número de amostras / imagens","number")}
+     ${field("d10Observado","D10 observado (mm)","number")}
+     ${field("d50Observado","D50 observado (mm)","number")}
+     ${field("d80Observado","D80 observado (mm)","number")}
+     ${field("percentualFinosObservado","Finos observados (%)","number")}
+     ${field("percentualMatacoesObservado","Matacões observados (%)","number")}
+     ${area("fonteMedicaoFragmentacao","Fonte, escala, peneiras ou software utilizado","Identifique relatório, escala de imagem, abertura das peneiras, método de amostragem e limitações.")}
+    </div><div id="ei-fragmentation-preview" class="ei-library-status" aria-live="polite">Sem medição granulométrica registrada.</div></section>
     <section class="ei-panel"><h2>Comparação com cenário alternativo</h2><p>Preencha somente valores de uma alternativa já estudada ou orçada. Os valores do cenário atual são consultados no módulo Gestão de Custos, sem novo lançamento nesta tela.</p><div class="ei-form-grid">
      ${field("cenarioNome","Identificação do cenário alternativo")}${field("altCustoPerfuracao","Perfuração — alternativa (R$)","number")}${field("altCustoBits","Bits / ferramentas — alternativa (R$)","number")}${field("altCustoInsumos","Explosivos e outros custos diretos — alternativa (R$)","number")}${field("altCustoCarregamento","Carregamento — alternativa (R$)","number")}${field("altCustoTransporte","Transporte — alternativa (R$)","number")}${field("altCustoBritagem","Britagem / processamento — alternativa (R$)","number")}${field("altCustoRetrabalho","Matacões / retrabalho — alternativa (R$)","number")}${field("altOutrosCustos","Outros custos — alternativa (R$)","number")}${field("altProducao","Toneladas correspondentes (t)","number")}
     </div><div id="ei-cost-preview" class="ei-result-grid"></div><div id="ei-scenario-preview" class="ei-result-grid"></div></section>
@@ -207,6 +218,16 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const scenarioArea=app.querySelector("#ei-scenario-preview");
   const readinessSummary=app.querySelector("#ei-readiness-summary");
   const readinessItems=app.querySelector("#ei-readiness-items");
+  const fragmentationPreview=app.querySelector("#ei-fragmentation-preview");
+  const updateFragmentationPreview=()=>{
+   const values=Object.fromEntries(new FormData(form).entries());
+   const result=validateFragmentationMeasurement(values);
+   if(!result.hasMeasurement){fragmentationPreview.textContent="Sem medição granulométrica registrada.";return result;}
+   fragmentationPreview.textContent=result.valid
+    ? "Medição registrada. D10/D50/D80 e percentuais serão identificados como observados, não previstos."
+    : result.errors.join(" ");
+   return result;
+  };
   const updateEngineeringReadiness=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
    const linked=Object.keys(fontesSelecionadas);
@@ -238,6 +259,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
    updateEngineeringReadiness();
+   updateFragmentationPreview();
    costArea.innerHTML=`<div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Base de produção</small><strong>${tons>0?number(tons)+" t":"Pendente"}</strong></div>`;
    scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
   };
@@ -250,6 +272,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const validationBox=app.querySelector("#ei-validation-errors");
    if(validationBox){validationBox.innerHTML=validationErrors.length?`<div class="ei-notice" role="alert"><strong>Corrija os campos numéricos:</strong><ul>${validationErrors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`:"";}
    if(validationErrors.length){validationBox?.scrollIntoView({behavior:"smooth",block:"center"});return;}
+   const fragmentationValidation=validateFragmentationMeasurement(data);
+   if(!fragmentationValidation.valid){validationBox.innerHTML=`<div class="ei-notice" role="alert"><strong>Revise a medição de fragmentação:</strong><ul>${fragmentationValidation.errors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`;validationBox.scrollIntoView({behavior:"smooth",block:"center"});return;}
    const qualityAssessment=updateEngineeringReadiness();
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,currentPerTon:atualPorTonelada,alternativePerTon:alternativaPorTonelada,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
@@ -264,7 +288,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ["Custos",total>0&&tons>0]
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
-   const report={...data,qualidadeDados:qualityAssessment,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
+   const report={...data,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
@@ -274,7 +298,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
     <h3>Qualidade e rastreabilidade dos dados</h3><p>Estado: <strong>${qualityAssessment.readiness==="insuficiente"?"Dados insuficientes":qualityAssessment.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão"}</strong>. Campos obrigatórios registrados: ${qualityAssessment.completeRequired}/${qualityAssessment.required}. Pendências bloqueantes: ${qualityAssessment.blockingCount}. A avaliação verifica preenchimento, unidade e origem declarada; não certifica a veracidade das medições.</p>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
-    <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
+    <h3>Fragmentação observada</h3><p>${fragmentationValidation.hasMeasurement?"Método: "+esc(data.metodoMedicaoFragmentacao||"Não informado")+". D10: "+esc(data.d10Observado||"—")+" mm; D50: "+esc(data.d50Observado||"—")+" mm; D80: "+esc(data.d80Observado||"—")+" mm. Finos: "+esc(data.percentualFinosObservado||"—")+"%; matacões: "+esc(data.percentualMatacoesObservado||"—")+"%. Amostras: "+esc(data.amostrasFragmentacao||"Não informado")+". Fonte: "+esc(data.fonteMedicaoFragmentacao||"Não informada")+".":"Nenhuma medição granulométrica quantitativa registrada."}</p>\n    <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
     <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
    out.scrollIntoView({behavior:"smooth",block:"start"});
