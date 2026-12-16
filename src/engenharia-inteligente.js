@@ -5,7 +5,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp
 const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const number = value => Number(value || 0).toLocaleString("pt-BR",{maximumFractionDigits:2});
 const field = (name,label,type="text",placeholder="") => `<label class="ei-field"><span>${label}</span><input name="${name}" type="${type}" ${type==="number"?'step="any" inputmode="decimal"':""} placeholder="${placeholder}" /></label>`;
-const select = (name,label,options) => `<label class="ei-field"><span>${label}</span><select name="${name}"><option value="">Selecione...</option>${options.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
+const select = (name,label,options) => `<label class="ei-field"><span>${label}</span><input name="${name}" list="ei-list-${name}" placeholder="Selecione uma opção ou digite..." autocomplete="off" /><datalist id="ei-list-${name}">${options.map(x=>`<option value="${esc(x)}"></option>`).join("")}</datalist></label>`;
 const area = (name,label,placeholder="") => `<label class="ei-field ei-wide"><span>${label}</span><textarea name="${name}" rows="3" placeholder="${placeholder}"></textarea></label>`;
 const fieldList = (name,label,options,placeholder="Selecione ou digite...") => `<label class="ei-field"><span>${label}</span><input name="${name}" list="ei-list-${name}" placeholder="${placeholder}" /><datalist id="ei-list-${name}">${options.map(x=>`<option value="${esc(x)}"></option>`).join("")}</datalist></label>`;
 const GEOLOGY = {
