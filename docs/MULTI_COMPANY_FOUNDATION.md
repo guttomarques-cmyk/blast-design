@@ -10,7 +10,7 @@ Preparar a base para várias pedreiras e mineradoras na mesma plataforma, com or
 - Funções SQL de verificação de associação e administração.
 - Ao criar uma organização, o criador recebe automaticamente a função `owner`.
 - A tela Empresas permite cadastrar organizações, consultar vínculos e visualizar a equipe.
-- Proprietários e administradores podem gerar links individuais de convite com função e validade; o colaborador entra ou cria conta e só aceita o convite se estiver autenticado com o e-mail destinatário.
+- Proprietários e administradores podem gerar links individuais de convite com função e validade; o colaborador entra ou cria conta e só aceita o convite se estiver autenticado com o e-mail destinatário e confirmado.
 - O seletor na barra superior alterna entre o espaço pessoal e uma organização ativa.
 - Os registros operacionais são consultados e gravados no espaço selecionado; a fila offline preserva o identificador da organização.
 - Os caches locais dos módulos são separados por usuário e organização. Os caches pessoais anteriores são preservados e migrados sem copiar dados pessoais para uma organização.
