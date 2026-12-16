@@ -200,7 +200,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     controleQualidade:qualidade?{...qualidade,validacao:validateDrillingRecord(qualidade.dados)}:null,
     sismografia:sismografia?{...sismografia,validacao:validateVibrationMeasurement(sismografia.dados)}:null,
     historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia),
-    historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao)
+    historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao),
+     historicoEconomico:summarizeEconomicHistory(fontesOperacionais.custos)
    };
   };
   for(const tipo of Object.keys(mapasFontes)){
