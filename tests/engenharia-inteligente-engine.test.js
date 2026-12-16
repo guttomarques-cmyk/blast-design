@@ -130,7 +130,7 @@ test('resume histórico sismográfico e alerta sobre condições não equivalent
   const summary = summarizeVibrationHistory([
     {ppv:2,frequencia:30,distancia:100,pontoMonitoramento:'P1',sismografo:'Modelo A'},
     {ppv:4,frequencia:40,distancia:150,pontoMonitoramento:'P2',sismografo:'Modelo B'},
-    {ppv:0,frequencia:35,distancia:120}
+    {ppv:0,frequencia:35}
   ]);
   assert.equal(summary.totalRecords,3);
   assert.equal(summary.measuredRecords,2);
