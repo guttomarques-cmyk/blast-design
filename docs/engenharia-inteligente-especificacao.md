@@ -59,6 +59,21 @@ Comparar o custo global do processo, conforme a disponibilidade de dados:
 
 Indicadores devem informar período, moeda, unidade, origem dos preços, critério de rateio e massa de referência. Cenários sem dados equivalentes não devem ser apresentados como comparação conclusiva.
 
+## Automação de cadastros e preenchimento
+
+A interface deve priorizar seleção e reaproveitamento, reduzindo digitação repetitiva:
+
+- **Geologia:** listas para litologia, condição do maciço, alteração, água, estruturas e dureza; campo livre para observações e situações não catalogadas.
+- **Geometria:** dimensões numéricas medidas, com listas para orientação da face, condição da face, crista e face livre.
+- **Perfuração:** diâmetros sugeridos em lista pesquisável que também aceita valor personalizado; método e condição de furação em listas; equipamento e bit com sugestões editáveis.
+- **Histórico:** listas para ocorrência de matacões, finos, uniformidade e origem dos dados; quantidades e massas permanecem numéricas.
+- **Economia:** categorias de custos já organizadas; valores, período e massa de referência são informados pelo usuário ou recuperados de um registro anterior. Nunca presumir preço ou custo.
+- **Reaproveitamento:** seletor para carregar dados de uma análise salva anteriormente. O usuário pode revisar e alterar os campos antes de gerar um novo registro; o relatório anterior permanece preservado.
+- **Exceções:** opções “Outro / informar”, campos de observação e listas editáveis devem permitir situações que não estejam no catálogo.
+- **Rastreabilidade:** valores recuperados de registros anteriores devem continuar sujeitos à conferência do usuário. A interface não deve apresentar sugestões de catálogo como dados medidos ou validados.
+
+A regra de experiência é “selecionar primeiro, complementar depois”. O modo simplificado exibe apenas os campos essenciais; o avançado disponibiliza os campos adicionais de memória técnica, fontes, qualidade dos dados e incertezas.
+
 ## Relatório automático
 
 O relatório deve conter identificação, modo e nível, dados recebidos, qualidade/completude, caracterização, modelos e versões aplicados, cálculos reproduzíveis, cenários comparados, custos, limitações, incertezas, conclusão preliminar, evidências e campos de revisão/aprovação técnica. Deve permitir impressão ou exportação em PDF e manter histórico.
@@ -73,9 +88,11 @@ O relatório deve conter identificação, modo e nível, dados recebidos, qualid
 - Mudanças de modelo devem ser versionadas; análises antigas preservam a versão usada originalmente.
 - A integração deve respeitar as permissões e políticas RLS existentes; esta entrega não altera políticas do Supabase.
 
-## Estado desta primeira entrega
+## Estado da entrega e automação de cadastros
 
-Implementada na branch `feature/engenharia-inteligente`:
+Na branch de correções/testes, a interface passou a incluir listas pré-definidas para os campos categóricos de geologia, geometria, perfuração e histórico, sugestões pesquisáveis para equipamento/bit/diâmetro, e reaproveitamento de campos de análises salvas. Campos numéricos de medidas e custos continuam exigindo valores reais; não são preenchidos por estimativa.
+
+Implementada inicialmente na branch `feature/engenharia-inteligente`:
 - entrada de dados para os dois modos e dois níveis;
 - cadastro de geologia, geometria, perfuração, histórico e custos;
 - cálculo de completude e indicadores econômicos básicos com dados informados;
@@ -88,6 +105,9 @@ Ainda pendente:
 - catálogo técnico de bits/equipamentos com dados de fabricantes;
 - análise de fragmentação e calibração com resultados de campo;
 - relatório PDF com layout documental definitivo;
-- testes automatizados, revisão de integração e testes em dispositivos.
+- validação técnica dos catálogos e inclusão de fontes confiáveis de fabricante/equipamento;
+- biblioteca persistente de cadastros compartilhados por projeto/cliente, com permissões adequadas;
+- relatório PDF com layout documental definitivo;
+- testes funcionais em dispositivos e validação com usuários.
 
 A primeira entrega não prescreve malha, bit, carga ou sequência operacional. A implementação desses componentes depende de especificação técnica, fontes verificadas, testes e validação por profissional habilitado.
