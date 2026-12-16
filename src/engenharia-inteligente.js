@@ -215,11 +215,11 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada"])},
     {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(["bancada"])},
     {key:"maciço",label:"Condição do maciço",value:data.maciço,required:true,source:sourceFor(["bancada"])},
-    {key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,unit:"m",source:sourceFor(["bancada"])},
-    {key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,unit:"m",source:sourceFor(["bancada"])},
-    {key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,unit:"m",source:sourceFor(["bancada"])},
+    {key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
+    {key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
+    {key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
     {key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",source:sourceFor(["perfuracao","qualidade"])},
-    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",source:sourceFor(["perfuracao","qualidade"])},
+    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao","qualidade"])},
     {key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada",source:sourceFor(["posDetonacao"])},
     {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(["posDetonacao","qualidade","sismografia"])},
     {key:"responsavel",label:"Responsável pela análise",value:data.responsavel,required:true,source:"Informado no formulário"}
@@ -235,6 +235,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   modelStatus.innerHTML=ENGINEERING_MODELS.map(model=>`<div class="ei-model-row"><span><strong>${esc(model.name)}</strong><br><small>${esc(model.domain)}</small></span><b class="ei-warn">Não implementado</b></div>`).join("");
   const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
+   const qualityAssessment=updateEngineeringReadiness();
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
    updateEngineeringReadiness();
@@ -263,7 +264,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ["Custos",total>0&&tons>0]
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
-   const report={...data,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
+   const report={...data,qualidadeDados:qualityAssessment,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
@@ -271,6 +272,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <div class="ei-result-grid"><div class="ei-metric"><small>Completude dos dados</small><strong>${percent}%</strong></div><div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"Não calculável"}</strong></div></div>
     <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
+    <h3>Qualidade e rastreabilidade dos dados</h3><p>Estado: <strong>${qualityAssessment.readiness==="insuficiente"?"Dados insuficientes":qualityAssessment.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão"}</strong>. Campos obrigatórios registrados: ${qualityAssessment.completeRequired}/${qualityAssessment.required}. Pendências bloqueantes: ${qualityAssessment.blockingCount}. A avaliação verifica preenchimento, unidade e origem declarada; não certifica a veracidade das medições.</p>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
     <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
