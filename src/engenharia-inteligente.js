@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -49,6 +49,15 @@ function renderDataProvenance(quality={}) {
  const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade pendente",invalid:"Valor inválido",source_unverified:"Origem pendente"};
  if(!items.length)return '<p>Nenhum campo foi incluído na matriz de rastreabilidade.</p>';
  return '<h3>Matriz de rastreabilidade por campo</h3><p>Valores e metadados reproduzidos conforme o cadastro disponível. Campos não registrados permanecem identificados como pendentes; o sistema não presume unidade, método, data, responsável ou origem.</p><div class="ei-table-wrap"><table><thead><tr><th>Campo</th><th>Valor</th><th>Unidade</th><th>Origem declarada</th><th>Tipo de origem</th><th>Método</th><th>Data</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+items.map(item=>'<tr><td>'+esc(item.label)+'</td><td>'+esc(item.valuePresent?item.value:'—')+'</td><td>'+esc(item.unit||'—')+'</td><td>'+esc(item.source||'Não informada')+'</td><td>'+esc(item.sourceType||'Não informado')+'</td><td>'+esc(item.method||'Não informado')+'</td><td>'+esc(item.capturedAt||'Não informada')+'</td><td>'+esc(item.responsible||'Não informado')+'</td><td>'+esc(labels[item.status]||item.status)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+
+function renderEngineeringAudit(audit={}) {
+ const findings=Array.isArray(audit.findings)?audit.findings:[];
+ const grouped=new Map();
+ findings.forEach(item=>{if(!grouped.has(item.category))grouped.set(item.category,[]);grouped.get(item.category).push(item);});
+ const groups=[...grouped.entries()].map(([category,items])=>'<h4>'+esc(category)+' ('+items.length+')</h4><ul>'+items.map(item=>'<li><strong>'+esc(item.title)+'</strong> — '+esc(item.detail)+(item.reference?' · referência: '+esc(item.reference):'')+'</li>').join('')+'</ul>').join('');
+ const status=audit.status==='pendencias_de_dados'?'Pendências de dados para conferência':audit.status==='revisao_humana_necessaria'?'Revisão humana necessária':'Nenhum alerta identificado nesta verificação';
+ return '<h3>Painel de auditoria e integridade dos dados</h3><p><strong>'+esc(status)+'</strong> · '+(audit.totalFindings||0)+' ocorrência(s) · '+(audit.attentionCount||0)+' pendência(s) de dados · '+(audit.reviewCount||0)+' item(ns) para revisão.</p>'+(groups||'<p>Nenhuma ocorrência foi identificada pelas verificações disponíveis.</p>')+'<div class="ei-notice"><strong>Limite da auditoria:</strong> '+esc(audit.note||'Conferência humana necessária.')+' Nenhuma informação é corrigida ou descartada automaticamente.</div>';
 }
 function renderGeologicalHistory(history={}) {
  const groups=Array.isArray(history.groups)?history.groups:[];
@@ -356,6 +365,14 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    if(!fragmentationValidation.valid){validationBox.innerHTML=`<div class="ei-notice" role="alert"><strong>Revise a medição de fragmentação:</strong><ul>${fragmentationValidation.errors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`;validationBox.scrollIntoView({behavior:"smooth",block:"center"});return;}
    const integracaoDados=montarIntegracaoDados();
    const qualityAssessment=updateEngineeringReadiness();
+   const auditAssessment=summarizeEngineeringAudit({
+    quality:qualityAssessment,
+    operationalEvents:integracaoDados.historicoEventos,
+    geologicalHistory:integracaoDados.historicoGeologico,
+    vibrationHistory:integracaoDados.historicoSismografia,
+    blastOutcomeHistory:integracaoDados.historicoPosDetonacao,
+    economicHistory:integracaoDados.historicoEconomico
+   });
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,currentPerTon:atualPorTonelada,alternativePerTon:alternativaPorTonelada,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
    const dims=["altura","extensao","largura"];
@@ -385,6 +402,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
     ${renderDataProvenance(qualityAssessment)}
+    ${renderEngineeringAudit(auditAssessment)}
     <h3>Qualidade e rastreabilidade dos dados</h3><p>Estado: <strong>${qualityAssessment.readiness==="insuficiente"?"Dados insuficientes":qualityAssessment.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão"}</strong>. Campos obrigatórios registrados: ${qualityAssessment.completeRequired}/${qualityAssessment.required}. Pendências bloqueantes: ${qualityAssessment.blockingCount}. A avaliação verifica preenchimento, unidade e origem declarada; não certifica a veracidade das medições.</p>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
     <h3>Caracterização geológica e geomecânica observada</h3><p>${geomechanicalValidation.hasCharacterization?"Alteração: "+esc(data.alteracaoRocha||"Não informada")+". Água: "+esc(data.condicaoAguaGeomecanica||"Não informada")+". Estruturas: "+esc(data.tipoDescontinuidade||"Não informadas")+". RQD: "+esc(data.rqdObservado||"—")+"%. UCS: "+esc(data.ucsObservada||"—")+" MPa. Espaçamento: "+esc(data.espacamentoDescontinuidades||"—")+" m. Persistência: "+esc(data.persistenciaDescontinuidades||"—")+" m. Abertura: "+esc(data.aberturaDescontinuidades||"—")+" mm. Mergulho: "+esc(data.mergulhoDescontinuidades||"—")+"°. Direção: "+esc(data.direcaoMergulho||"—")+"°. Preenchimento: "+esc(data.preenchimentoDescontinuidades||"Não informado")+". Método: "+esc(data.metodoCaracterizacao||"Não informado")+". Data: "+esc(data.dataCaracterizacao||"Não informada")+". Fonte: "+esc(data.fonteCaracterizacao||"Não informada")+".":"Nenhuma caracterização geomecânica complementar registrada."} O sistema não calcula RMR, Q, GSI ou outra classificação nesta etapa.</p>\n    <h3>Fragmentação observada</h3><p>${fragmentationValidation.hasMeasurement?"Método: "+esc(data.metodoMedicaoFragmentacao||"Não informado")+". D10: "+esc(data.d10Observado||"—")+" mm; D50: "+esc(data.d50Observado||"—")+" mm; D80: "+esc(data.d80Observado||"—")+" mm. Finos: "+esc(data.percentualFinosObservado||"—")+"%; matacões: "+esc(data.percentualMatacoesObservado||"—")+"%. Amostras: "+esc(data.amostrasFragmentacao||"Não informado")+". Fonte: "+esc(data.fonteMedicaoFragmentacao||"Não informada")+".":"Nenhuma medição granulométrica quantitativa registrada."}</p>\n    <h3>Integração com perfuração e monitoramento sismográfico</h3>

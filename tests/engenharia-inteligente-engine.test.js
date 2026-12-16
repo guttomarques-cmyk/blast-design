@@ -393,3 +393,44 @@ test("matriz de qualidade preserva valor, unidade e metadados de origem sem inve
   assert.equal(result.items[1].unit,null);
   assert.equal(result.items[1].status,"source_unverified");
 });
+
+ 
+test("consolida alertas de qualidade, vínculo e identidade sem alterar os registros", async () => {
+  const { summarizeEngineeringAudit } = await import("../src/engenharia-inteligente-engine.js");
+  const audit = summarizeEngineeringAudit({
+    quality: { items: [
+      { key: "altura", label: "Altura", section: "Geometria", status: "missing_unit" },
+      { key: "litologia", label: "Litologia", section: "Geologia", status: "source_unverified" },
+      { key: "agua", label: "Água", section: "Geologia", status: "complete" }
+    ] },
+    operationalEvents: {
+      unlinked: [{ module: "Perfuração", reason: "Data ausente", id: "d-1" }],
+      identityReviewGroups: [{ bancada: "B-01", date: "2026-12-01", lithologyVariants: ["Basalto", "Arenito"] }],
+      benchIdentityReviewGroups: [],
+      repeatedModuleGroups: [{ bancada: "B-02", date: "2026-12-02", repeatedModules: ["Pós-Detonação"] }]
+    },
+    geologicalHistory: {
+      groups: [{ bancada: "B-03", divergences: [{ fromDate: "2026-01-01", toDate: "2026-02-01", differences: [{ label: "Fraturas" }] }], repeatedDates: ["2026-02-01"], undatedRecords: 1 }],
+      ungrouped: [{ index: 4, id: "g-5" }]
+    },
+    vibrationHistory: { warnings: ["Distâncias variáveis."] },
+    blastOutcomeHistory: { warnings: [] },
+    economicHistory: { warnings: [] }
+  });
+  assert.equal(audit.totalFindings, 10);
+  assert.equal(audit.attentionCount, 1);
+  assert.equal(audit.reviewCount, 9);
+  assert.equal(audit.status, "pendencias_de_dados");
+  assert.ok(audit.findings.some(item => item.code === "lithology_variation"));
+  assert.ok(audit.findings.some(item => item.code === "geological_divergence"));
+  assert.match(audit.note, /não corrige/i);
+});
+
+test("auditoria sem alertas retorna estado informativo sem inventar ocorrências", async () => {
+  const { summarizeEngineeringAudit } = await import("../src/engenharia-inteligente-engine.js");
+  const audit = summarizeEngineeringAudit({});
+  assert.equal(audit.totalFindings, 0);
+  assert.equal(audit.attentionCount, 0);
+  assert.equal(audit.reviewCount, 0);
+  assert.equal(audit.status, "sem_alertas_identificados");
+});

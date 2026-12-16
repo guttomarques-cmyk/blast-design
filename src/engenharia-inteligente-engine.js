@@ -270,6 +270,98 @@ export function summarizeVibrationHistory(records = []) {
 }
 
 
+
+/**
+ * Consolida alertas de qualidade, vínculo e identidade para revisão humana.
+ * Não altera registros, não deduplica e não emite aprovação operacional.
+ */
+export function summarizeEngineeringAudit({
+  quality = {}, operationalEvents = {}, geologicalHistory = {},
+  vibrationHistory = {}, blastOutcomeHistory = {}, economicHistory = {}
+} = {}) {
+  const findings = [];
+  const add = (category, severity, code, title, detail, reference = null) =>
+    findings.push({ category, severity, code, title, detail, reference });
+
+  for (const item of Array.isArray(quality.items) ? quality.items : []) {
+    if (item.status === "complete") continue;
+    const severity = ["missing_required", "missing_unit", "invalid"].includes(item.status) ? "attention" : "review";
+    const labels = {
+      missing_required: "Campo obrigatório ausente",
+      missing_optional: "Campo opcional não informado",
+      missing_unit: "Unidade pendente",
+      invalid: "Valor reprovado na validação declarada",
+      source_unverified: "Origem não documentada"
+    };
+    add("Qualidade dos dados", severity, item.status,
+      labels[item.status] || "Campo pendente",
+      (item.label || item.key || "Campo sem identificação") + " · seção: " + (item.section || "Geral"),
+      item.key || null);
+  }
+
+  for (const item of Array.isArray(operationalEvents.unlinked) ? operationalEvents.unlinked : []) {
+    add("Vínculo entre módulos", "review", "record_unlinked",
+      "Registro sem vínculo de evento",
+      (item.module || "Módulo não identificado") + " · " + (item.reason || "Identificação incompleta"),
+      item.id || null);
+  }
+  for (const group of Array.isArray(operationalEvents.identityReviewGroups) ? operationalEvents.identityReviewGroups : []) {
+    add("Identidade dos registros", "review", "lithology_variation",
+      "Divergência de litologia no mesmo evento",
+      group.bancada + " · " + group.date + " · " + group.lithologyVariants.join(" / "));
+  }
+  for (const group of Array.isArray(operationalEvents.benchIdentityReviewGroups) ? operationalEvents.benchIdentityReviewGroups : []) {
+    add("Identidade dos registros", "review", "bench_label_variation",
+      "Variação na grafia da bancada",
+      group.date + " · " + group.benchLabelVariants.join(" / "));
+  }
+  for (const group of Array.isArray(operationalEvents.repeatedModuleGroups) ? operationalEvents.repeatedModuleGroups : []) {
+    add("Duplicidade para conferência", "review", "repeated_module_records",
+      "Mais de um registro do mesmo módulo no evento",
+      group.bancada + " · " + group.date + " · " + group.repeatedModules.join(", "));
+  }
+
+  for (const group of Array.isArray(geologicalHistory.groups) ? geologicalHistory.groups : []) {
+    for (const divergence of group.divergences || []) {
+      add("Histórico geológico", "review", "geological_divergence",
+        "Caracterizações com diferenças registradas",
+        group.bancada + " · " + divergence.fromDate + " → " + divergence.toDate + " · " +
+          divergence.differences.map(item => item.label).join(", "));
+    }
+    for (const date of group.repeatedDates || []) {
+      add("Histórico geológico", "review", "repeated_geological_date",
+        "Mais de uma ficha geológica na mesma data", group.bancada + " · " + date);
+    }
+    if (group.undatedRecords) add("Histórico geológico", "review", "undated_geological_record",
+      "Caracterização sem data", group.bancada + " · " + group.undatedRecords + " registro(s)");
+  }
+  for (const item of Array.isArray(geologicalHistory.ungrouped) ? geologicalHistory.ungrouped : []) {
+    add("Histórico geológico", "review", "geological_record_without_bench",
+      "Caracterização sem identificação de bancada", item.id || "Registro #" + (item.index + 1));
+  }
+
+  for (const warning of Array.isArray(vibrationHistory.warnings) ? vibrationHistory.warnings : []) {
+    add("Sismografia", "review", "vibration_history_warning", "Conferência da série sismográfica", warning);
+  }
+  for (const warning of Array.isArray(blastOutcomeHistory.warnings) ? blastOutcomeHistory.warnings : []) {
+    add("Pós-detonação", "review", "blast_history_warning", "Limite da comparação histórica", warning);
+  }
+  for (const warning of Array.isArray(economicHistory.warnings) ? economicHistory.warnings : []) {
+    add("Histórico econômico", "review", "economic_history_warning", "Conferência da base econômica", warning);
+  }
+
+  const attentionCount = findings.filter(item => item.severity === "attention").length;
+  const reviewCount = findings.filter(item => item.severity === "review").length;
+  return {
+    findings,
+    totalFindings: findings.length,
+    attentionCount,
+    reviewCount,
+    status: attentionCount ? "pendencias_de_dados" : reviewCount ? "revisao_humana_necessaria" : "sem_alertas_identificados",
+    note: "Auditoria descritiva para conferência humana. Não corrige, exclui, deduplica ou aprova registros e não autoriza execução operacional."
+  };
+}
+
 /** Metadados de controle documental; não equivalem a assinatura ou autorização operacional. */
 export function createDocumentControl(data = {}, generatedAt = new Date().toISOString()) {
   const allowedStatuses = ["Não revisado", "Em revisão", "Revisado — sem aprovação operacional"];
