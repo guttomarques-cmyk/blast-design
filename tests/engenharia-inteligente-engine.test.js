@@ -40,3 +40,23 @@ test("compara somente cenários com bases econômicas iguais", () => {
   assert.equal(compareScenarioBasis(basis,{...basis}).comparable,true);
   assert.equal(compareScenarioBasis(basis,{...basis,period:"2026-02"}).comparable,false);
 });
+
+test("valida percentis granulométricos medidos em ordem crescente", async () => {
+  const { validateFragmentationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
+  assert.equal(validateFragmentationMeasurement({
+    metodoMedicaoFragmentacao:"Peneiramento",
+    d10Observado:12,d50Observado:45,d80Observado:90,
+    percentualFinosObservado:8,percentualMatacoesObservado:4
+  }).valid,true);
+});
+
+test("rejeita percentis fora de ordem e percentuais impossíveis", async () => {
+  const { validateFragmentationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
+  const result = validateFragmentationMeasurement({
+    metodoMedicaoFragmentacao:"Análise de imagem",
+    d10Observado:50,d50Observado:30,d80Observado:20,
+    percentualFinosObservado:70,percentualMatacoesObservado:40
+  });
+  assert.equal(result.valid,false);
+  assert.ok(result.errors.length>=2);
+});
