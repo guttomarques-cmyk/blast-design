@@ -116,7 +116,7 @@ begin
   end if;
   if v_invite.expires_at <= now() then
     update public.bd_organization_invitations set status='expired' where id=v_invite.id;
-    raise exception 'Este convite expirou. Solicite um novo convite.';
+    return null;
   end if;
   if lower(v_invite.email) <> v_email then
     raise exception 'O convite foi enviado para outro endereço de e-mail.';
