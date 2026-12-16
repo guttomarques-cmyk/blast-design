@@ -405,7 +405,7 @@ function montarSecoesDosModulos(){
  const rotulos={nome:"Nome do projeto",cliente:"Cliente",unidade:"Unidade/pedreira",responsavel:"Responsável técnico",data:"Data",descricao:"Descrição",codigo:"Código da bancada",projeto:"Projeto relacionado",altura:"Altura (m)",material:"Material rochoso",frente:"Identificação da frente",observacoes:"Observações",bancada:"Bancada relacionada",equipamento:"Equipamento/perfuratriz",diametro:"Diâmetro (pol.)",profundidade:"Profundidade (m)",quantidade:"Quantidade de furos",produto:"Produto/material",funcao:"Função",contato:"Contato",permissao:"Perfil/permissão",largura:"Largura da frente (m)",comprimento:"Comprimento (m)",empresa:"Empresa/unidade padrão"};
  const escapar=s=>esc(s).replace(/\\n/g,"<br>");
  return nomes.map(nome=>{
-  let itens=[];try{itens=JSON.parse(bdStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome)||"[]")}catch{}
+  let itens=[];try{const chaveRegistros="blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+(organizacaoCroquiId||"pessoal")+"-"+nome;let bruto=bdStorage.getItem(chaveRegistros);if(!bruto&&!organizacaoCroquiId)bruto=bdStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome);itens=JSON.parse(bruto||"[]")}catch{}
   if(!itens.length)return "";
   const registros=itens.map((item,i)=>{
    const linhas=Object.entries(item).filter(([k,v])=>k!=="fotos"&&v!==""&&v!==null&&v!==undefined).map(([k,v])=>"<tr><th>"+esc(rotulos[k]||k)+"</th><td>"+escapar(v)+"</td></tr>").join("");
