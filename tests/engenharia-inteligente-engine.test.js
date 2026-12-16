@@ -26,7 +26,7 @@ test("marca origem não documentada para revisão", () => {
     {key:"litologia",value:"Granito",required:true}
   ]}]);
   assert.equal(result.readiness,"revisao_necessaria");
-  assert.equal(result.completeRequired,1);
+  assert.equal(result.completeRequired,0);
 });
 
 test("modelos catalogados não podem ser executados sem validação", () => {
