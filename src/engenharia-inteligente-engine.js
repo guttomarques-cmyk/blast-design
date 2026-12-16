@@ -261,3 +261,21 @@ export function summarizeVibrationHistory(records = []) {
   if (measured.some(item => item.validation.warnings.length)) warnings.push('Há medições com metadados de calibração ou rastreabilidade incompletos.');
   return { totalRecords: source.length, measuredRecords: measured.length, excludedRecords: source.length - measured.length, ppv: { min: ppv.length ? Math.min(...ppv) : null, average: average(ppv), median, max: ppv.length ? Math.max(...ppv) : null }, frequency: { min: frequency.length ? Math.min(...frequency) : null, max: frequency.length ? Math.max(...frequency) : null }, distance: { min: distance.length ? Math.min(...distance) : null, max: distance.length ? Math.max(...distance) : null }, monitoringPoints: points, equipmentModels: equipment, warnings, descriptiveOnly: true };
 }
+
+
+/** Metadados de controle documental; não equivalem a assinatura ou autorização operacional. */
+export function createDocumentControl(data = {}, generatedAt = new Date().toISOString()) {
+  const allowedStatuses = ["Não revisado", "Em revisão", "Revisado — sem aprovação operacional"];
+  const requestedStatus = String(data.statusRevisao || "Não revisado").trim();
+  const status = allowedStatuses.includes(requestedStatus) ? requestedStatus : "Não revisado";
+  return {
+    documentVersion: "1.0",
+    revision: 1,
+    createdAt: generatedAt,
+    responsible: String(data.responsavel || "").trim(),
+    reviewer: String(data.revisorTecnico || "").trim(),
+    reviewStatus: status,
+    reviewReference: String(data.referenciaRevisao || "").trim(),
+    auditTrail: [{ event: "Relatório gerado", actor: String(data.responsavel || "").trim() || "Não identificado", timestamp: generatedAt }]
+  };
+}
