@@ -332,3 +332,45 @@ test("sinaliza variações de grafia da bancada sem corrigir o identificador ori
   assert.equal(result.eventGroups[0].records[1].bancadaOriginal, "b-05");
   assert.equal(result.descriptiveOnly, true);
 });
+
+test("organiza caracterizações geológicas por bancada e preserva datas e divergências", async () => {
+  const { summarizeGeologicalHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const summary = summarizeGeologicalHistory([
+    {_id:"g1",codigo:"B-01",data:"2026-01-10",material:"Basalto",fraturas:"Poucas",agua:"Seca"},
+    {_id:"g2",codigo:"b-01",data:"2026-02-10",material:"Basalto",fraturas:"Intensas",agua:"Úmida"},
+    {_id:"g3",codigo:"B-02",data:"2026-02-12",material:"Granito"},
+    {_id:"g4",data:"2026-02-13",material:"Arenito"},
+    {_id:"g5",codigo:"B-03",material:"Calcário"}
+  ]);
+  assert.equal(summary.totalRecords,5);
+  assert.equal(summary.recordsWithCharacterization,5);
+  assert.equal(summary.groups.length,3);
+  const bench=summary.groups.find(group=>group.bancada==="B-01");
+  assert.equal(bench.records.length,2);
+  assert.equal(bench.divergences.length,1);
+  assert.deepEqual(bench.divergences[0].differences.map(item=>item.key),["fraturas","agua"]);
+  assert.equal(bench.records[0].id,"g1");
+  assert.equal(summary.ungrouped.length,1);
+  assert.equal(summary.descriptiveOnly,true);
+  assert.ok(summary.warnings.some(item=>item.includes("proximidade de datas")));
+});
+
+test("não infere divergências geológicas quando falta data ou há fichas na mesma data", async () => {
+  const { summarizeGeologicalHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const summary=summarizeGeologicalHistory([
+    {codigo:"B-10",data:"2026-03-01",material:"Basalto"},
+    {codigo:"B-10",data:"2026-03-01",material:"Granito"},
+    {codigo:"B-10",material:"Arenito"}
+  ]);
+  assert.equal(summary.groups[0].divergences.length,0);
+  assert.deepEqual(summary.groups[0].repeatedDates,["2026-03-01"]);
+  assert.equal(summary.groups[0].undatedRecords,1);
+});
+
+test("histórico geológico vazio não cria classificação nem comparações", async () => {
+  const { summarizeGeologicalHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const summary=summarizeGeologicalHistory([]);
+  assert.equal(summary.totalRecords,0);
+  assert.equal(summary.groups.length,0);
+  assert.equal(summary.descriptiveOnly,true);
+});
