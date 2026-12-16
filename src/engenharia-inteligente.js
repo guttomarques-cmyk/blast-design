@@ -233,7 +233,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   };
   const modelStatus=app.querySelector("#ei-model-status");
   modelStatus.innerHTML=ENGINEERING_MODELS.map(model=>`<div class="ei-model-row"><span><strong>${esc(model.name)}</strong><br><small>${esc(model.domain)}</small></span><b class="ei-warn">Não implementado</b></div>`).join("");
-  const updateCosts()=>{
+  const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
