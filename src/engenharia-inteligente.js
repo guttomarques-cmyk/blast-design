@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -108,7 +108,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    </section><form id="ei-form">
     <section class="ei-panel"><h2>Dados próprios da análise</h2><p>A identificação da bancada, sua caracterização, geometria, execução da perfuração, resultados pós-detonação, medições sismográficas e custos são consultados nos módulos de origem acima. Aqui ficam somente os dados específicos da avaliação de engenharia e os parâmetros complementares que ainda não possuem cadastro próprio.</p><div class="ei-form-grid">
      ${field("responsavel","Responsável pela análise")}${select("objetivo","Objetivo principal",opts("objetivo",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"]))}${field("malhaAtual","Identificação da referência de malha / croqui")}${fieldList("bitAtual","Bit — fabricante e modelo",opts("bit",["Epiroc","Sandvik","Mincon","Rockmore","Outro / informar"]))}${select("metodoFuracao","Método de perfuração complementar",opts("metodo_furacao",DRILLING.method))}${select("condicaoFuracao","Condição da furação complementar",opts("condicao_furacao",DRILLING.condition))}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}
-    </div></section>
+     ${field("revisorTecnico","Revisor técnico (se aplicável)")}
+     ${select("statusRevisao","Situação da revisão",["Não revisado","Em revisão","Revisado — sem aprovação operacional"])}
+     ${field("referenciaRevisao","Referência / observação da revisão")}
+    </div><p>O estado “Revisado” é um registro documental e não representa aprovação operacional, assinatura digital ou autorização de execução.</p></section>
     <section class="ei-panel"><h2>Caracterização geológica e geomecânica</h2><p>Registre observações e resultados de ensaios existentes. Os valores não são estimados pelo sistema e não geram classificação geomecânica automática. Informe método e fonte documental sempre que houver dados.</p><div class="ei-form-grid">
      ${select("alteracaoRocha","Grau de alteração",["Sã / pouco alterada","Levemente alterada","Moderadamente alterada","Muito alterada","Decomposta","Não avaliada"])}
      ${select("condicaoAguaGeomecanica","Condição de água observada",["Seca","Úmida","Infiltração","Fluxo localizado","Água acumulada","Não avaliada"])}
@@ -346,11 +349,18 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ["Custos",total>0&&tons>0]
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
-   const report={...data,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
+   const documentControl=createDocumentControl(data,new Date().toISOString());
+   const report={...data,controleDocumental:documentControl,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:documentControl.createdAt,custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
    out.innerHTML=`<div class="app-section-heading"><div><span class="app-eyebrow">RESULTADO DA ANÁLISE</span><h2>Relatório preliminar — ${esc(data.bancada||data.projeto||"Sem identificação")}</h2><p>${modo==="embocamento"?"Embocamento · sem histórico consolidado":"Bancada em operação"} · ${nivel==="avancado"?"Modo avançado":"Modo simplificado"}</p></div><span class="app-status-tag">${percent}% dos grupos de dados preenchidos</span></div>
+    <h3>Governança e controle documental</h3>
+    <p>Documento v${documentControl.documentVersion} · Revisão ${documentControl.revision} · Identificador: ${esc(report._id)}.</p>
+    <p>Responsável pela análise: ${esc(documentControl.responsible||"Não informado")}. Revisor técnico: ${esc(documentControl.reviewer||"Não informado")}. Situação: <strong>${esc(documentControl.reviewStatus)}</strong>.</p>
+    <p>Referência da revisão: ${esc(documentControl.reviewReference||"Não informada")}. Registro inicial: ${new Date(documentControl.createdAt).toLocaleString("pt-BR")}.</p>
+    <p>Trilha de auditoria: ${documentControl.auditTrail.map(item=>esc(item.event)+" — "+esc(item.actor||"Não identificado")+" — "+new Date(item.timestamp).toLocaleString("pt-BR")).join("; ")}.</p>
+    <p>Este controle não equivale a assinatura digital, validação independente ou autorização operacional.</p>
     <div class="ei-result-grid"><div class="ei-metric"><small>Completude dos dados</small><strong>${percent}%</strong></div><div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"Não calculável"}</strong></div></div>
     <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
@@ -373,7 +383,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    out.querySelector("#ei-print").onclick=()=>window.print();
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
     const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
-    try{await salvarRegistro(report);button.textContent="Análise salva";}catch(error){button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
+    const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};documentControl.auditTrail.push(saveEvent);try{await salvarRegistro(report);button.textContent="Análise salva";}catch(error){documentControl.auditTrail.pop();button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
    };
   };
   const historyEl=app.querySelector("#ei-history");
