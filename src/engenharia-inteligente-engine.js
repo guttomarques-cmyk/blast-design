@@ -137,3 +137,34 @@ export function validateFragmentationMeasurement(data = {}) {
     errors.push("Informe o método utilizado para obter os dados de fragmentação.");
   return { hasMeasurement: true, valid: errors.length === 0, errors };
 }
+
+
+/**
+ * Consistência de dados geológicos/geomecânicos observados.
+ * Não calcula classes geomecânicas nem recomenda parâmetros operacionais.
+ */
+export function validateGeomechanicalCharacterization(data = {}) {
+  const errors = [];
+  const fields = [
+    ["rqdObservado", "RQD", 0, 100],
+    ["ucsObservada", "Resistência à compressão uniaxial", 0, Infinity],
+    ["espacamentoDescontinuidades", "Espaçamento entre descontinuidades", 0, Infinity],
+    ["persistenciaDescontinuidades", "Persistência das descontinuidades", 0, Infinity],
+    ["aberturaDescontinuidades", "Abertura das descontinuidades", 0, Infinity],
+    ["mergulhoDescontinuidades", "Mergulho", 0, 90],
+    ["direcaoMergulho", "Direção do mergulho", 0, 360]
+  ];
+  const supplied = fields.filter(([key]) => hasValue(data[key]));
+  for (const [key, label, min, max] of supplied) {
+    const value = Number(data[key]);
+    if (!Number.isFinite(value) || value < min || value > max || (min === 0 && key !== "rqdObservado" && value === 0))
+      errors.push(label + ": valor fora da faixa válida ou unidade incorreta.");
+  }
+  const hasAny = supplied.length > 0 ||
+    ["alteracaoRocha","condicaoAguaGeomecanica","tipoDescontinuidade","preenchimentoDescontinuidades"].some(key=>hasValue(data[key]));
+  if (hasAny && !hasValue(data.metodoCaracterizacao))
+    errors.push("Informe o método de caracterização geológica/geomecânica.");
+  if (hasAny && !hasValue(data.fonteCaracterizacao))
+    errors.push("Informe a fonte documental ou registro de campo da caracterização.");
+  return { hasCharacterization: hasAny, valid: errors.length === 0, errors };
+}
