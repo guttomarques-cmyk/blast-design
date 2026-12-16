@@ -11,6 +11,7 @@ const CATEGORIAS = {
 let chaveCroquiAtiva = "blast-design-croqui";
 let chaveHistoricoCroquiAtiva = "blast-design-croqui-historico";
 let usuarioCroquiId = null;
+let organizacaoCroquiId = null;
 let projetoCroquiId = null;
 let sincronizacaoCroquiTimer = null;
 let listenerReconexaoCroqui = false;
@@ -404,7 +405,7 @@ function montarSecoesDosModulos(){
  const rotulos={nome:"Nome do projeto",cliente:"Cliente",unidade:"Unidade/pedreira",responsavel:"Responsável técnico",data:"Data",descricao:"Descrição",codigo:"Código da bancada",projeto:"Projeto relacionado",altura:"Altura (m)",material:"Material rochoso",frente:"Identificação da frente",observacoes:"Observações",bancada:"Bancada relacionada",equipamento:"Equipamento/perfuratriz",diametro:"Diâmetro (pol.)",profundidade:"Profundidade (m)",quantidade:"Quantidade de furos",produto:"Produto/material",funcao:"Função",contato:"Contato",permissao:"Perfil/permissão",largura:"Largura da frente (m)",comprimento:"Comprimento (m)",empresa:"Empresa/unidade padrão"};
  const escapar=s=>esc(s).replace(/\\n/g,"<br>");
  return nomes.map(nome=>{
-  let itens=[];try{itens=JSON.parse(bdStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome)||"[]")}catch{}
+  let itens=[];try{const chaveRegistros="blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+(organizacaoCroquiId||"pessoal")+"-"+nome;let bruto=bdStorage.getItem(chaveRegistros);if(!bruto&&!organizacaoCroquiId)bruto=bdStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome);itens=JSON.parse(bruto||"[]")}catch{}
   if(!itens.length)return "";
   const registros=itens.map((item,i)=>{
    const linhas=Object.entries(item).filter(([k,v])=>k!=="fotos"&&v!==""&&v!==null&&v!==undefined).map(([k,v])=>"<tr><th>"+esc(rotulos[k]||k)+"</th><td>"+escapar(v)+"</td></tr>").join("");
@@ -460,21 +461,32 @@ export function telaCroqui() {
  `;
 }
 
-export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
+export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null, organizacaoId=null, somenteLeitura=false) {
  usuarioCroquiId=usuarioId||"local";
+ organizacaoCroquiId=organizacaoId||null;
  projetoCroquiId=projetoId||null;
  const legadoCroqui=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
  const legadoHistorico=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
- chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
- chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ const chaveUsuarioAnterior="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ const chaveHistoricoUsuarioAnterior="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(organizacaoCroquiId||"pessoal")+"-"+(projetoId||"geral");
+ chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(organizacaoCroquiId||"pessoal")+"-"+(projetoId||"geral");
  const legacyOwnerKey="blast-design-croqui-legacy-owner";
  const legacyOwner=bdStorage.getItem(legacyOwnerKey);
- if((!legacyOwner||legacyOwner===usuarioCroquiId)&&!bdStorage.getItem(chaveCroquiAtiva)){
-  const old=bdStorage.getItem(legadoCroqui);
-  if(old){bdStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);bdStorage.setItem(chaveCroquiAtiva,old);}
-  const oldHistory=bdStorage.getItem(legadoHistorico);
-  if(oldHistory){bdStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);bdStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
-  if(!legacyOwner)bdStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+ if(!bdStorage.getItem(chaveCroquiAtiva)){
+  if(!organizacaoCroquiId){
+   const oldUser=bdStorage.getItem(chaveUsuarioAnterior);
+   const oldUserHistory=bdStorage.getItem(chaveHistoricoUsuarioAnterior);
+   if(oldUser)bdStorage.setItem(chaveCroquiAtiva,oldUser);
+   if(oldUserHistory)bdStorage.setItem(chaveHistoricoCroquiAtiva,oldUserHistory);
+  }
+  if(!bdStorage.getItem(chaveCroquiAtiva)&&!organizacaoCroquiId&&(!legacyOwner||legacyOwner===usuarioCroquiId)){
+   const old=bdStorage.getItem(legadoCroqui);
+   if(old){bdStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);bdStorage.setItem(chaveCroquiAtiva,old);}
+   const oldHistory=bdStorage.getItem(legadoHistorico);
+   if(oldHistory){bdStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);bdStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
+   if(!legacyOwner)bdStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+  }
  }
  await carregarCroquiNuvem();
  if(!listenerReconexaoCroqui){window.addEventListener("online",()=>{sincronizarCroquiNuvem();});listenerReconexaoCroqui=true;}
@@ -571,4 +583,10 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
  const salvo=bdStorage.getItem(chaveCroquiAtiva);
  if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];croquiLimpo=d.croquiLimpo===true;linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];if(desenho.length&&desenho[0]&&typeof desenho[0].x==="number")desenho=[desenho];desenhoAtual=[];fotoBancada=d.fotoBancada||"";fotosCarregamento=Array.isArray(d.fotosCarregamento)?d.fotosCarregamento:[];itensExplosivos=Array.isArray(d.itensExplosivos)?d.itensExplosivos:[];if(!itensExplosivos.length&&d.campos?.["produto-explosivo"]){itensExplosivos.push({nome:d.campos["produto-explosivo"],unidade:"kg",quantidade:Number(d.campos["massa-explosivo"])||0});}renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
  renderizarHistorico();renderizarEditorCategorias();renderizarFotoBancada();renderizarFotosCarregamento();renderizarItensExplosivos();atualizarMassaExplosivo();renderizar();
+ if(somenteLeitura){
+  const permitidos=new Set(["voltar-painel","imprimir","exportar-json","zoom-mais","zoom-menos","girar-esquerda","girar-direita","zoom3d-mais","zoom3d-menos","resetar-3d"]);
+  document.querySelectorAll("#app button").forEach(botao=>{if(!permitidos.has(botao.id)&&!botao.hasAttribute("data-view"))botao.hidden=true;});
+  document.querySelectorAll("#app input,#app select,#app textarea").forEach(campo=>campo.disabled=true);
+  const planta=document.getElementById("planta-furos");if(planta){planta.onpointerdown=null;planta.onpointermove=null;planta.onpointerup=null;planta.style.cursor="default";}
+ }
 }
