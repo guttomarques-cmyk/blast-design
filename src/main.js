@@ -597,14 +597,26 @@ async function abrirEmpresas(){
   const admin=["owner","admin"].includes(membro?.role);
   const members=await supabase.from("bd_organization_members").select("user_id,role,status,created_at").eq("organization_id",organizacaoAtiva.id).order("created_at");
   if(members.error){team.textContent="Não foi possível consultar a equipe: "+members.error.message;return;}
-  const memberHtml=members.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Conta vinculada</th><th>Função</th><th>Situação</th></tr></thead><tbody>${members.data.map(x=>`<tr><td>${esc(x.user_id.slice(0,8))}…</td><td>${esc(x.role)}</td><td>${esc(x.status==="active"?"Ativo":x.status)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum colaborador vinculado.</p>';
+  const memberHtml=members.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Conta vinculada</th><th>Função</th><th>Situação</th>${admin?"<th>Ações</th>":""}</tr></thead><tbody>${members.data.map(x=>{const canRemove=admin&&x.role!=="owner"&&x.user_id!==usuarioAtual.id&&(x.role!=="admin"||membro?.role==="owner");return `<tr><td>${esc(x.user_id.slice(0,8))}…</td><td>${esc(x.role)}</td><td>${esc(x.status==="active"?"Ativo":x.status)}</td>${admin?`<td>${canRemove?`<button class="app-btn secondary" type="button" data-remove-member="${esc(x.user_id)}">Desativar</button>`:"—"}</td>`:""}</tr>`;}).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum colaborador vinculado.</p>';
   let invitesHtml="";
   if(admin){
    const invites=await supabase.from("bd_organization_invitations").select("id,email,role,status,expires_at").eq("organization_id",organizacaoAtiva.id).eq("status","pending").order("created_at",{ascending:false});
    if(invites.error)invitesHtml='<p class="app-empty">Não foi possível consultar convites. Verifique se a migração de convites foi aplicada.</p>';
-   else invitesHtml=invites.data?.length?`<h3>Convites pendentes</h3><div class="app-table-wrap"><table class="app-table"><thead><tr><th>E-mail</th><th>Função</th><th>Validade</th></tr></thead><tbody>${invites.data.map(x=>`<tr><td>${esc(x.email)}</td><td>${esc(x.role)}</td><td>${esc(new Date(x.expires_at).toLocaleDateString("pt-BR"))}</td></tr>`).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum convite pendente.</p>';
+   else invitesHtml=invites.data?.length?`<h3>Convites pendentes</h3><div class="app-table-wrap"><table class="app-table"><thead><tr><th>E-mail</th><th>Função</th><th>Validade</th><th>Ações</th></tr></thead><tbody>${invites.data.map(x=>`<tr><td>${esc(x.email)}</td><td>${esc(x.role)}</td><td>${esc(new Date(x.expires_at).toLocaleDateString("pt-BR"))}</td><td><button class="app-btn secondary" type="button" data-revoke-invite="${esc(x.id)}">Cancelar</button></td></tr>`).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum convite pendente.</p>';
   }
   team.innerHTML=memberHtml+(admin?`<div class="app-section-heading"><div><span class="app-eyebrow">ADICIONAR COLABORADOR</span><h3>Enviar convite</h3><p>Gere um link individual. O colaborador deverá entrar ou criar conta com o mesmo e-mail do convite.</p></div></div><form id="bd-invite-form" class="app-grid"><label class="app-field"><span>E-mail do colaborador</span><input name="email" type="email" required placeholder="nome@empresa.com"></label><label class="app-field"><span>Função na empresa</span><select name="role"><option value="technician">Técnico</option><option value="engineer">Engenheiro</option><option value="supervisor">Supervisor</option><option value="viewer">Consulta</option><option value="admin">Administrador</option></select></label><div class="app-actions app-field-wide"><button class="app-btn" type="submit">Gerar convite</button></div><p id="bd-invite-message" class="app-empty app-field-wide" role="status"></p><div id="bd-invite-link-wrap" class="app-field app-field-wide" hidden><span>Link para enviar ao colaborador</span><input id="bd-invite-link" readonly><button class="app-btn secondary" type="button" id="bd-copy-invite">Copiar link</button></div></form>`:"<p class='app-empty'>Somente proprietários e administradores podem emitir convites.</p>")+invitesHtml;
+  team.querySelectorAll("[data-revoke-invite]").forEach(button=>button.onclick=async()=>{
+   if(!confirm("Cancelar este convite? O link deixará de funcionar."))return;
+   button.disabled=true;const result=await supabase.rpc("bd_revoke_organization_invitation",{p_invitation_id:button.dataset.revokeInvite});
+   if(result.error){alert("Não foi possível cancelar o convite: "+result.error.message);button.disabled=false;return;}
+   await carregarEquipe();
+  });
+  team.querySelectorAll("[data-remove-member]").forEach(button=>button.onclick=async()=>{
+   if(!confirm("Desativar este colaborador? Ele perderá o acesso à empresa."))return;
+   button.disabled=true;const result=await supabase.rpc("bd_remove_organization_member",{p_organization_id:organizacaoAtiva.id,p_user_id:button.dataset.removeMember});
+   if(result.error){alert("Não foi possível desativar o colaborador: "+result.error.message);button.disabled=false;return;}
+   await carregarEquipe();await carregarOrganizacoesUsuario();atualizarSeletorOrganizacao();
+  });
   const inviteForm=document.getElementById("bd-invite-form");
   if(inviteForm)inviteForm.onsubmit=async event=>{
    event.preventDefault();const button=inviteForm.querySelector('button[type="submit"]'),msg=document.getElementById("bd-invite-message");button.disabled=true;msg.textContent="Gerando convite...";
