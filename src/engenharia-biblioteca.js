@@ -70,6 +70,25 @@ export function createLibraryEntry({ entryType, category, name, description = ""
   };
 }
 
+
+export function reviseLibraryProfile(existing, { name, description, payload } = {}) {
+  if (!existing || existing.entry_type !== "profile") throw new Error("Selecione um perfil válido para atualizar.");
+  const cleanName = String(name ?? existing.name ?? "").trim();
+  if (!cleanName) throw new Error("Informe um nome para o perfil.");
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Object.keys(payload).length) {
+    throw new Error("Preencha ao menos um campo antes de atualizar o perfil.");
+  }
+  return {
+    ...existing,
+    name: cleanName,
+    description: String(description ?? existing.description ?? "").trim(),
+    payload,
+    revision: Math.max(1, Number(existing.revision) || 1) + 1,
+    is_active: true,
+    updated_at: new Date().toISOString()
+  };
+}
+
 export function activeLibraryEntries(entries = []) {
   return (Array.isArray(entries) ? entries : []).filter(item => item && item.is_active !== false);
 }
