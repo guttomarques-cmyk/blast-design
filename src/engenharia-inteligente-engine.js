@@ -238,3 +238,26 @@ export function validateVibrationMeasurement(record = {}) {
   if (hasMeasurement && !hasValue(record.criterioReferencia)) warnings.push("Critério de referência não informado; não é possível concluir conformidade.");
   return { hasMeasurement, valid: errors.length === 0, errors, warnings };
 }
+
+
+/** Estatística descritiva de uma série histórica de medições sismográficas. */
+export function summarizeVibrationHistory(records = []) {
+  const source = Array.isArray(records) ? records : [];
+  const evaluated = source.map((record, index) => ({ record: record || {}, index, validation: validateVibrationMeasurement(record || {}) }));
+  const measured = evaluated.filter(item => item.validation.hasMeasurement && item.validation.valid && Number.isFinite(Number(item.record.ppv)) && Number(item.record.ppv) >= 0 && Number.isFinite(Number(item.record.frequencia)) && Number(item.record.frequencia) > 0 && Number.isFinite(Number(item.record.distancia)) && Number(item.record.distancia) > 0);
+  const values = key => measured.map(item => Number(item.record[key]));
+  const ppv = values('ppv'), frequency = values('frequencia'), distance = values('distancia');
+  const average = list => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null;
+  const sorted = [...ppv].sort((a, b) => a - b);
+  const median = sorted.length ? (sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null;
+  const points = [...new Set(measured.map(item => item.record.pontoMonitoramento).filter(hasValue))];
+  const equipment = [...new Set(measured.map(item => item.record.sismografo).filter(hasValue))];
+  const distances = [...new Set(distance)];
+  const warnings = [];
+  if (points.length > 1) warnings.push('A série reúne diferentes pontos de monitoramento.');
+  if (distances.length > 1) warnings.push('As distâncias sensor-fonte variam; não interpretar diferenças de PPV sem considerar a geometria.');
+  if (equipment.length > 1) warnings.push('A série reúne diferentes modelos de sismógrafo.');
+  if (measured.length !== source.length) warnings.push('Há registros sem medição completa ou com inconsistências que foram excluídos das estatísticas.');
+  if (measured.some(item => item.validation.warnings.length)) warnings.push('Há medições com metadados de calibração ou rastreabilidade incompletos.');
+  return { totalRecords: source.length, measuredRecords: measured.length, excludedRecords: source.length - measured.length, ppv: { min: ppv.length ? Math.min(...ppv) : null, average: average(ppv), median, max: ppv.length ? Math.max(...ppv) : null }, frequency: { min: frequency.length ? Math.min(...frequency) : null, max: frequency.length ? Math.max(...frequency) : null }, distance: { min: distance.length ? Math.min(...distance) : null, max: distance.length ? Math.max(...distance) : null }, monitoringPoints: points, equipmentModels: equipment, warnings, descriptiveOnly: true };
+}
