@@ -34,7 +34,13 @@ async function sincronizarFilaOffline(){
  for(let i=0;i<fila.length;i++){
   const item=fila[i];
   try{
-   if(item.action==="delete"){
+   if(item.entity==="engineering-library"){
+    if(item.action==="delete"){
+     const {error}=await supabase.from("bd_engineering_library").update({is_active:false,updated_at:new Date().toISOString()}).eq("id",item.id);if(error)throw error;
+    }else{
+     const {error}=await supabase.from("bd_engineering_library").upsert({...item.data,owner_id:usuarioAtual.id,updated_at:new Date().toISOString()});if(error)throw error;
+    }
+   }else if(item.action==="delete"){
     const {error}=await supabase.from("bd_operational_records").delete().eq("id",item.id);if(error)throw error;
    }else{
     const {error}=await supabase.from("bd_operational_records").upsert({id:item.data._id,owner_id:usuarioAtual.id,module:item.name,project_id:item.data._projectId||null,payload:item.data});if(error)throw error;
@@ -301,6 +307,30 @@ async function carregarRegistrosSupabase(){
    try{bdStorage.removeItem(legacyKey);}catch{}
   }
  }
+ // A biblioteca usa uma tabela própria para não modificar a estrutura dos registros operacionais.
+ try{
+  const respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,is_active,created_at,updated_at").order("updated_at",{ascending:false});
+  if(respostaBiblioteca.error)throw respostaBiblioteca.error;
+  const locais=ler("Biblioteca Engenharia");
+  const filaBiblioteca=lerFilaOffline().filter(item=>item.entity==="engineering-library"&&item.ownerId===usuarioAtual.id);
+  const removidos=new Set(filaBiblioteca.filter(item=>item.action==="delete").map(item=>String(item.id)));
+  const pendentes=new Map(filaBiblioteca.filter(item=>item.action==="upsert").map(item=>[String(item.id),item.data]));
+  const remotos=(respostaBiblioteca.data||[]).filter(item=>!removidos.has(String(item.id))).map(item=>({...item,_id:item.id}));
+  const idsRemotos=new Set(remotos.map(item=>String(item.id)));
+  const locaisPendentes=locais.filter(item=>!idsRemotos.has(String(item.id))||pendentes.has(String(item.id)));
+  for(const item of locaisPendentes){
+   try{
+    const {error}=await supabase.from("bd_engineering_library").upsert({...item,owner_id:usuarioAtual.id});
+    if(error)throw error;
+   }catch(error){
+    if(!falhaDeConexao(error))console.warn("BLAST DESIGN: biblioteca local preservada; sincronização em nuvem requer a migração SQL da biblioteca.",error);
+   }
+  }
+  const merged=[...remotos,...locaisPendentes.filter(item=>!remotos.some(remote=>String(remote.id)===String(item.id)))];
+  bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(merged));
+ }catch(error){
+  if(!falhaDeConexao(error))console.warn("BLAST DESIGN: biblioteca em nuvem indisponível. Os cadastros locais continuam acessíveis; confira a migração supabase/engineering-library.sql.",error);
+ }
  if(legadoMigradoIntegralmente){
   try{bdStorage.setItem(legacyOwnerKey,usuarioAtual.id);}catch{}
  }
@@ -316,7 +346,42 @@ async function salvarRegistroSupabase(name,data){
  const {error}=await supabase.from("bd_operational_records").upsert({id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data});
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
-async function excluirRegistroSupabase(id,name){
+async async function salvarItemBibliotecaEngenharia(item){
+ const items=ler("Biblioteca Engenharia");
+ const index=items.findIndex(existing=>String(existing.id)===String(item.id));
+ if(index>=0)items[index]={...items[index],...item};else items.push(item);
+ bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(items));
+ if(DEMO_MODE)return {synced:false,localOnly:true};
+ if(!navigator.onLine){enfileirarOperacao({entity:"engineering-library",action:"upsert",id:item.id,name:"Biblioteca Engenharia",data:item});return {synced:false,queued:true};}
+ try{
+  const {error}=await supabase.from("bd_engineering_library").upsert({...item,owner_id:usuarioAtual.id,updated_at:new Date().toISOString()});
+  if(error)throw error;
+  return {synced:true};
+ }catch(error){
+  if(falhaDeConexao(error)){enfileirarOperacao({entity:"engineering-library",action:"upsert",id:item.id,name:"Biblioteca Engenharia",data:item});return {synced:false,queued:true};}
+  const message=String(error?.message||"");
+  if(error?.code==="42P01"||error?.code==="PGRST205"||/bd_engineering_library|schema cache|does not exist/i.test(message))return {synced:false,localOnly:true,setupRequired:true};
+  throw error;
+ }
+}
+async function arquivarItemBibliotecaEngenharia(item){
+ const items=ler("Biblioteca Engenharia");
+ const index=items.findIndex(existing=>String(existing.id)===String(item.id));
+ if(index>=0){items[index]={...items[index],is_active:false,updated_at:new Date().toISOString()};bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(items));}
+ if(DEMO_MODE)return {synced:false,localOnly:true};
+ if(!navigator.onLine){enfileirarOperacao({entity:"engineering-library",action:"delete",id:item.id,name:"Biblioteca Engenharia"});return {synced:false,queued:true};}
+ try{
+  const {error}=await supabase.from("bd_engineering_library").update({is_active:false,updated_at:new Date().toISOString()}).eq("id",item.id);
+  if(error)throw error;
+  return {synced:true};
+ }catch(error){
+  if(falhaDeConexao(error)){enfileirarOperacao({entity:"engineering-library",action:"delete",id:item.id,name:"Biblioteca Engenharia"});return {synced:false,queued:true};}
+  const message=String(error?.message||"");
+  if(error?.code==="42P01"||error?.code==="PGRST205"||/bd_engineering_library|schema cache|does not exist/i.test(message))return {synced:false,localOnly:true,setupRequired:true};
+  throw error;
+ }
+}
+function excluirRegistroSupabase(id,name){
  if(DEMO_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
   enfileirarOperacao({action:"delete",id,name});
@@ -431,7 +496,7 @@ function abrirModulo(name, atualizarHistorico=true){
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
- if(name==="Engenharia Inteligente"){painel.hidden=true;iniciarEngenharia({app,voltar,registros:ler("Engenharia Inteligente"),salvarRegistro:async data=>{await salvarRegistroSupabase("Engenharia Inteligente",data);const items=ler("Engenharia Inteligente");items.push(data);bdStorage.setItem(key("Engenharia Inteligente"),JSON.stringify(items));atualizarStatusConexao();}});window.scrollTo(0,0);return;}
+ if(name==="Engenharia Inteligente"){painel.hidden=true;iniciarEngenharia({app,voltar,registros:ler("Engenharia Inteligente"),biblioteca:ler("Biblioteca Engenharia"),projectId:projetoAtivoId,salvarItemBiblioteca:salvarItemBibliotecaEngenharia,arquivarItemBiblioteca:arquivarItemBibliotecaEngenharia,salvarRegistro:async data=>{await salvarRegistroSupabase("Engenharia Inteligente",data);const items=ler("Engenharia Inteligente");items.push(data);bdStorage.setItem(key("Engenharia Inteligente"),JSON.stringify(items));atualizarStatusConexao();}});window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
   const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração","Carregamento"].includes(n)):Object.keys(CAMPOS).filter(n=>!["Perfuração","Carregamento"].includes(n));
