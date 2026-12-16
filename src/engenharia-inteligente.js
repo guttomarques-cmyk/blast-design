@@ -87,7 +87,7 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
    const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,volumeGeometrico:dims.every(id=>Number(data[id])>0)?Number(data.altura)*Number(data.extensao)*Number(data.largura):null,completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
-   out.classList.remove("ei-hidden");
+   out.classList.remove("ei-hidden");out.classList.add("ei-report");
    out.innerHTML=`<div class="app-section-heading"><div><span class="app-eyebrow">RESULTADO DA ANÁLISE</span><h2>Relatório preliminar — ${esc(data.bancada||data.projeto||"Sem identificação")}</h2><p>${modo==="embocamento"?"Embocamento · sem histórico consolidado":"Bancada em operação"} · ${nivel==="avancado"?"Modo avançado":"Modo simplificado"}</p></div><span class="app-status-tag">${percent}% dos grupos de dados preenchidos</span></div>
     <div class="ei-result-grid"><div class="ei-metric"><small>Completude dos dados</small><strong>${percent}%</strong></div><div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"Não calculável"}</strong></div></div>
     <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
