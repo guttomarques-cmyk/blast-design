@@ -199,3 +199,40 @@ test("histórico pós-detonação vazio não cria comparações", async () => {
   assert.equal(summary.groups.length,0);
   assert.equal(summary.descriptiveOnly,true);
 });
+
+
+test("resumo econômico histórico exige custos completos, massa e base equivalente", async () => {
+  const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const base = {
+    bancada: "B-01", periodo: "2026-11", criterioApuracao: "Custo direto por bancada",
+    custoPerfuracao: 100, custoExplosivos: 200, custoAcessorios: 30,
+    custoCarregamento: 40, custoEquipamentos: 50, custoTransporte: 60,
+    outrosCustos: 20, producaoToneladas: 1000
+  };
+  const result = summarizeEconomicHistory([
+    {...base, _id:"a", bancada:"B-01"},
+    {...base, _id:"b", bancada:"B-02", producaoToneladas:2000},
+    {...base, _id:"c", periodo:"2026-12"},
+    {...base, _id:"d", custoTransporte:"", producaoToneladas:500}
+  ]);
+  assert.equal(result.totalRecords, 4);
+  assert.equal(result.usableRecords, 3);
+  assert.equal(result.excludedRecords, 1);
+  assert.equal(result.records[0].costPerTon, 0.5);
+  assert.equal(result.comparableGroups.length, 1);
+  assert.deepEqual(result.comparableGroups[0].records.map(item=>item.id), ["a","b"]);
+  assert.equal(result.descriptiveOnly, true);
+  assert.ok(result.warnings.some(item=>item.includes("correção monetária")));
+});
+
+test("não agrupa custos sem período ou critério de apuração", async () => {
+  const { summarizeEconomicHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const complete = {
+    custoPerfuracao: 1, custoExplosivos: 1, custoAcessorios: 1,
+    custoCarregamento: 1, custoEquipamentos: 1, custoTransporte: 1,
+    outrosCustos: 1, producaoToneladas: 10
+  };
+  const result = summarizeEconomicHistory([complete, complete]);
+  assert.equal(result.usableRecords, 2);
+  assert.equal(result.comparableGroups.length, 0);
+});
