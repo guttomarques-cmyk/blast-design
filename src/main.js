@@ -498,6 +498,35 @@ function adicionarControleSessao(){
  if(document.getElementById("bd-logout"))return;
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
+
+async function abrirEmpresas(){
+ projetoAtivoId=null;painel.hidden=true;marcarNavegacao("Empresas");
+ app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</span><h1>Empresas</h1><p>Cadastre e consulte as organizações vinculadas à sua conta.</p></div><button class="app-btn secondary" id="voltar-dashboard-empresas">← Voltar</button></div><div class="app-panel"><h2>Nova organização</h2><form id="bd-org-form"><div class="app-grid"><label class="app-field"><span>Nome da empresa / unidade</span><input name="name" required minlength="2" maxlength="160" placeholder="Ex.: Pedreira Modelo"></label><label class="app-field"><span>Razão social (opcional)</span><input name="legal_name" maxlength="200" placeholder="Razão social"></label><label class="app-field"><span>CNPJ (opcional)</span><input name="document" maxlength="30" placeholder="00.000.000/0000-00"></label></div><div class="app-actions"><button class="app-btn" type="submit">＋ Cadastrar empresa</button></div><p id="bd-org-message" role="status" class="app-empty">O cadastro cria a organização e vincula sua conta como proprietária.</p></form></div><div class="app-panel"><h2>Minhas organizações</h2><div id="bd-org-list" class="app-empty">Carregando organizações...</div></div></section>`;
+ document.getElementById("voltar-dashboard-empresas").onclick=()=>mostrarPainel();
+ const form=document.getElementById("bd-org-form"),message=document.getElementById("bd-org-message"),list=document.getElementById("bd-org-list");
+ const carregar=async()=>{
+  list.textContent="Carregando organizações...";
+  const memberships=await supabase.from("bd_organization_members").select("organization_id,role,status").eq("user_id",usuarioAtual.id).eq("status","active");
+  if(memberships.error)throw memberships.error;
+  const ids=(memberships.data||[]).map(x=>x.organization_id);
+  if(!ids.length){list.innerHTML='<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';return;}
+  const orgs=await supabase.from("bd_organizations").select("id,name,legal_name,document,status,created_at").in("id",ids).order("created_at",{ascending:true});
+  if(orgs.error)throw orgs.error;
+  list.innerHTML=orgs.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Empresa</th><th>Função</th><th>Situação</th></tr></thead><tbody>${orgs.data.map(org=>{const member=memberships.data.find(x=>x.organization_id===org.id);return `<tr><td><strong>${esc(org.name)}</strong><br><small>${esc(org.legal_name||"")}</small></td><td>${esc(member?.role||"—")}</td><td>${esc(org.status==="active"?"Ativa":"Suspensa")}</td></tr>`;}).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';
+ };
+ try{await carregar();}catch(error){list.textContent="Não foi possível carregar as organizações. A estrutura multiempresa precisa estar instalada no banco de dados. Detalhe: "+error.message;}
+ form.onsubmit=async event=>{
+  event.preventDefault();const submit=form.querySelector('button[type="submit"]');submit.disabled=true;message.textContent="Cadastrando organização...";
+  const values=Object.fromEntries(new FormData(form).entries());
+  const {error}=await supabase.from("bd_organizations").insert({name:values.name.trim(),legal_name:values.legal_name.trim()||null,document:values.document.trim()||null,owner_user_id:usuarioAtual.id});
+  if(error){message.textContent="Não foi possível cadastrar. Verifique se a migração multiempresa já foi aplicada. "+error.message;submit.disabled=false;return;}
+  form.reset();message.textContent="Empresa cadastrada. Sua conta foi vinculada como proprietária.";
+  try{await carregar();}catch(error){list.textContent="Empresa cadastrada, mas a lista não pôde ser atualizada: "+error.message;}
+  submit.disabled=false;
+ };
+ window.scrollTo(0,0);
+}
+
 function iniciarInterface(){
  adicionarControleSessao();
  if(interfaceIniciada)return;
@@ -515,6 +544,7 @@ function iniciarInterface(){
   event.stopPropagation();
   abrirModulo("Projetos");
  },true);
+ const companiesBtn=document.getElementById("open-companies");if(companiesBtn)companiesBtn.onclick=()=>{history.pushState({companies:true},"","#empresas");abrirEmpresas();};
  const portalBtn=document.getElementById("open-client-portal");
  const abrirPortalTela=()=>{history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
  if(portalBtn)portalBtn.onclick=abrirPortalTela; 
@@ -525,7 +555,8 @@ function iniciarInterface(){
  });
  window.addEventListener("popstate",()=>{
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
-  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
+  if(location.hash==="#empresas"){abrirEmpresas();}
+  else if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
   else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
   else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else {projetoAtivoId=null;mostrarPainel();}
