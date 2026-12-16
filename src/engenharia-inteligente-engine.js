@@ -102,14 +102,20 @@ export function validateFragmentationMeasurement(data = {}) {
   if (!hasMeasurement) return { hasMeasurement: false, valid: true, errors };
 
   const values = {};
-  for (const key of keys) {
-    if (!hasValue(data[key])) {
-      errors.push("Informe D10, D50 e D80 em conjunto para registrar os percentis granulométricos.");
-      break;
+  if (supplied.length > 0) {
+    for (const key of keys) {
+      if (!hasValue(data[key])) {
+        errors.push("Informe D10, D50 e D80 em conjunto para registrar os percentis granulométricos.");
+        break;
+      }
+      const value = Number(data[key]);
+      if (!Number.isFinite(value) || value <= 0) errors.push(key + ": informe um valor positivo em milímetros.");
+      else values[key] = value;
     }
-    const value = Number(data[key]);
-    if (!Number.isFinite(value) || value <= 0) errors.push(key + ": informe um valor positivo em milímetros.");
-    else values[key] = value;
+  }
+  if (hasValue(data.amostrasFragmentacao)) {
+    const count = Number(data.amostrasFragmentacao);
+    if (!Number.isInteger(count) || count <= 0) errors.push("Número de amostras/imagens deve ser um inteiro positivo.");
   }
   if (values.d10Observado && values.d50Observado && values.d10Observado > values.d50Observado)
     errors.push("D10 não pode ser maior que D50.");
