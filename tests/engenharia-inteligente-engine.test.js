@@ -423,7 +423,7 @@ test("consolida alertas de qualidade, vínculo e identidade sem alterar os regis
   assert.equal(audit.status, "pendencias_de_dados");
   assert.ok(audit.findings.some(item => item.code === "lithology_variation"));
   assert.ok(audit.findings.some(item => item.code === "geological_divergence"));
-  assert.match(audit.note, /não corrige/);
+  assert.match(audit.note, /não corrige/i);
 });
 
 test("auditoria sem alertas retorna estado informativo sem inventar ocorrências", async () => {
