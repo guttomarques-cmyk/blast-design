@@ -69,3 +69,28 @@ test("aceita percentuais medidos sem percentis quando esse é o dado disponível
   });
   assert.equal(result.valid,true);
 });
+
+
+test("valida limites dos dados geomecânicos observados", async () => {
+  const { validateGeomechanicalCharacterization } = await import("../src/engenharia-inteligente-engine.js");
+  const valid = validateGeomechanicalCharacterization({
+    rqdObservado:72, ucsObservada:85, espacamentoDescontinuidades:0.35,
+    persistenciaDescontinuidades:2.4, aberturaDescontinuidades:1.5,
+    mergulhoDescontinuidades:62, direcaoMergulho:135,
+    metodoCaracterizacao:"Mapeamento geológico e testemunho",
+    fonteCaracterizacao:"Relatório geológico RG-014"
+  });
+  assert.equal(valid.valid,true);
+  const invalid = validateGeomechanicalCharacterization({
+    rqdObservado:120, mergulhoDescontinuidades:110,
+    metodoCaracterizacao:"Mapeamento", fonteCaracterizacao:"Relatório"
+  });
+  assert.equal(invalid.valid,false);
+});
+
+test("exige método e fonte quando há dados geomecânicos", async () => {
+  const { validateGeomechanicalCharacterization } = await import("../src/engenharia-inteligente-engine.js");
+  const result = validateGeomechanicalCharacterization({rqdObservado:65});
+  assert.equal(result.valid,false);
+  assert.equal(result.errors.length,2);
+});
