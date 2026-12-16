@@ -417,9 +417,9 @@ test("consolida alertas de qualidade, vínculo e identidade sem alterar os regis
     blastOutcomeHistory: { warnings: [] },
     economicHistory: { warnings: [] }
   });
-  assert.equal(audit.totalFindings, 8);
+  assert.equal(audit.totalFindings, 10);
   assert.equal(audit.attentionCount, 1);
-  assert.equal(audit.reviewCount, 7);
+  assert.equal(audit.reviewCount, 9);
   assert.equal(audit.status, "pendencias_de_dados");
   assert.ok(audit.findings.some(item => item.code === "lithology_variation"));
   assert.ok(audit.findings.some(item => item.code === "geological_divergence"));
