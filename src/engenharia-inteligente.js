@@ -1,0 +1,125 @@
+const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const number = value => Number(value || 0).toLocaleString("pt-BR",{maximumFractionDigits:2});
+const field = (name,label,type="text",placeholder="") => `<label class="ei-field"><span>${label}</span><input name="${name}" type="${type}" ${type==="number"?'step="any" inputmode="decimal"':""} placeholder="${placeholder}" /></label>`;
+const select = (name,label,options) => `<label class="ei-field"><span>${label}</span><select name="${name}"><option value="">Selecione...</option>${options.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
+const area = (name,label,placeholder="") => `<label class="ei-field ei-wide"><span>${label}</span><textarea name="${name}" rows="3" placeholder="${placeholder}"></textarea></label>`;
+
+function styles(){
+ if(document.getElementById("ei-styles"))return;
+ const style=document.createElement("style");style.id="ei-styles";style.textContent=`
+ .ei-page{max-width:1320px;margin:0 auto;color:#edf1f3}.ei-hero{padding:24px;border:1px solid #3b454b;border-radius:14px;background:radial-gradient(ellipse at 85% 20%,#51432166,transparent 40%),linear-gradient(120deg,#151d21,#252b2d);margin-bottom:18px}.ei-kicker{font-size:10px;letter-spacing:1.8px;color:#f2c400;font-weight:900}.ei-hero h1{font-size:27px;margin:8px 0}.ei-hero p{color:#aeb9bf;max-width:850px;line-height:1.6;font-size:13px}.ei-selector-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}.ei-choice{border:1px solid #3a464d;border-radius:10px;background:#1a2226;padding:16px;cursor:pointer;color:#e8edf0;text-align:left}.ei-choice.active{border-color:#f2c400;box-shadow:inset 0 0 0 1px #f2c400;background:#28291f}.ei-choice strong{display:block;font-size:14px;margin-bottom:6px}.ei-choice small{color:#9eabb2;line-height:1.5}.ei-panel{background:#1b2327;border:1px solid #354149;border-radius:11px;padding:20px;margin:15px 0}.ei-panel h2{font-size:15px;color:#f2c400;margin:0 0 8px}.ei-panel>p{font-size:11px;color:#9eabb2;line-height:1.55}.ei-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:16px}.ei-field{display:flex;flex-direction:column;gap:7px;color:#c5cdd1;font-size:11px}.ei-field input,.ei-field select,.ei-field textarea{width:100%;background:#11181c;color:#f2f4f5;border:1px solid #3b474e;border-radius:7px;padding:11px;font:inherit}.ei-field textarea{resize:vertical}.ei-field input:focus,.ei-field select:focus,.ei-field textarea:focus{outline:1px solid #f2c400;border-color:#f2c400}.ei-wide{grid-column:1/-1}.ei-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.ei-btn{background:#f2c400;color:#15191b;border:0;border-radius:7px;padding:11px 16px;font-weight:900;font-size:11px;cursor:pointer}.ei-btn.secondary{background:#303a40;color:#e6ebee;border:1px solid #48545c}.ei-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}.ei-metric{background:#11191d;border:1px solid #344047;border-radius:9px;padding:14px}.ei-metric small{display:block;color:#9aa6ad;font-size:10px}.ei-metric strong{display:block;color:#fff;font-size:19px;margin-top:8px}.ei-notice{border-left:3px solid #e4b900;background:#2a281d;padding:13px 15px;border-radius:7px;color:#e8dfbb;font-size:11px;line-height:1.6;margin:14px 0}.ei-good{color:#9cdda9}.ei-warn{color:#f3cd64}.ei-history-item{border-top:1px solid #354149;padding:12px 0;display:flex;justify-content:space-between;gap:10px;font-size:11px}.ei-report{background:#f4f5f5;color:#20282e;padding:22px;border-radius:8px;margin-top:15px}.ei-report h2,.ei-report h3{color:#20282e}.ei-report p,.ei-report li{font-size:12px;line-height:1.6}.ei-report table{width:100%;border-collapse:collapse;font-size:11px}.ei-report td,.ei-report th{padding:8px;border-bottom:1px solid #d4d9dc;text-align:left}.ei-hidden{display:none!important}
+ @media(max-width:760px){.ei-form-grid{grid-template-columns:1fr 1fr}.ei-result-grid{grid-template-columns:1fr 1fr}.ei-panel{padding:15px}.ei-hero{padding:18px}.ei-hero h1{font-size:22px}}
+ @media(max-width:480px){.ei-form-grid,.ei-selector-grid,.ei-result-grid{grid-template-columns:1fr}.ei-wide{grid-column:auto}}
+ @media print{body *{visibility:hidden!important}.ei-report,.ei-report *{visibility:visible!important}.ei-report{position:absolute;inset:0;background:white!important;color:#111!important}.ei-no-print{display:none!important}}
+ `;document.head.append(style);
+}
+
+export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
+ styles();
+ let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={};
+ const historico=Array.isArray(registros)?registros:[];
+ const render=()=>{
+  const previousForm=app.querySelector("#ei-form");
+  if(previousForm) draftData=Object.fromEntries(new FormData(previousForm).entries());
+  app.innerHTML=`<section class="app-page ei-page">
+   <div class="app-page-head"><div><span class="app-eyebrow">MÓDULO DE ENGENHARIA</span><h1>Engenharia Inteligente</h1><p>Análise integrada de bancada, perfuração, fragmentação e custos.</p></div><button class="app-btn secondary" id="ei-back">← Voltar</button></div>
+   <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica.</p>
+   <div class="ei-selector-grid">
+    <button type="button" class="ei-choice ${nivel==="simplificado"?"active":""}" data-level="simplificado"><strong>01 · Modo Simplificado</strong><small>Cadastro orientado, diagnóstico de dados, indicadores automáticos e relatório resumido.</small></button>
+    <button type="button" class="ei-choice ${nivel==="avancado"?"active":""}" data-level="avancado"><strong>02 · Modo Avançado</strong><small>Memória técnica, referências, premissas, incertezas e histórico de revisão.</small></button>
+   </div>
+   <div class="ei-selector-grid">
+    <button type="button" class="ei-choice ${modo==="embocamento"?"active":""}" data-mode="embocamento"><strong>Embocamento</strong><small>Primeira detonação, sem histórico operacional anterior disponível.</small></button>
+    <button type="button" class="ei-choice ${modo==="bancada"?"active":""}" data-mode="bancada"><strong>Bancada em Operação</strong><small>Análise de uma situação existente e comparação de custos e resultados observados.</small></button>
+   </div></section>
+   <form id="ei-form">
+    <section class="ei-panel"><h2>01 · Identificação e objetivo</h2><p>Dados de referência para identificar a análise e seu contexto.</p><div class="ei-form-grid">
+     ${field("projeto","Projeto / pedreira")}${field("bancada","Bancada / frente")}${field("responsavel","Responsável pelo cadastro")}${select("litologia","Tipo de rocha",["Basalto","Granito","Arenito","Calcário","Gnaisse","Quartzito","Minério","Outro"])}${select("maciço","Condição predominante do maciço",["Maciço compacto","Fraturado","Muito fraturado","Alterado","Misto / variável","Ainda não caracterizado"])}${select("objetivo","Objetivo principal",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"])}
+     ${area("descricao","Descrição geológica e observações de campo","Descreva variações da rocha, estruturas, água, face livre e condições relevantes.")}</div></section>
+    <section class="ei-panel"><h2>02 · Geometria e perfuração existente</h2><p>Registre as dimensões e os dados medidos ou já definidos. O sistema não preencherá parâmetros operacionais ausentes por suposição.</p><div class="ei-form-grid">
+     ${field("altura","Altura da bancada (m)","number")}${field("extensao","Extensão da frente (m)","number")}${field("largura","Largura / profundidade da praça (m)","number")}${field("profundidade","Profundidade média dos furos (m)","number")}${field("diametro","Diâmetro de perfuração existente (pol. ou mm)")}${field("malhaAtual","Malha atual (descrição)")}${field("equipamento","Perfuratriz / equipamento")}${field("bitAtual","Bit atual — fabricante e modelo")}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("descontinuidades","Descontinuidades / orientação / espaçamento")}${field("faceLivre","Condição da face livre")}${field("fragmentacao","Resultado de fragmentação observado / esperado")}</div></section>
+    <section class="ei-panel"><h2>03 · Histórico e desempenho</h2><p>${modo==="embocamento"?"Como se trata de um primeiro embocamento, informe o que já é conhecido por mapeamento, sondagem ou observação de campo.":"Informe os resultados reais da bancada em operação para comparar o cenário atual."}</p><div class="ei-form-grid">
+     ${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("toneladas","Produção / massa de referência (t)","number")}${field("matacoes","Ocorrência de matacões / retrabalho")}${field("finos","Ocorrência de finos excessivos")}${field("uniformidade","Avaliação da uniformidade")}${area("historico","Histórico de resultados, medições e evidências","Informe dados medidos, fotografias disponíveis e limitações dos registros.")}</div></section>
+    <section class="ei-panel"><h2>04 · Estrutura de custos</h2><p>Indicadores econômicos calculados a partir dos valores informados. Não serão inventados preços, consumos ou produtividades.</p><div class="ei-form-grid">
+     ${field("custoPerfuracao","Custo de perfuração (R$)","number")}${field("custoBits","Custo de bits / ferramentas (R$)","number")}${field("custoInsumos","Outros custos diretos de desmonte (R$)","number")}${field("custoCarregamento","Carregamento (R$)","number")}${field("custoTransporte","Transporte (R$)","number")}${field("custoBritagem","Britagem / processamento (R$)","number")}${field("custoRetrabalho","Matacões / retrabalho (R$)","number")}${field("outrosCustos","Outros custos (R$)","number")}${field("producaoCusto","Toneladas correspondentes aos custos (t)","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}${area("premissasCustos","Premissas econômicas","Período considerado, origem dos preços, critério de rateio e itens não incluídos.")}</div>
+     <div id="ei-cost-preview" class="ei-result-grid"></div>
+    </section>
+    <section class="ei-panel"><h2>05 · Cenário alternativo para comparação</h2><p>Preencha custos e produção de uma alternativa já estudada ou orçada. A comparação utiliza somente valores informados e não prescreve mudanças operacionais.</p><div class="ei-form-grid">
+     ${field("cenarioNome","Identificação do cenário alternativo")}${field("altCustoPerfuracao","Perfuração — alternativa (R$)","number")}${field("altCustoBits","Bits / ferramentas — alternativa (R$)","number")}${field("altCustoInsumos","Outros custos diretos (R$)","number")}${field("altCustoCarregamento","Carregamento — alternativa (R$)","number")}${field("altCustoTransporte","Transporte — alternativa (R$)","number")}${field("altCustoBritagem","Britagem / processamento (R$)","number")}${field("altCustoRetrabalho","Matacões / retrabalho (R$)","number")}${field("altOutrosCustos","Outros custos — alternativa (R$)","number")}${field("altProducao","Toneladas correspondentes (t)","number")}
+    </div><div id="ei-scenario-preview" class="ei-result-grid"></div></section>
+    ${nivel==="avancado"?`<section class="ei-panel"><h2>05 · Memória técnica e referências</h2><p>Selecione os modelos que deseja incluir na trilha de análise. A seleção registra a intenção de avaliação; não significa que os modelos já estejam calibrados ou que sejam aplicáveis automaticamente.</p><div class="ei-form-grid">
+      ${select("modelos","Biblioteca de modelos",["Langefors–Kihlström","Ash","Kuz-Ram","Cunningham","Avaliação geomecânica complementar","Comparação de modelos"])}
+      ${select("fonteDados","Origem predominante dos dados",["Medições de campo","Mapeamento geológico","Sondagens / testemunhos","Histórico operacional","Dados do cliente","Múltiplas fontes"])}
+      ${select("confianca","Qualidade dos dados",["Alta — medidos e rastreáveis","Média — parcialmente estimados","Baixa — preliminares","Ainda não avaliada"])}
+      ${area("referencias","Referências, normas e documentos aplicáveis","Informe norma, edição, documento técnico e critérios internos utilizados.")}${area("premissas","Premissas, limitações e incertezas","Registre hipóteses e informações que precisam ser verificadas.")}</div></section>`: ""}
+    <div class="ei-actions ei-no-print"><button class="ei-btn" type="submit">Gerar análise e relatório</button><button class="ei-btn secondary" type="reset">Limpar formulário</button></div>
+   </form>
+   <section id="ei-output" class="ei-panel ei-hidden"></section>
+   <section class="ei-panel ei-no-print"><h2>Histórico de análises</h2><p>Registros salvos neste ambiente.</p><div id="ei-history"></div></section>
+   <div class="ei-notice"><strong>Limite de utilização desta versão:</strong> este módulo organiza dados, verifica sua completude e calcula indicadores descritivos e econômicos. Ainda não executa nem valida dimensionamento de malha, escolha operacional de bit, carga ou sequência de iniciação. Qualquer alternativa de projeto deverá ser elaborada e aprovada pelo responsável técnico, com base em dados suficientes, normas aplicáveis e avaliação de risco.</div>
+  </section>`;
+  app.querySelector("#ei-back").onclick=voltar;
+  app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
+  app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
+  const form=app.querySelector("#ei-form");
+  for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
+  const costArea=app.querySelector("#ei-cost-preview");
+  const costIds=["custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos"];
+  const altCostIds=["altCustoPerfuracao","altCustoBits","altCustoInsumos","altCustoCarregamento","altCustoTransporte","altCustoBritagem","altCustoRetrabalho","altOutrosCustos"];
+  const scenarioArea=app.querySelector("#ei-scenario-preview");
+  const updateCosts=()=>{
+   const data=Object.fromEntries(new FormData(form).entries());
+   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
+   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
+   const comparable=total>0&&tons>0&&altTotal>0&&altTons>0;
+   const delta=comparable?altTotal/altTons-total/tons:null,pct=comparable?delta/(total/tons)*100:null;
+   costArea.innerHTML=`<div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Base de produção</small><strong>${tons>0?number(tons)+" t":"Pendente"}</strong></div>`;
+   scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
+  };
+  form.querySelectorAll("input").forEach(el=>el.addEventListener("input",updateCosts));
+  updateCosts();
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const data=Object.fromEntries(new FormData(form).entries());
+   const total=costIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),tons=Number(data.producaoCusto)||0;
+   const altTotal=altCostIds.reduce((sum,id)=>sum+(Number(data[id])||0),0),altTons=Number(data.altProducao)||0;
+   const comparavel=total>0&&tons>0&&altTotal>0&&altTons>0;
+   const atualPorTonelada=tons>0?total/tons:null,alternativaPorTonelada=altTons>0?altTotal/altTons:null;
+   const variacaoPorTonelada=comparavel?alternativaPorTonelada-atualPorTonelada:null;
+   const variacaoPercentual=comparavel&&atualPorTonelada>0?variacaoPorTonelada/atualPorTonelada*100:null;
+   const dims=["altura","extensao","largura","profundidade"];
+   const missing=dims.filter(id=>!(Number(data[id])>0));
+   const completeness=[
+    ["Identificação",Boolean(data.projeto||data.bancada)],
+    ["Caracterização geológica",Boolean(data.litologia&&data.maciço)],
+    ["Geometria",missing.length===0],
+    ["Perfuração",Boolean(data.diametro&&data.equipamento)],
+    ["Histórico",modo==="embocamento"?Boolean(data.descricao||data.historico):Boolean(data.numeroFogos||data.historico)],
+    ["Custos",total>0&&tons>0]
+   ];
+   const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
+   const report={...data,_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:new Date().toISOString(),custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:dims.every(id=>Number(data[id])>0)?Number(data.altura)*Number(data.extensao)*Number(data.largura):null,completude:percent,pendencias:missing};
+   ultimoRelatorio=report;
+   const out=app.querySelector("#ei-output");
+   out.classList.remove("ei-hidden");out.classList.add("ei-report");
+   out.innerHTML=`<div class="app-section-heading"><div><span class="app-eyebrow">RESULTADO DA ANÁLISE</span><h2>Relatório preliminar — ${esc(data.bancada||data.projeto||"Sem identificação")}</h2><p>${modo==="embocamento"?"Embocamento · sem histórico consolidado":"Bancada em operação"} · ${nivel==="avancado"?"Modo avançado":"Modo simplificado"}</p></div><span class="app-status-tag">${percent}% dos grupos de dados preenchidos</span></div>
+    <div class="ei-result-grid"><div class="ei-metric"><small>Completude dos dados</small><strong>${percent}%</strong></div><div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"Não calculável"}</strong></div></div>
+    <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
+    <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
+    <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
+    <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
+    <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
+    <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
+   out.scrollIntoView({behavior:"smooth",block:"start"});
+   out.querySelector("#ei-print").onclick=()=>window.print();
+   out.querySelector("#ei-save").onclick=async buttonEvent=>{
+    const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
+    try{await salvarRegistro(report);button.textContent="Análise salva";}catch(error){button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
+   };
+  };
+  const historyEl=app.querySelector("#ei-history");
+  historyEl.innerHTML=historico.length?historico.slice().reverse().map(item=>`<div class="ei-history-item"><span><strong>${esc(item.bancada||item.projeto||"Análise sem nome")}</strong><br><small>${esc(item.modo||"")} · ${esc(item.nivel||"")} · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleString("pt-BR"):""}</small></span><b>${item.completude??0}%</b></div>`).join(""):'<p class="app-empty">Nenhuma análise salva ainda.</p>';
+ };
+ render();
+}

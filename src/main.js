@@ -2,6 +2,7 @@ import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
+import { iniciarEngenharia } from "./engenharia-inteligente.js";
 
 const app = document.getElementById("app");
 const painel = document.getElementById("painel-original");
@@ -250,7 +251,7 @@ async function carregarRegistrosSupabase(){
  const podeMigrarLegado=!legacyOwner||legacyOwner===usuarioAtual.id;
  let legadoMigradoIntegralmente=true;
 
- for(const name of [...Object.keys(CAMPOS),"Documentos"]){
+ for(const name of [...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente"]){
   const scopedKey=key(name);
   const legacyKey="blast-design-registros-"+name;
   let localItems=[];
@@ -430,6 +431,7 @@ function abrirModulo(name, atualizarHistorico=true){
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
+ if(name==="Engenharia Inteligente"){painel.hidden=true;iniciarEngenharia({app,voltar,registros:ler("Engenharia Inteligente"),salvarRegistro:async data=>{await salvarRegistroSupabase("Engenharia Inteligente",data);const items=ler("Engenharia Inteligente");items.push(data);bdStorage.setItem(key("Engenharia Inteligente"),JSON.stringify(items));atualizarStatusConexao();}});window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
   const names=projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração","Carregamento"].includes(n)):Object.keys(CAMPOS).filter(n=>!["Perfuração","Carregamento"].includes(n));
@@ -527,13 +529,13 @@ function iniciarInterface(){
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
   if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
   else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
-  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Relatórios")) abrirModulo(modulo,false);
+  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else {projetoAtivoId=null;mostrarPainel();}
  });
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
- else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+ else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Engenharia Inteligente" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
 function mostrarPortalCliente(){
  document.body.classList.add("bd-client-only");
