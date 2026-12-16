@@ -168,3 +168,73 @@ export function validateGeomechanicalCharacterization(data = {}) {
     errors.push("Informe a fonte documental ou registro de campo da caracterização.");
   return { hasCharacterization: hasAny, valid: errors.length === 0, errors };
 }
+
+
+/**
+ * Verifica consistência de registros existentes de perfuração e controle de qualidade.
+ * Mantém separados valores planejados e executados; não calcula parâmetros de projeto.
+ */
+export function validateDrillingRecord(record = {}) {
+  const errors = [];
+  const positive = [
+    ["diametro", "Diâmetro nominal"],
+    ["profundidade", "Profundidade registrada"],
+    ["profundidadePlanejada", "Profundidade planejada"],
+    ["profundidadeExecutada", "Profundidade executada"],
+    ["afastamentoPlanejado", "Afastamento planejado"],
+    ["espacamentoPlanejado", "Espaçamento planejado"],
+    ["afastamentoExecutado", "Afastamento executado"],
+    ["espacamentoExecutado", "Espaçamento executado"]
+  ];
+  const supplied = positive.filter(([key]) => hasValue(record[key]));
+  for (const [key, label] of supplied) {
+    const value = Number(record[key]);
+    if (!Number.isFinite(value) || value <= 0)
+      errors.push(label + ": valor deve ser numérico e maior que zero.");
+  }
+  for (const key of ["quantidade", "quantidadePlanejada", "quantidadeExecutada"]) {
+    if (!hasValue(record[key])) continue;
+    const value = Number(record[key]);
+    if (!Number.isInteger(value) || value <= 0)
+      errors.push(key + ": informe uma quantidade inteira maior que zero.");
+  }
+  const hasData = supplied.length > 0 ||
+    ["equipamento", "bancada", "diametro", "quantidade", "identificacaoFuro", "conformidade"].some(key => hasValue(record[key]));
+  return { hasData, valid: errors.length === 0, errors };
+}
+
+/**
+ * Valida coerência básica de medições sismográficas já registradas.
+ * Ausência de metadados de calibração gera alerta de rastreabilidade, não aprovação.
+ */
+export function validateVibrationMeasurement(record = {}) {
+  const errors = [];
+  const warnings = [];
+  const numeric = [
+    ["ppv", "PPV", true],
+    ["frequencia", "Frequência dominante", false],
+    ["distancia", "Distância sensor-fonte", false],
+    ["componenteTransversal", "Componente transversal", true],
+    ["componenteVertical", "Componente vertical", true],
+    ["componenteLongitudinal", "Componente longitudinal", true]
+  ];
+  const supplied = numeric.filter(([key]) => hasValue(record[key]));
+  for (const [key, label, allowZero] of supplied) {
+    const value = Number(record[key]);
+    if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0))
+      errors.push(label + ": valor inválido ou unidade incorreta.");
+  }
+  const hasMeasurement = supplied.length > 0;
+  if (hasMeasurement) {
+    for (const [key, label] of [["ppv", "PPV"], ["frequencia", "frequência"], ["distancia", "distância do sensor"]]) {
+      if (!hasValue(record[key])) errors.push("Registro sismográfico sem " + label + ".");
+    }
+  }
+  if (hasMeasurement && !hasValue(record.sismografo)) warnings.push("Fabricante/modelo do sismógrafo não informado.");
+  if (hasMeasurement && !hasValue(record.numeroSerie)) warnings.push("Número de série do sismógrafo não informado.");
+  if (hasMeasurement && !hasValue(record.certificadoCalibracao)) warnings.push("Certificado de calibração/rastreabilidade não informado.");
+  if (hasMeasurement && !hasValue(record.validadeCalibracao)) warnings.push("Validade da calibração não informada.");
+  if (hasMeasurement && !hasValue(record.pontoMonitoramento)) warnings.push("Ponto de monitoramento não identificado.");
+  if (hasMeasurement && !hasValue(record.criterioReferencia)) warnings.push("Critério de referência não informado; não é possível concluir conformidade.");
+  return { hasMeasurement, valid: errors.length === 0, errors, warnings };
+}
