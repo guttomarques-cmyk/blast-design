@@ -20,7 +20,7 @@ Preparar a base para várias pedreiras e mineradoras na mesma plataforma, com or
 ## Compatibilidade
 - Registros antigos permanecem com `organization_id = NULL` e continuam sob as políticas atuais baseadas em `owner_id`.
 - Nenhum registro é movido, apagado ou compartilhado automaticamente.
-- As políticas RLS existentes são mantidas; esta etapa acrescenta políticas para a nova estrutura e para registros explicitamente vinculados a uma organização.
+- As políticas RLS existentes são mantidas; políticas restritivas adicionais exigem associação válida à organização para ler, inserir, alterar ou excluir registros com `organization_id`, evitando que políticas antigas baseadas somente em `owner_id` atravessem o isolamento.
 - O Portal do Cliente não é alterado.
 - O link de convite é gerado no aplicativo e deve ser compartilhado manualmente; envio automático por e-mail ainda não foi configurado.
 - A autenticação permite o acesso de usuários com vínculo ativo, mas as permissões detalhadas por função nos módulos e ações ainda precisam ser implementadas.
