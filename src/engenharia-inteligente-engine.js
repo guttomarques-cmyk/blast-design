@@ -383,7 +383,7 @@ export function summarizeEconomicHistory(records = []) {
       bancada: String(item.bancada || "").trim() || null,
       date: String(item.data || "").trim() || null,
       period: String(item.periodo || "").trim() || null,
-      scope: String(item.escopoApuracao || "projeto").trim(),
+      scope: hasValue(item._projectId) ? String(item._projectId).trim() : null,
       allocationMethod: String(item.criterioApuracao || "").trim() || null,
       currency: "BRL",
       costCategories: supplied.map(([key]) => key),
@@ -407,7 +407,7 @@ export function summarizeEconomicHistory(records = []) {
   ]);
   const grouped = new Map();
   for (const item of usable) {
-    if (!item.period || !item.allocationMethod) continue;
+    if (!item.period || !item.scope || !item.allocationMethod) continue;
     const key = groupKey(item);
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(item);
