@@ -23,7 +23,7 @@ Preparar a base para várias pedreiras e mineradoras na mesma plataforma, com or
 - As políticas RLS existentes são mantidas; políticas restritivas adicionais exigem associação válida à organização para ler, inserir, alterar ou excluir registros com `organization_id`, evitando que políticas antigas baseadas somente em `owner_id` atravessem o isolamento.
 - O Portal do Cliente não é alterado.
 - O link de convite é gerado no aplicativo e deve ser compartilhado manualmente; envio automático por e-mail ainda não foi configurado.
-- A autenticação permite o acesso de usuários com vínculo ativo, mas as permissões detalhadas por função nos módulos e ações ainda precisam ser implementadas.
+- A autenticação permite o acesso de usuários com vínculo ativo. A função `viewer` já recebe telas em modo de consulta, sem formulários de gravação, exclusão ou edição do Croqui; as permissões mais granulares para engenheiros, supervisores e técnicos ainda serão refinadas.
 - Não há cobrança/assinatura nesta etapa.
 
 ## Funções iniciais
