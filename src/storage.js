@@ -70,9 +70,13 @@ export async function inicializarArmazenamento(){
   const key=localStorage.key(i);
   // Chaves "sb-" pertencem ao Supabase Auth e precisam permanecer no
   // localStorage, que é o armazenamento de sessão configurado no cliente.
-  if(key!==null&&!key.startsWith("sb-")){
+  if(key!==null&&!key.startsWith("sb-")&&!memory.has(key)){
+   // Só removemos do LocalStorage as chaves efetivamente copiadas para o
+   // IndexedDB. Se já existe uma versão no IndexedDB, preservamos a cópia
+   // legada para evitar apagar dados em caso de divergência entre versões.
    chavesLegadas.push(key);
-   if(!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}
+   const value=localStorage.getItem(key);
+   legado.push({key,value});
   }
  }
  if(legado.length){
