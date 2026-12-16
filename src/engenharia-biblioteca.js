@@ -64,6 +64,7 @@ export function createLibraryEntry({ entryType, category, name, description = ""
     project_id: projectId || null,
     source,
     revision: 1,
+    revision_history: [],
     is_active: true,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
@@ -78,12 +79,23 @@ export function reviseLibraryProfile(existing, { name, description, payload } = 
   if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Object.keys(payload).length) {
     throw new Error("Preencha ao menos um campo antes de atualizar o perfil.");
   }
+  const previousRevision = Math.max(1, Number(existing.revision) || 1);
+  const revisionHistory = Array.isArray(existing.revision_history) ? existing.revision_history : [];
+  const snapshot = {
+    revision: previousRevision,
+    name: existing.name || "",
+    description: existing.description || "",
+    payload: { ...(existing.payload || {}) },
+    updated_at: existing.updated_at || existing.created_at || null,
+    captured_at: new Date().toISOString()
+  };
   return {
     ...existing,
+    revision_history: [...revisionHistory, snapshot],
     name: cleanName,
     description: String(description ?? existing.description ?? "").trim(),
     payload,
-    revision: Math.max(1, Number(existing.revision) || 1) + 1,
+    revision: previousRevision + 1,
     is_active: true,
     updated_at: new Date().toISOString()
   };

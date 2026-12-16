@@ -12,6 +12,7 @@ test("cria item de catálogo com escopo e metadados", () => {
   assert.equal(item.name, "Gabro");
   assert.equal(item.project_id, "proj-1");
   assert.equal(item.is_active, true);
+  assert.deepEqual(item.revision_history, []);
 });
 
 test("rejeita item sem nome e tipo desconhecido", () => {
@@ -63,7 +64,8 @@ test("atualiza perfil preservando identidade e incrementando revisão", () => {
     id: "profile-1", entry_type: "profile", category: "geologia",
     name: "Basalto padrão", description: "Perfil geológico",
     payload: { litologia: "Basalto" }, revision: 2, project_id: "p1",
-    created_at: "2026-01-01T00:00:00.000Z", is_active: true
+    created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z", is_active: true,
+    revision_history: [{ revision: 1, name: "Nome inicial", payload: { litologia: "Basalto" } }]
   };
   const updated = reviseLibraryProfile(original, {
     name: "Basalto atualizado",
@@ -74,6 +76,10 @@ test("atualiza perfil preservando identidade e incrementando revisão", () => {
   assert.equal(updated.created_at, original.created_at);
   assert.equal(updated.name, "Basalto atualizado");
   assert.equal(updated.revision, 3);
+  assert.equal(updated.revision_history.length, 2);
+  assert.equal(updated.revision_history[1].revision, 2);
+  assert.equal(updated.revision_history[1].name, "Basalto padrão");
+  assert.deepEqual(updated.revision_history[1].payload, { litologia: "Basalto" });
   assert.deepEqual(updated.payload, { litologia: "Basalto", dureza: "Alta" });
   assert.notEqual(updated.updated_at, undefined);
 });
@@ -81,4 +87,20 @@ test("atualiza perfil preservando identidade e incrementando revisão", () => {
 test("impede atualização de item que não seja perfil ou sem campos", () => {
   assert.throws(() => reviseLibraryProfile({ entry_type: "catalog_option" }, { payload: { litologia: "Basalto" } }), /perfil válido/);
   assert.throws(() => reviseLibraryProfile({ entry_type: "profile", name: "Perfil", revision: 1 }, { payload: {} }), /ao menos um campo/);
+});
+
+
+test("preserva snapshot da revisão anterior quando o perfil ainda não possui histórico", () => {
+  const original = {
+    id: "profile-legacy", entry_type: "profile", category: "geologia",
+    name: "Perfil legado", description: "Cadastro antigo",
+    payload: { litologia: "Granito" }, revision: 1, project_id: null,
+    created_at: "2026-02-01T00:00:00.000Z", updated_at: "2026-02-02T00:00:00.000Z"
+  };
+  const updated = reviseLibraryProfile(original, { payload: { litologia: "Granito", dureza: "Alta" } });
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.revision_history.length, 1);
+  assert.equal(updated.revision_history[0].revision, 1);
+  assert.equal(updated.revision_history[0].name, "Perfil legado");
+  assert.deepEqual(updated.revision_history[0].payload, { litologia: "Granito" });
 });
