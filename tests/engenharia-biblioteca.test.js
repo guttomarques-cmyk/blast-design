@@ -104,3 +104,48 @@ test("preserva snapshot da revisão anterior quando o perfil ainda não possui h
   assert.equal(updated.revision_history[0].name, "Perfil legado");
   assert.deepEqual(updated.revision_history[0].payload, { litologia: "Granito" });
 });
+
+
+test("valida ciclo completo de perfil: criação, duas atualizações e recuperação JSON", () => {
+  const created = createLibraryEntry({
+    entryType: "profile",
+    category: "geologia",
+    name: "Perfil de validação",
+    description: "Registro inicial",
+    payload: { litologia: "Basalto", dureza: "Alta" },
+    projectId: "projeto-validacao"
+  });
+
+  const firstUpdate = reviseLibraryProfile(created, {
+    name: "Perfil de validação v2",
+    description: "Primeira revisão",
+    payload: { litologia: "Basalto", dureza: "Média" }
+  });
+  const secondUpdate = reviseLibraryProfile(firstUpdate, {
+    name: "Perfil de validação v3",
+    description: "Segunda revisão",
+    payload: { litologia: "Granito", dureza: "Alta" }
+  });
+
+  // Simula a serialização JSON usada para transportar/persistir JSONB no Supabase.
+  const recovered = JSON.parse(JSON.stringify(secondUpdate));
+
+  assert.equal(created.revision, 1);
+  assert.deepEqual(created.revision_history, []);
+  assert.equal(secondUpdate.revision, 3);
+  assert.equal(recovered.id, created.id);
+  assert.equal(recovered.project_id, "projeto-validacao");
+  assert.equal(recovered.created_at, created.created_at);
+  assert.equal(recovered.name, "Perfil de validação v3");
+  assert.deepEqual(recovered.payload, { litologia: "Granito", dureza: "Alta" });
+  assert.equal(recovered.revision_history.length, 2);
+  assert.equal(recovered.revision_history[0].revision, 1);
+  assert.equal(recovered.revision_history[0].name, "Perfil de validação");
+  assert.deepEqual(recovered.revision_history[0].payload, { litologia: "Basalto", dureza: "Alta" });
+  assert.equal(recovered.revision_history[1].revision, 2);
+  assert.equal(recovered.revision_history[1].name, "Perfil de validação v2");
+  assert.deepEqual(recovered.revision_history[1].payload, { litologia: "Basalto", dureza: "Média" });
+  assert.notEqual(recovered.updated_at, undefined);
+  assert.equal(created.name, "Perfil de validação");
+  assert.deepEqual(created.payload, { litologia: "Basalto", dureza: "Alta" });
+});
