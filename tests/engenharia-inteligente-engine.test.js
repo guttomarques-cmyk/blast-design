@@ -94,3 +94,32 @@ test("exige método e fonte quando há dados geomecânicos", async () => {
   assert.equal(result.valid,false);
   assert.equal(result.errors.length,2);
 });
+
+
+test("valida registros de perfuração sem misturar planejado e executado", async () => {
+  const { validateDrillingRecord } = await import("../src/engenharia-inteligente-engine.js");
+  const result = validateDrillingRecord({
+    equipamento:"Perfuratriz A",diametro:3,quantidade:18,
+    profundidadePlanejada:12,profundidadeExecutada:11.8,
+    quantidadePlanejada:18,quantidadeExecutada:18
+  });
+  assert.equal(result.hasData,true);
+  assert.equal(result.valid,true);
+  const invalid = validateDrillingRecord({quantidadeExecutada:2.5,profundidadeExecutada:-4});
+  assert.equal(invalid.valid,false);
+});
+
+test("valida medição sismográfica e sinaliza rastreabilidade incompleta", async () => {
+  const { validateVibrationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
+  const result = validateVibrationMeasurement({ppv:4.2,frequencia:38,distancia:420});
+  assert.equal(result.hasMeasurement,true);
+  assert.equal(result.valid,true);
+  assert.ok(result.warnings.length>=4);
+  const invalid = validateVibrationMeasurement({ppv:-1,frequencia:0,distancia:100});
+  assert.equal(invalid.valid,false);
+});
+
+test("não classifica como medição um registro sismográfico sem valores", async () => {
+  const { validateVibrationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
+  assert.equal(validateVibrationMeasurement({sismografo:"Equipamento"}).hasMeasurement,false);
+});
