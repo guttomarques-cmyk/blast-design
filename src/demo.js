@@ -2,8 +2,8 @@ import { supabase } from "./supabase.js";
 
 const $ = (s,root=document) => root.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const BACKUP_KEY="bd-demo-original-storage";
 const DEMO_FLAG="bd-demo-active";
+const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
 
 function addStyles(){
  if($("#bd-demo-styles"))return;
@@ -13,19 +13,15 @@ function lockPage(message){
  document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
 }
 function isolateLocalData(){
- if(!sessionStorage.getItem(BACKUP_KEY)){
-  const snapshot={};
-  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);snapshot[k]=localStorage.getItem(k);}
-  sessionStorage.setItem(BACKUP_KEY,JSON.stringify(snapshot));
- }
- localStorage.clear();
+ // Não limpa o LocalStorage: ele também pode conter a sessão do Supabase.
+ // O isolamento dos dados operacionais é feito pelo namespace exclusivo do IndexedDB.
  sessionStorage.setItem(DEMO_FLAG,"1");
+ sessionStorage.setItem(DEMO_STORAGE_SESSION_KEY,crypto.randomUUID?.()||("demo-"+Date.now()+"-"+Math.random().toString(36).slice(2)));
 }
 function restoreLocalData(){
  if(sessionStorage.getItem(DEMO_FLAG)!=="1")return;
- localStorage.clear();
- try{const data=JSON.parse(sessionStorage.getItem(BACKUP_KEY)||"{}");for(const [k,v] of Object.entries(data))localStorage.setItem(k,v);}catch{}
- sessionStorage.removeItem(BACKUP_KEY);sessionStorage.removeItem(DEMO_FLAG);
+ sessionStorage.removeItem(DEMO_FLAG);
+ sessionStorage.removeItem(DEMO_STORAGE_SESSION_KEY);
 }
 async function startDemo(token){
  addStyles();
