@@ -74,6 +74,25 @@ A interface deve priorizar seleção e reaproveitamento, reduzindo digitação r
 
 A regra de experiência é “selecionar primeiro, complementar depois”. O modo simplificado exibe apenas os campos essenciais; o avançado disponibiliza os campos adicionais de memória técnica, fontes, qualidade dos dados e incertezas.
 
+## Biblioteca técnica persistente
+
+A Engenharia Inteligente possui uma biblioteca própria, independente dos registros operacionais existentes.
+
+### Tipos de conteúdo
+- **Catálogos personalizados:** litologia, condição do maciço, alteração, água, estruturas, dureza, condições geométricas, diâmetros, métodos de perfuração, equipamentos, bits, classificação de fragmentação e categorias do histórico.
+- **Perfis reutilizáveis:** geologia, geometria, perfuração/equipamentos, histórico, estrutura econômica e cadastro completo.
+- **Escopo geral:** itens disponíveis nos projetos do mesmo usuário.
+- **Escopo do projeto:** itens visíveis somente no projeto ao qual foram vinculados.
+- **Arquivamento:** remove o item das seleções futuras sem alterar relatórios ou análises antigas.
+- **Preenchimento:** carregar um perfil apenas preenche os campos correspondentes; o usuário deve revisar os dados antes de gerar uma nova análise.
+- **Economia:** perfis econômicos exigem confirmação explícita ao carregar; custos e massas precisam ser conferidos para o período da nova análise.
+- **Rastreabilidade:** cada item registra categoria, nome, origem, revisão, escopo e datas de criação/atualização.
+
+### Persistência e acesso
+A tabela isolada `bd_engineering_library` armazena catálogos e perfis. A migração `supabase/engineering-library.sql` cria somente essa nova tabela e as políticas RLS próprias dela; não altera tabelas nem políticas existentes. O acesso inicial é restrito ao usuário autenticado proprietário do registro. A biblioteca local continua utilizável e sincroniza quando a tabela estiver configurada e houver conexão.
+
+O escopo geral significa compartilhamento entre projetos da mesma conta. Compartilhamento multiusuário entre diferentes contas/colaboradores exige um modelo explícito de organização, membros e permissões; não deve ser simulado ampliando acesso entre usuários sem esse controle.
+
 ## Relatório automático
 
 O relatório deve conter identificação, modo e nível, dados recebidos, qualidade/completude, caracterização, modelos e versões aplicados, cálculos reproduzíveis, cenários comparados, custos, limitações, incertezas, conclusão preliminar, evidências e campos de revisão/aprovação técnica. Deve permitir impressão ou exportação em PDF e manter histórico.
