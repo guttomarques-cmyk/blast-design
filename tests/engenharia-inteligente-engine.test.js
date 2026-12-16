@@ -250,3 +250,21 @@ test("não agrupa registros econômicos sem identificação de projeto", async (
   assert.equal(result.usableRecords,2);
   assert.equal(result.comparableGroups.length,0);
 });
+
+
+test("vincula histórico operacional somente por bancada e data exatas", async () => {
+  const { summarizeOperationalEventHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const result = summarizeOperationalEventHistory({
+    postDetonation: [{_id:"p1",bancada:"B-01",data:"2026-12-01"}],
+    drilling: [{_id:"d1",bancada:"b-01",data:"2026-12-01"}],
+    drillingQuality: [{_id:"q1",bancada:"B-01",data:"2026-12-02"}],
+    vibration: [{_id:"s1",bancada:"B-01"}],
+    costs: [{_id:"c1",bancada:"B-01",data:"2026-12-01"}]
+  });
+  assert.equal(result.totalRecords, 5);
+  assert.equal(result.multiModuleGroups.length, 1);
+  assert.deepEqual(result.multiModuleGroups[0].modules, ["Pós-Detonação", "Perfuração", "Gestão de Custos"]);
+  assert.equal(result.unlinkedRecords, 1);
+  assert.equal(result.eventGroups.length, 2);
+  assert.equal(result.descriptiveOnly, true);
+});
