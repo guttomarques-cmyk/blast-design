@@ -172,3 +172,30 @@ test("controle documental não aceita status de aprovação operacional", async 
   const control = createDocumentControl({statusRevisao:"Aprovado para detonação"});
   assert.equal(control.reviewStatus, "Não revisado");
 });
+
+
+test("agrupa resultados pós-detonação por mesma bancada e litologia sem inferir superioridade", async () => {
+  const { summarizeBlastOutcomeHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const summary = summarizeBlastOutcomeHistory([
+    {bancada:"B-01",litologia:"Basalto",data:"2026-01-10",fragmentacao:"Adequada ao objetivo",piso:"Regular"},
+    {bancada:"B-01",litologia:"Basalto",data:"2026-02-10",fragmentacao:"Heterogênea",piso:"Irregular"},
+    {bancada:"B-02",litologia:"Granito",fragmentacao:"Fina"},
+    {bancada:"",litologia:"Arenito",backbreak:"Leve"},
+    {bancada:"B-03",litologia:"Basalto"}
+  ]);
+  assert.equal(summary.totalRecords,5);
+  assert.equal(summary.recordsWithOutcomes,4);
+  assert.equal(summary.groups.length,2);
+  assert.equal(summary.groups.find(group=>group.bancada==="B-01").records.length,2);
+  assert.equal(summary.ungrouped.length,1);
+  assert.equal(summary.descriptiveOnly,true);
+  assert.ok(summary.warnings.some(item=>item.includes("não comprovam equivalência")));
+});
+
+test("histórico pós-detonação vazio não cria comparações", async () => {
+  const { summarizeBlastOutcomeHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const summary = summarizeBlastOutcomeHistory([]);
+  assert.equal(summary.recordsWithOutcomes,0);
+  assert.equal(summary.groups.length,0);
+  assert.equal(summary.descriptiveOnly,true);
+});
