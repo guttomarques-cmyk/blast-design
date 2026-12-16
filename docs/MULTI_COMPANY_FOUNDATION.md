@@ -42,3 +42,14 @@ As migrações estão versionadas para revisão e teste. Não foram executadas n
 ## Gestão de equipe
 
 A migração `20261218_organization_team_management.sql` adiciona operações protegidas no banco para cancelar convites pendentes e desativar membros. O proprietário não pode ser removido; administradores não podem remover outros administradores; a própria conta não pode se remover pela tela. A interface mostra ações apenas a quem tem permissão e atualiza a lista após a operação. A migração precisa ser aplicada após as migrações anteriores de multiempresa e convites.
+
+
+## Migrações complementares de equipe e segurança
+
+Aplicar, em ordem, após a fundação multiempresa e a migração de convites:
+
+1. `20261218_organization_team_management.sql`: RPCs para revogar convites pendentes e desativar colaboradores, protegendo o proprietário e outros administradores.
+2. `20261219_harden_organization_privileges.sql`: remove gravação direta em tabelas de membros, organizações e convites; as alterações passam pelas funções protegidas.
+3. `20261220_organization_audit_log.sql`: registra criação, aceite e revogação de convites, entrada/desativação de membros e mudanças de função; administradores podem consultar as atividades recentes na tela Empresas.
+
+Essas migrações ainda não foram aplicadas no banco de produção. A trilha registra eventos de equipe e convites, não alterações de dados operacionais dos módulos.
