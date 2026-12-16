@@ -37,3 +37,8 @@ As migrações estão versionadas para revisão e teste. Não foram executadas n
 2. Completar o compartilhamento dos documentos do Croqui entre membros da mesma organização.
 3. Implementar revogação de convites e remoção/desativação de membros com trilha de auditoria.
 4. Testar isolamento entre duas organizações, sincronização offline e compatibilidade com contas antigas.
+
+
+## Gestão de equipe
+
+A migração `20261218_organization_team_management.sql` adiciona operações protegidas no banco para cancelar convites pendentes e desativar membros. O proprietário não pode ser removido; administradores não podem remover outros administradores; a própria conta não pode se remover pela tela. A interface mostra ações apenas a quem tem permissão e atualiza a lista após a operação. A migração precisa ser aplicada após as migrações anteriores de multiempresa e convites.
