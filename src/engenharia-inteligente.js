@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
