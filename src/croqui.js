@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { bdStorage } from "./storage.js";
 
 const CATEGORIAS = {
   normal: { nome: "Normal", cor: "#f2c400" },
@@ -338,8 +339,8 @@ async function sincronizarCroquiNuvem(){
  const status=document.getElementById("croqui-cloud-status");
  if(!navigator.onLine){if(status)status.textContent="Croqui salvo neste aparelho. Aguardando conexão para sincronizar.";return;}
  try{
-  const payload=JSON.parse(localStorage.getItem(chaveCroquiAtiva)||"{}");
-  payload.historico=JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]");
+  const payload=JSON.parse(bdStorage.getItem(chaveCroquiAtiva)||"{}");
+  payload.historico=JSON.parse(bdStorage.getItem(chaveHistoricoCroquiAtiva)||"[]");
   const {error}=await supabase.from("bd_croqui_documents").upsert({
    owner_id:usuarioCroquiId,croqui_key:chaveCroquiAtiva,project_id:projetoCroquiId,
    payload,updated_at:new Date().toISOString()
@@ -357,15 +358,15 @@ async function carregarCroquiNuvem(){
  try{
   const {data,error}=await supabase.from("bd_croqui_documents").select("payload,updated_at").eq("owner_id",usuarioCroquiId).eq("croqui_key",chaveCroquiAtiva).maybeSingle();
   if(error)throw error;
-  const localRaw=localStorage.getItem(chaveCroquiAtiva);
+  const localRaw=bdStorage.getItem(chaveCroquiAtiva);
   const localData=localRaw?JSON.parse(localRaw):null;
   if(data?.payload){
    const localTime=Date.parse(localData?.atualizado||0)||0;
    const remoteTime=Date.parse(data.updated_at||0)||0;
    if(!localData||remoteTime>localTime){
-    if(localRaw)localStorage.setItem(chaveCroquiAtiva+"-backup-"+Date.now(),localRaw);
-    localStorage.setItem(chaveCroquiAtiva,JSON.stringify(data.payload));
-    if(Array.isArray(data.payload.historico))localStorage.setItem(chaveHistoricoCroquiAtiva,JSON.stringify(data.payload.historico));
+    if(localRaw)bdStorage.setItem(chaveCroquiAtiva+"-backup-"+Date.now(),localRaw);
+    bdStorage.setItem(chaveCroquiAtiva,JSON.stringify(data.payload));
+    if(Array.isArray(data.payload.historico))bdStorage.setItem(chaveHistoricoCroquiAtiva,JSON.stringify(data.payload.historico));
    }else{
     await sincronizarCroquiNuvem();
    }
@@ -379,21 +380,21 @@ async function carregarCroquiNuvem(){
 }
 function salvarCroquiSilencioso(){
   const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","densidade-rocha","fator-empolamento","massa-explosivo","produto-explosivo","furos-carregados","observacoes","conferente"].map(id=>[id,valor(id)]));
-  localStorage.setItem(chaveCroquiAtiva,JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,fotoBancada,fotosCarregamento,itensExplosivos,croquiLimpo,svg2d:document.getElementById("planta-furos")?.outerHTML||"",svg3d:document.getElementById("modelo-3d")?.outerHTML||"",atualizado:new Date().toISOString()}));
+  bdStorage.setItem(chaveCroquiAtiva,JSON.stringify({furos,linhasConfiguradas,campos,categorias:CATEGORIAS,desenho,fotoBancada,fotosCarregamento,itensExplosivos,croquiLimpo,svg2d:document.getElementById("planta-furos")?.outerHTML||"",svg3d:document.getElementById("modelo-3d")?.outerHTML||"",atualizado:new Date().toISOString()}));
   agendarSincronizacaoCroqui();
 }
 function registrarRevisao(acao){
   const chave=chaveHistoricoCroquiAtiva;
-  let hist=[];try{hist=JSON.parse(localStorage.getItem(chave)||"[]")}catch{}
+  let hist=[];try{hist=JSON.parse(bdStorage.getItem(chave)||"[]")}catch{}
   const campos=Object.fromEntries(["unidade","bancada","frente","data","responsavel","material","codigo","altura-bancada","profundidade","afastamento","espacamento","densidade-rocha","fator-empolamento","massa-explosivo","produto-explosivo","furos-carregados","observacoes","conferente"].map(id=>[id,valor(id)]));
   hist.unshift({id:Date.now(),data:new Date().toISOString(),responsavel:valor("responsavel")||"Não informado",acao,furos:JSON.parse(JSON.stringify(furos)),campos,itensExplosivos:JSON.parse(JSON.stringify(itensExplosivos))});
-  localStorage.setItem(chave,JSON.stringify(hist.slice(0,100)));
+  bdStorage.setItem(chave,JSON.stringify(hist.slice(0,100)));
   renderizarHistorico();
   agendarSincronizacaoCroqui();
 }
 function renderizarHistorico(){
   const alvo=document.getElementById("historico-revisoes");if(!alvo)return;
-  let hist=[];try{hist=JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]")}catch{}
+  let hist=[];try{hist=JSON.parse(bdStorage.getItem(chaveHistoricoCroquiAtiva)||"[]")}catch{}
   alvo.innerHTML=hist.length?hist.map((h,i)=>`<div class="bd-history-row"><span><b>Rev. ${hist.length-i}</b> · ${esc(new Date(h.data).toLocaleString("pt-BR"))}<small>${esc(h.responsavel)} — ${esc(h.acao)}</small></span><button type="button" class="bd-btn bd-muted" data-revision="${h.id}">Consultar / restaurar</button></div>`).join(""):"<p class='bd-hint'>Nenhuma revisão registrada ainda.</p>";
   alvo.querySelectorAll("[data-revision]").forEach(b=>b.onclick=()=>{const h=hist.find(x=>String(x.id)===b.dataset.revision);if(!h)return;if(!confirm("Carregar esta versão anterior? Os dados atuais serão substituídos. Salve uma revisão antes, se necessário."))return;furos=JSON.parse(JSON.stringify(h.furos||[]));itensExplosivos=JSON.parse(JSON.stringify(h.itensExplosivos||[]));Object.entries(h.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});renderizarItensExplosivos();atualizarMassaExplosivo();selecionado=null;registrarRevisao("Restauração da revisão "+new Date(h.data).toLocaleString("pt-BR"));salvarCroquiSilencioso();renderizar();});
 }
@@ -403,7 +404,7 @@ function montarSecoesDosModulos(){
  const rotulos={nome:"Nome do projeto",cliente:"Cliente",unidade:"Unidade/pedreira",responsavel:"Responsável técnico",data:"Data",descricao:"Descrição",codigo:"Código da bancada",projeto:"Projeto relacionado",altura:"Altura (m)",material:"Material rochoso",frente:"Identificação da frente",observacoes:"Observações",bancada:"Bancada relacionada",equipamento:"Equipamento/perfuratriz",diametro:"Diâmetro (pol.)",profundidade:"Profundidade (m)",quantidade:"Quantidade de furos",produto:"Produto/material",funcao:"Função",contato:"Contato",permissao:"Perfil/permissão",largura:"Largura da frente (m)",comprimento:"Comprimento (m)",empresa:"Empresa/unidade padrão"};
  const escapar=s=>esc(s).replace(/\\n/g,"<br>");
  return nomes.map(nome=>{
-  let itens=[];try{itens=JSON.parse(localStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome)||"[]")}catch{}
+  let itens=[];try{itens=JSON.parse(bdStorage.getItem("blast-design-registros-"+(usuarioCroquiId||"legacy")+"-"+nome)||"[]")}catch{}
   if(!itens.length)return "";
   const registros=itens.map((item,i)=>{
    const linhas=Object.entries(item).filter(([k,v])=>k!=="fotos"&&v!==""&&v!==null&&v!==undefined).map(([k,v])=>"<tr><th>"+esc(rotulos[k]||k)+"</th><td>"+escapar(v)+"</td></tr>").join("");
@@ -431,7 +432,7 @@ function gerarRelatorioPDF(){
   const secoesModulo=montarSecoesDosModulos();
   const fotoHtml=fotoBancada?`<section class="page"><h2>Fotografia de referência da bancada</h2><img src="${fotoBancada}" style="max-width:100%;max-height:150mm;object-fit:contain;border:1px solid #bbc2c7"><p>Imagem anexada ao cadastro do croqui.</p></section>`:"";
   const fotosCarregamentoHtml=fotosCarregamento.length?`<section class="page"><h2>Registro fotográfico do carregamento</h2><div class="module-photos">${fotosCarregamento.map(f=>`<figure class="module-photo"><img src="${f.data}" alt="Foto do carregamento"><figcaption>${esc(f.nome||"Foto do carregamento")}</figcaption></figure>`).join("")}</div></section>`:"";
-  const nome=`CROQUI - ${(campos.unidade||"UNIDADE").replace(/[^a-z0-9]+/gi,"-")} - ${campos.data||new Date().toISOString().slice(0,10)} - REV ${(JSON.parse(localStorage.getItem(chaveHistoricoCroquiAtiva)||"[]").length+1)}.pdf`;
+  const nome=`CROQUI - ${(campos.unidade||"UNIDADE").replace(/[^a-z0-9]+/gi,"-")} - ${campos.data||new Date().toISOString().slice(0,10)} - REV ${(JSON.parse(bdStorage.getItem(chaveHistoricoCroquiAtiva)||"[]").length+1)}.pdf`;
   const w=window.open("","_blank");if(!w){alert("Permita a abertura de janelas para gerar o PDF.");return;}
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:10px Arial;color:#182027;margin:0}.page{page-break-after:always;min-height:180mm;position:relative}.page:last-child{page-break-after:auto}h1{font-size:22px;margin:0 0 5px}h2{font-size:15px;margin:8px 0}header{border-bottom:2px solid #d1a900;padding-bottom:8px;margin-bottom:10px}header p{margin:3px 0}.drawing-3d{height:125mm}.drawing-3d svg{width:100%;height:100%;max-height:120mm}.drawing{height:105mm;border:1px solid #bbc2c7;background:#171c20;display:flex;align-items:center;justify-content:center}.drawing svg{width:100%;height:100%;max-height:105mm}.legend,.summary{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:9px;height:9px;border-radius:50%;display:inline-block}.summary{font-size:11px;background:#eef1f2;padding:8px}table{border-collapse:collapse;width:100%;font-size:9px}th,td{border:1px solid #9da7ad;padding:5px;text-align:left;vertical-align:top}th{background:#e8ecee}td:nth-child(1),td:nth-child(2),td:nth-child(3),td:nth-child(4){text-align:center}article{border-bottom:1px solid #bbb;padding:5px 0}.module-record{border:1px solid #cbd1d5;padding:9px;margin:8px 0;break-inside:avoid}.module-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.module-photo{width:46%;margin:0;break-inside:avoid}.module-photo img{width:100%;height:90mm;object-fit:contain;border:1px solid #cbd1d5;background:#f2f4f5}.module-photo figcaption{font-size:8px;color:#657078;margin-top:3px}.module-record h3{margin:0 0 7px;color:#333}.module-record table{width:100%;border-collapse:collapse}.module-record th,.module-record td{border:1px solid #d2d7da;padding:5px;text-align:left;vertical-align:top}.module-record th{width:28%;background:#eef1f2}.sign{margin-top:18px}.no-break{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${primeira}${fotoHtml}${fotosCarregamentoHtml}${modelo3dHtml}${tabelas}${complemento}${secoesModulo}<script>window.onload=()=>{document.title=${JSON.stringify(nome)};window.print()}<\/script></body></html>`);
   w.document.close();
@@ -467,13 +468,13 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
  chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
  chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
  const legacyOwnerKey="blast-design-croqui-legacy-owner";
- const legacyOwner=localStorage.getItem(legacyOwnerKey);
- if((!legacyOwner||legacyOwner===usuarioCroquiId)&&!localStorage.getItem(chaveCroquiAtiva)){
-  const old=localStorage.getItem(legadoCroqui);
-  if(old){localStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);localStorage.setItem(chaveCroquiAtiva,old);}
-  const oldHistory=localStorage.getItem(legadoHistorico);
-  if(oldHistory){localStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);localStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
-  if(!legacyOwner)localStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+ const legacyOwner=bdStorage.getItem(legacyOwnerKey);
+ if((!legacyOwner||legacyOwner===usuarioCroquiId)&&!bdStorage.getItem(chaveCroquiAtiva)){
+  const old=bdStorage.getItem(legadoCroqui);
+  if(old){bdStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);bdStorage.setItem(chaveCroquiAtiva,old);}
+  const oldHistory=bdStorage.getItem(legadoHistorico);
+  if(oldHistory){bdStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);bdStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
+  if(!legacyOwner)bdStorage.setItem(legacyOwnerKey,usuarioCroquiId);
  }
  await carregarCroquiNuvem();
  if(!listenerReconexaoCroqui){window.addEventListener("online",()=>{sincronizarCroquiNuvem();});listenerReconexaoCroqui=true;}
@@ -567,7 +568,7 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
  };
  svg.onpointermove=e=>{if(modo==="pintar"&&arrastando){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.("[data-hole]");if(el)pintarFuro(Number(el.dataset.hole));return;}if(!arrastando)return;if(modo==="pan"&&inicioArrasto){const dx=e.clientX-inicioArrasto.clientX,dy=e.clientY-inicioArrasto.clientY;panX-=dx/Math.max(.1,zoom);panY-=dy/Math.max(.1,zoom);inicioArrasto={clientX:e.clientX,clientY:e.clientY};renderizar();return;}const p=ponto(e);if(modo==="desenhar"){desenhoAtual.push(p);renderizar();}else if(modo==="selecionar"&&inicioArrasto?.id){const f=furos.find(x=>x.id===inicioArrasto.id);if(f){f.x=p.x;f.y=p.y;renderizar();salvarCroquiSilencioso();}}};
  svg.onpointerup=()=>{if(modo==="desenhar"){if(desenhoAtual.length>1){desenho.push(desenhoAtual.map(p=>({x:p.x,y:p.y})));salvarCroquiSilencioso();registrarRevisao("Desenho livre atualizado");}desenhoAtual=[];renderizar();}else if(modo==="selecionar"&&selecionado){salvarCroquiSilencioso();}arrastando=false;inicioArrasto=null;};
- const salvo=localStorage.getItem(chaveCroquiAtiva);
+ const salvo=bdStorage.getItem(chaveCroquiAtiva);
  if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];croquiLimpo=d.croquiLimpo===true;linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];if(desenho.length&&desenho[0]&&typeof desenho[0].x==="number")desenho=[desenho];desenhoAtual=[];fotoBancada=d.fotoBancada||"";fotosCarregamento=Array.isArray(d.fotosCarregamento)?d.fotosCarregamento:[];itensExplosivos=Array.isArray(d.itensExplosivos)?d.itensExplosivos:[];if(!itensExplosivos.length&&d.campos?.["produto-explosivo"]){itensExplosivos.push({nome:d.campos["produto-explosivo"],unidade:"kg",quantidade:Number(d.campos["massa-explosivo"])||0});}renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
  renderizarHistorico();renderizarEditorCategorias();renderizarFotoBancada();renderizarFotosCarregamento();renderizarItensExplosivos();atualizarMassaExplosivo();renderizar();
 }
