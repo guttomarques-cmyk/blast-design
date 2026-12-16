@@ -43,6 +43,14 @@ Cada informação operacional deve ter um único módulo de origem. Os demais m�
 6. Não alterar SQL, RLS, Portal do Cliente ou políticas de acesso nesta refatoração.
 7. Fazer a migração em etapas, com testes de compatibilidade e revisão antes de qualquer merge.
 
-## Escopo de implementação
+## Implementação nesta PR
 
-Esta auditoria é o mapa de referência. A remoção de campos repetidos só pode acontecer depois de a tela consumidora conseguir localizar e vincular os registros de origem. A primeira entrega deve implementar a seleção/referência dos registros existentes; a etapa seguinte remove os inputs duplicados e mantém no módulo consumidor apenas dados específicos da análise.
+- Engenharia Inteligente deixa de solicitar novamente os dados que pertencem a Bancadas, Perfuração, Controle de Qualidade, Pós-Detonação, Gestão de Custos e Sismografia.
+- Os dados de origem são selecionados nos módulos responsáveis e exibidos como referência na Engenharia; a análise guarda os vínculos e usa os valores disponíveis sem regravar os cadastros originais.
+- Permanecem na Engenharia os campos próprios da análise, as premissas e referências, os dados complementares ainda não coletados em outro módulo e os campos de cenário alternativo.
+- Profundidade planejada, executada e medida não são misturadas. Evidências da inspeção de qualidade são apresentadas no histórico técnico.
+- Campos históricos usados por relatórios antigos continuam sendo aceitos; os campos operacionais removidos da interface permanecem como campos internos de compatibilidade quando necessários.
+
+## Pendências de auditoria por módulo
+
+A retirada na Engenharia Inteligente resolve a duplicação mais ampla entre a tela de análise e os módulos de origem. A auditoria também identificou sobreposição específica entre Pós-Detonação e Sismografia e entre Croqui e Comparativo Planejado × Executado. Esses vínculos devem ser implementados nas respectivas telas antes de remover os campos de medição/planejamento de lá, para não perder rastreabilidade nem quebrar os registros antigos.
