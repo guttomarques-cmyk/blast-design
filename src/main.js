@@ -554,27 +554,68 @@ function atualizarSeletorOrganizacao(){
 
 async function abrirEmpresas(){
  projetoAtivoId=null;painel.hidden=true;marcarNavegacao("Empresas");
- app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</span><h1>Empresas</h1><p>Cadastre e consulte as organizações vinculadas à sua conta.</p></div><button class="app-btn secondary" id="voltar-dashboard-empresas">← Voltar</button></div><div class="app-panel"><h2>Nova organização</h2><form id="bd-org-form"><div class="app-grid"><label class="app-field"><span>Nome da empresa / unidade</span><input name="name" required minlength="2" maxlength="160" placeholder="Ex.: Pedreira Modelo"></label><label class="app-field"><span>Razão social (opcional)</span><input name="legal_name" maxlength="200" placeholder="Razão social"></label><label class="app-field"><span>CNPJ (opcional)</span><input name="document" maxlength="30" placeholder="00.000.000/0000-00"></label></div><div class="app-actions"><button class="app-btn" type="submit">＋ Cadastrar empresa</button></div><p id="bd-org-message" role="status" class="app-empty">O cadastro cria a organização e vincula sua conta como proprietária.</p></form></div><div class="app-panel"><h2>Minhas organizações</h2><div id="bd-org-list" class="app-empty">Carregando organizações...</div></div></section>`;
+ app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</span><h1>Empresas</h1><p>Cadastre organizações, selecione o espaço de trabalho e gerencie os colaboradores.</p></div><button class="app-btn secondary" id="voltar-dashboard-empresas">← Voltar</button></div><div class="app-panel"><h2>Nova organização</h2><form id="bd-org-form"><div class="app-grid"><label class="app-field"><span>Nome da empresa / unidade</span><input name="name" required minlength="2" maxlength="160" placeholder="Ex.: Pedreira Modelo"></label><label class="app-field"><span>Razão social (opcional)</span><input name="legal_name" maxlength="200" placeholder="Razão social"></label><label class="app-field"><span>CNPJ (opcional)</span><input name="document" maxlength="30" placeholder="00.000.000/0000-00"></label></div><div class="app-actions"><button class="app-btn" type="submit">＋ Cadastrar empresa</button></div><p id="bd-org-message" role="status" class="app-empty">Ao cadastrar, sua conta será vinculada como proprietária.</p></form></div><div class="app-panel"><h2>Minhas organizações</h2><div id="bd-org-list" class="app-empty">Carregando organizações...</div></div><div class="app-panel"><h2>Equipe e convites</h2><p id="bd-team-context" class="app-empty">Selecione uma empresa para consultar sua equipe.</p><div id="bd-team-content"></div></div></section>`;
  document.getElementById("voltar-dashboard-empresas").onclick=()=>mostrarPainel();
  const form=document.getElementById("bd-org-form"),message=document.getElementById("bd-org-message"),list=document.getElementById("bd-org-list");
+ const teamContext=document.getElementById("bd-team-context"),team=document.getElementById("bd-team-content");
+ let membershipsData=[];
+ const carregarEquipe=async()=>{
+  team.innerHTML="";
+  if(!organizacaoAtiva){teamContext.textContent="Selecione uma empresa no seletor da barra superior para gerenciar a equipe.";return;}
+  teamContext.textContent="Empresa ativa: "+organizacaoAtiva.name;
+  const membro=membershipsData.find(x=>x.organization_id===organizacaoAtiva.id);
+  const admin=["owner","admin"].includes(membro?.role);
+  const members=await supabase.from("bd_organization_members").select("user_id,role,status,created_at").eq("organization_id",organizacaoAtiva.id).order("created_at");
+  if(members.error){team.textContent="Não foi possível consultar a equipe: "+members.error.message;return;}
+  const memberHtml=members.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Conta vinculada</th><th>Função</th><th>Situação</th></tr></thead><tbody>${members.data.map(x=>`<tr><td>${esc(x.user_id.slice(0,8))}…</td><td>${esc(x.role)}</td><td>${esc(x.status==="active"?"Ativo":x.status)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum colaborador vinculado.</p>';
+  let invitesHtml="";
+  if(admin){
+   const invites=await supabase.from("bd_organization_invitations").select("id,email,role,status,expires_at").eq("organization_id",organizacaoAtiva.id).eq("status","pending").order("created_at",{ascending:false});
+   if(invites.error)invitesHtml='<p class="app-empty">Não foi possível consultar convites. Verifique se a migração de convites foi aplicada.</p>';
+   else invitesHtml=invites.data?.length?`<h3>Convites pendentes</h3><div class="app-table-wrap"><table class="app-table"><thead><tr><th>E-mail</th><th>Função</th><th>Validade</th></tr></thead><tbody>${invites.data.map(x=>`<tr><td>${esc(x.email)}</td><td>${esc(x.role)}</td><td>${esc(new Date(x.expires_at).toLocaleDateString("pt-BR"))}</td></tr>`).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhum convite pendente.</p>';
+  }
+  team.innerHTML=memberHtml+(admin?`<div class="app-section-heading"><div><span class="app-eyebrow">ADICIONAR COLABORADOR</span><h3>Enviar convite</h3><p>Gere um link individual. O colaborador deverá entrar ou criar conta com o mesmo e-mail do convite.</p></div></div><form id="bd-invite-form" class="app-grid"><label class="app-field"><span>E-mail do colaborador</span><input name="email" type="email" required placeholder="nome@empresa.com"></label><label class="app-field"><span>Função na empresa</span><select name="role"><option value="technician">Técnico</option><option value="engineer">Engenheiro</option><option value="supervisor">Supervisor</option><option value="viewer">Consulta</option><option value="admin">Administrador</option></select></label><div class="app-actions app-field-wide"><button class="app-btn" type="submit">Gerar convite</button></div><p id="bd-invite-message" class="app-empty app-field-wide" role="status"></p><div id="bd-invite-link-wrap" class="app-field app-field-wide" hidden><span>Link para enviar ao colaborador</span><input id="bd-invite-link" readonly><button class="app-btn secondary" type="button" id="bd-copy-invite">Copiar link</button></div></form>`:"<p class='app-empty'>Somente proprietários e administradores podem emitir convites.</p>")+invitesHtml;
+  const inviteForm=document.getElementById("bd-invite-form");
+  if(inviteForm)inviteForm.onsubmit=async event=>{
+   event.preventDefault();const button=inviteForm.querySelector('button[type="submit"]'),msg=document.getElementById("bd-invite-message");button.disabled=true;msg.textContent="Gerando convite...";
+   const values=Object.fromEntries(new FormData(inviteForm).entries());
+   const result=await supabase.rpc("bd_create_organization_invitation",{p_organization_id:organizacaoAtiva.id,p_email:values.email.trim(),p_role:values.role});
+   if(result.error){msg.textContent="Não foi possível gerar o convite. Verifique se a migração de convites foi aplicada. "+result.error.message;button.disabled=false;return;}
+   const token=result.data?.[0]?.invitation_token||result.data?.invitation_token;
+   if(!token){msg.textContent="O convite foi processado, mas o link não foi retornado.";button.disabled=false;return;}
+   const link=location.origin+location.pathname+"#convite="+encodeURIComponent(token);
+   document.getElementById("bd-invite-link").value=link;document.getElementById("bd-invite-link-wrap").hidden=false;
+   msg.textContent="Convite criado. Envie o link ao colaborador; ele só poderá aceitá-lo usando o e-mail informado.";
+   document.getElementById("bd-copy-invite").onclick=async()=>{try{await navigator.clipboard.writeText(link);msg.textContent="Link copiado. Envie ao colaborador.";}catch{const input=document.getElementById("bd-invite-link");input.focus();input.select();msg.textContent="Selecione e copie o link acima.";}};button.disabled=false;
+   await carregarEquipe();
+  };
+ };
  const carregar=async()=>{
   list.textContent="Carregando organizações...";
   const memberships=await supabase.from("bd_organization_members").select("organization_id,role,status").eq("user_id",usuarioAtual.id).eq("status","active");
   if(memberships.error)throw memberships.error;
-  const ids=(memberships.data||[]).map(x=>x.organization_id);
-  if(!ids.length){list.innerHTML='<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';return;}
+  membershipsData=memberships.data||[];
+  const ids=membershipsData.map(x=>x.organization_id);
+  if(!ids.length){list.innerHTML='<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';await carregarEquipe();return;}
   const orgs=await supabase.from("bd_organizations").select("id,name,legal_name,document,status,created_at").in("id",ids).order("created_at",{ascending:true});
   if(orgs.error)throw orgs.error;
-  list.innerHTML=orgs.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Empresa</th><th>Função</th><th>Situação</th></tr></thead><tbody>${orgs.data.map(org=>{const member=memberships.data.find(x=>x.organization_id===org.id);return `<tr><td><strong>${esc(org.name)}</strong><br><small>${esc(org.legal_name||"")}</small></td><td>${esc(member?.role||"—")}</td><td>${esc(org.status==="active"?"Ativa":"Suspensa")}</td></tr>`;}).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';
+  list.innerHTML=orgs.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Empresa</th><th>Função</th><th>Situação</th><th>Espaço</th></tr></thead><tbody>${orgs.data.map(org=>{const member=membershipsData.find(x=>x.organization_id===org.id);return `<tr><td><strong>${esc(org.name)}</strong><br><small>${esc(org.legal_name||"")}</small></td><td>${esc(member?.role||"—")}</td><td>${esc(org.status==="active"?"Ativa":"Suspensa")}</td><td><button class="app-btn secondary" type="button" data-activate-org="${esc(org.id)}">${organizacaoAtiva?.id===org.id?"Selecionada":"Ativar"}</button></td></tr>`;}).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';
+  list.querySelectorAll("[data-activate-org]").forEach(button=>button.onclick=async()=>{await selecionarOrganizacao(button.dataset.activateOrg);if(!app.querySelector("#bd-org-form"))abrirEmpresas();else await carregar();});
+  await carregarEquipe();
  };
  try{await carregar();}catch(error){list.textContent="Não foi possível carregar as organizações. A estrutura multiempresa precisa estar instalada no banco de dados. Detalhe: "+error.message;}
  form.onsubmit=async event=>{
   event.preventDefault();const submit=form.querySelector('button[type="submit"]');submit.disabled=true;message.textContent="Cadastrando organização...";
   const values=Object.fromEntries(new FormData(form).entries());
-  const {error}=await supabase.from("bd_organizations").insert({name:values.name.trim(),legal_name:values.legal_name.trim()||null,document:values.document.trim()||null,owner_user_id:usuarioAtual.id});
+  const {data:created,error}=await supabase.from("bd_organizations").insert({name:values.name.trim(),legal_name:values.legal_name.trim()||null,document:values.document.trim()||null,owner_user_id:usuarioAtual.id}).select("id").single();
   if(error){message.textContent="Não foi possível cadastrar. Verifique se a migração multiempresa já foi aplicada. "+error.message;submit.disabled=false;return;}
   form.reset();message.textContent="Empresa cadastrada. Sua conta foi vinculada como proprietária.";
-  try{await carregar();}catch(error){list.textContent="Empresa cadastrada, mas a lista não pôde ser atualizada: "+error.message;}
+  try{
+   await carregarOrganizacoesUsuario();
+   organizacaoAtiva=organizacoesDisponiveis.find(x=>x.id===created.id)||null;
+   if(organizacaoAtiva){try{bdStorage.setItem(chaveOrganizacaoAtiva(),organizacaoAtiva.id);}catch{}if(navigator.onLine)await carregarRegistrosSupabase();atualizarSeletorOrganizacao();}
+   await carregar();
+  }catch(error){list.textContent="Empresa cadastrada, mas a lista não pôde ser atualizada: "+error.message;}
   submit.disabled=false;
  };
  window.scrollTo(0,0);
