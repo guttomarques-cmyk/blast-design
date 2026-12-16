@@ -210,7 +210,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const updateEngineeringReadiness=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
    const linked=Object.keys(fontesSelecionadas);
-   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]).join(", "):"Informado no formulário; evidência documental não verificada";
+   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]).join(", "):"";
    const fields=[
     {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada"])},
     {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(["bancada"])},
