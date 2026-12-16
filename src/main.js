@@ -535,7 +535,7 @@ function iniciarInterface(){
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
- else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+ else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Engenharia Inteligente" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
 function mostrarPortalCliente(){
  document.body.classList.add("bd-client-only");
