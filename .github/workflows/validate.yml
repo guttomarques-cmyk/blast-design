@@ -2,9 +2,9 @@ name: Validate BLAST DESIGN
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches: [feature/engenharia-inteligente]
+    branches:
+      - 'feature/**'
 
 jobs:
   build:
