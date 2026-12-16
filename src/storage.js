@@ -40,13 +40,40 @@ export async function inicializarArmazenamento(){
   request.onsuccess=()=>resolve(request.result||[]);
   request.onerror=()=>reject(request.error);
  });
- for(const item of existentes)memory.set(item.key,item.value);
+ // O Supabase Auth usa o localStorage do navegador. Versões anteriores desta
+ // migração podem ter movido essas chaves para o IndexedDB; restaure-as antes
+ // de inicializar a sessão, sem sobrescrever uma sessão mais recente.
+ const chavesAuthParaRemover=[];
+ for(const item of existentes){
+  memory.set(item.key,item.value);
+  if(item.key.startsWith("sb-")){
+   try{
+    if(localStorage.getItem(item.key)===null&&item.value!==null&&item.value!==undefined){
+     localStorage.setItem(item.key,item.value);
+    }
+    if(localStorage.getItem(item.key)!==null){
+     memory.delete(item.key);
+     chavesAuthParaRemover.push(item.key);
+    }
+   }catch(error){
+    console.warn("BLAST DESIGN: não foi possível restaurar uma chave de autenticação do navegador; cópia local preservada.",error);
+   }
+  }
+ }
+ if(chavesAuthParaRemover.length){
+  await transacao("readwrite",store=>{for(const key of chavesAuthParaRemover)store.delete(key);});
+ }
  // Migra todos os dados legados antes de removê-los do LocalStorage.
  const legado=[];
  const chavesLegadas=[];
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key!==null){chavesLegadas.push(key);if(!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}}
+  // Chaves "sb-" pertencem ao Supabase Auth e precisam permanecer no
+  // localStorage, que é o armazenamento de sessão configurado no cliente.
+  if(key!==null&&!key.startsWith("sb-")){
+   chavesLegadas.push(key);
+   if(!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}
+  }
  }
  if(legado.length){
   await transacao("readwrite",store=>{for(const item of legado)store.put(item);});
