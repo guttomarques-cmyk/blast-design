@@ -346,3 +346,104 @@ export function summarizeBlastOutcomeHistory(records = []) {
     descriptiveOnly: true
   };
 }
+
+
+/**
+ * Consolida custos históricos registrados no módulo Gestão de Custos.
+ * Só calcula custo/t quando todos os grupos de custo e a massa estão informados.
+ * Só agrupa registros com período, critério de apuração, escopo e cobertura idênticos.
+ * Não corrige inflação, não estima custos ausentes e não conclui superioridade técnica.
+ */
+export function summarizeEconomicHistory(records = []) {
+  const source = Array.isArray(records) ? records : [];
+  const costFields = [
+    ["custoPerfuracao", "Perfuração"],
+    ["custoExplosivos", "Explosivos"],
+    ["custoAcessorios", "Acessórios"],
+    ["custoCarregamento", "Carregamento"],
+    ["custoEquipamentos", "Equipamentos"],
+    ["custoTransporte", "Transporte"],
+    ["outrosCustos", "Outros custos"]
+  ];
+  const evaluated = source.map((record, index) => {
+    const item = record || {};
+    const supplied = costFields.filter(([key]) => hasValue(item[key]));
+    const invalid = supplied.filter(([key]) => {
+      const value = Number(item[key]);
+      return !Number.isFinite(value) || value < 0;
+    });
+    const total = invalid.length ? null : supplied.reduce((sum, [key]) => sum + Number(item[key]), 0);
+    const tons = hasValue(item.producaoToneladas) ? Number(item.producaoToneladas) : null;
+    const validTons = tons !== null && Number.isFinite(tons) && tons > 0;
+    const completeCostBreakdown = supplied.length === costFields.length && invalid.length === 0;
+    const valid = supplied.length > 0 && invalid.length === 0 && validTons && completeCostBreakdown;
+    return {
+      index,
+      id: item._id || null,
+      bancada: String(item.bancada || "").trim() || null,
+      date: String(item.data || "").trim() || null,
+      period: String(item.periodo || "").trim() || null,
+      scope: String(item.escopoApuracao || "projeto").trim(),
+      allocationMethod: String(item.criterioApuracao || "").trim() || null,
+      currency: "BRL",
+      costCategories: supplied.map(([key]) => key),
+      totalCost: total,
+      tons: validTons ? tons : null,
+      costPerTon: valid ? total / tons : null,
+      completeCostBreakdown,
+      valid,
+      missingCostCategories: costFields.filter(([key]) => !hasValue(item[key])).map(([, label]) => label),
+      errors: [
+        ...invalid.map(([key]) => key + ": valor inválido ou negativo."),
+        ...(validTons ? [] : ["Produção/massa em toneladas ausente ou inválida."]),
+        ...(supplied.length ? [] : ["Nenhuma categoria de custo informada."])
+      ]
+    };
+  });
+  const usable = evaluated.filter(item => item.valid);
+  const groupKey = item => JSON.stringify([
+    item.currency, item.period, item.scope, item.allocationMethod,
+    [...item.costCategories].sort()
+  ]);
+  const grouped = new Map();
+  for (const item of usable) {
+    if (!item.period || !item.allocationMethod) continue;
+    const key = groupKey(item);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(item);
+  }
+  const comparableGroups = [...grouped.values()]
+    .filter(group => group.length > 1)
+    .map(group => ({
+      basis: {
+        currency: "BRL",
+        period: group[0].period,
+        scope: group[0].scope,
+        allocationMethod: group[0].allocationMethod,
+        costCategories: group[0].costCategories.slice().sort()
+      },
+      records: group.map(item => ({
+        id: item.id, bancada: item.bancada, date: item.date,
+        totalCost: item.totalCost, tons: item.tons, costPerTon: item.costPerTon
+      }))
+    }));
+  const warnings = [
+    "Valores históricos são apresentados em BRL conforme os campos do módulo operacional; não há correção monetária ou ajuste inflacionário.",
+    "Registros só são agrupados quando período, escopo, critério de apuração e categorias de custo preenchidas coincidem.",
+    "Custo por tonelada é calculado apenas com todas as categorias de custo e massa positiva informadas; dados parciais não são tratados como custo total.",
+    "Comparabilidade econômica não demonstra equivalência geológica, operacional ou de desempenho do desmonte."
+  ];
+  if (evaluated.some(item => !item.valid))
+    warnings.push("Há registros incompletos ou inválidos; eles permanecem listados, mas não entram nos grupos comparáveis.");
+  if (!comparableGroups.length)
+    warnings.push("Não há dois ou mais registros com base econômica completa e idêntica para comparação histórica.");
+  return {
+    totalRecords: source.length,
+    usableRecords: usable.length,
+    excludedRecords: evaluated.length - usable.length,
+    records: evaluated,
+    comparableGroups,
+    warnings,
+    descriptiveOnly: true
+  };
+}
