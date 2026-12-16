@@ -461,7 +461,7 @@ export function telaCroqui() {
  `;
 }
 
-export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null, organizacaoId=null) {
+export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null, organizacaoId=null, somenteLeitura=false) {
  usuarioCroquiId=usuarioId||"local";
  organizacaoCroquiId=organizacaoId||null;
  projetoCroquiId=projetoId||null;
@@ -583,4 +583,10 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null, orga
  const salvo=bdStorage.getItem(chaveCroquiAtiva);
  if(salvo){try{const d=JSON.parse(salvo);furos=d.furos||[];croquiLimpo=d.croquiLimpo===true;linhasConfiguradas=d.linhasConfiguradas||[8,8,8,8];if(d.categorias)Object.assign(CATEGORIAS,d.categorias);desenho=d.desenho||[];if(desenho.length&&desenho[0]&&typeof desenho[0].x==="number")desenho=[desenho];desenhoAtual=[];fotoBancada=d.fotoBancada||"";fotosCarregamento=Array.isArray(d.fotosCarregamento)?d.fotosCarregamento:[];itensExplosivos=Array.isArray(d.itensExplosivos)?d.itensExplosivos:[];if(!itensExplosivos.length&&d.campos?.["produto-explosivo"]){itensExplosivos.push({nome:d.campos["produto-explosivo"],unidade:"kg",quantidade:Number(d.campos["massa-explosivo"])||0});}renderizarLinhas();Object.entries(d.campos||{}).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.value=v;});}catch{}}
  renderizarHistorico();renderizarEditorCategorias();renderizarFotoBancada();renderizarFotosCarregamento();renderizarItensExplosivos();atualizarMassaExplosivo();renderizar();
+ if(somenteLeitura){
+  const permitidos=new Set(["voltar-painel","imprimir","exportar-json","zoom-mais","zoom-menos","girar-esquerda","girar-direita","zoom3d-mais","zoom3d-menos","resetar-3d"]);
+  document.querySelectorAll("#app button").forEach(botao=>{if(!permitidos.has(botao.id)&&!botao.hasAttribute("data-view"))botao.hidden=true;});
+  document.querySelectorAll("#app input,#app select,#app textarea").forEach(campo=>campo.disabled=true);
+  const planta=document.getElementById("planta-furos");if(planta){planta.onpointerdown=null;planta.onpointermove=null;planta.onpointerup=null;planta.style.cursor="default";}
+ }
 }
