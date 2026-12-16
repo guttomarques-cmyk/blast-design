@@ -301,3 +301,19 @@ test("apresenta cobertura de módulos por evento sem tratar ausência como falha
   assert.equal(result.descriptiveOnly, true);
   assert.ok(result.warnings.some(warning => warning.includes("não indica ausência obrigatória")));
 });
+
+
+test("sinaliza divergência de litologia no mesmo evento para conferência", async () => {
+  const { summarizeOperationalEventHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const result = summarizeOperationalEventHistory({
+    postDetonation: [
+      {_id:"p1",bancada:"B-04",data:"2026-12-05",litologia:"Basalto"},
+      {_id:"p2",bancada:"B-04",data:"2026-12-05",litologia:"Arenito"}
+    ],
+    drilling: [{_id:"d1",bancada:"B-04",data:"2026-12-05"}]
+  });
+  assert.equal(result.identityReviewGroups.length, 1);
+  assert.deepEqual(result.identityReviewGroups[0].lithologyVariants, ["Basalto", "Arenito"]);
+  assert.equal(result.multiModuleGroups.length, 1);
+  assert.equal(result.descriptiveOnly, true);
+});
