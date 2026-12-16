@@ -12,6 +12,7 @@ const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1
 const OFFLINE_QUEUE_KEY = "blast-design-offline-queue";
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
 const ACTIVE_ORG_PREFIX = "blast-design-active-org-";
+const MEMBERSHIP_CACHE_PREFIX = "blast-design-memberships-";
 let organizacaoAtiva = null;
 let organizacoesDisponiveis = [];
 function falhaDeConexao(error){
@@ -724,10 +725,15 @@ async function validarAcessoDaConta(){
  }
  if(profile&&!profile.active)throw new Error("Perfil desativado. Solicite acesso ao administrador.");
  let membroDeEmpresa=false;
+ const membershipCacheKey=MEMBERSHIP_CACHE_PREFIX+usuarioAtual.id;
  if(navigator.onLine){
-  const membership=await supabase.from("bd_organization_members").select("organization_id").eq("user_id",usuarioAtual.id).eq("status","active").limit(1);
-  if(!membership.error)membroDeEmpresa=(membership.data||[]).length>0;
-  else if(profile?.role!=="admin")console.warn("BLAST DESIGN: não foi possível validar vínculo de empresa.",membership.error);
+  const membership=await supabase.from("bd_organization_members").select("organization_id,status,role").eq("user_id",usuarioAtual.id).eq("status","active");
+  if(!membership.error){
+   membroDeEmpresa=(membership.data||[]).length>0;
+   try{bdStorage.setItem(membershipCacheKey,JSON.stringify({items:membership.data||[],validatedAt:new Date().toISOString()}));}catch{}
+  }else if(profile?.role!=="admin")console.warn("BLAST DESIGN: não foi possível validar vínculo de empresa.",membership.error);
+ }else{
+  try{const cached=JSON.parse(bdStorage.getItem(membershipCacheKey)||"null"),age=Date.now()-Date.parse(cached?.validatedAt||0);membroDeEmpresa=age>=0&&age<7*24*60*60*1000&&(cached?.items||[]).some(x=>x.status==="active");}catch{}
  }
  if(profile?.role!=="admin"&&!membroDeEmpresa)throw new Error("Sua conta ainda não possui acesso administrativo nem vínculo ativo com uma empresa.");
  document.body.classList.remove("bd-client-only");
