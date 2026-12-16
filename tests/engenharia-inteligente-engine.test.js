@@ -60,3 +60,12 @@ test("rejeita percentis fora de ordem e percentuais impossíveis", async () => {
   assert.equal(result.valid,false);
   assert.ok(result.errors.length>=2);
 });
+
+test("aceita percentuais medidos sem percentis quando esse é o dado disponível", async () => {
+  const { validateFragmentationMeasurement } = await import("../src/engenharia-inteligente-engine.js");
+  const result = validateFragmentationMeasurement({
+    metodoMedicaoFragmentacao:"Peneiramento",
+    percentualFinosObservado:12
+  });
+  assert.equal(result.valid,true);
+});
