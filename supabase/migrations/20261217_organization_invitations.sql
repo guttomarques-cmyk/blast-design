@@ -94,13 +94,21 @@ set search_path = public, auth
 as $$
 declare
   v_invite public.bd_organization_invitations%rowtype;
-  v_email text := lower(coalesce(auth.jwt()->>'email',''));
+  v_email text;
+  v_email_confirmed_at timestamptz;
 begin
   if auth.uid() is null then
     raise exception 'Entre na sua conta antes de aceitar o convite.';
   end if;
-  if v_email = '' then
+  select lower(u.email),u.email_confirmed_at
+    into v_email,v_email_confirmed_at
+    from auth.users u
+   where u.id=auth.uid();
+  if v_email is null or v_email = '' then
     raise exception 'Não foi possível confirmar o e-mail da conta.';
+  end if;
+  if v_email_confirmed_at is null then
+    raise exception 'Confirme seu endereço de e-mail antes de aceitar o convite.';
   end if;
 
   select * into v_invite
