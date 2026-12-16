@@ -2,6 +2,12 @@ const DB_NAME="blast-design-storage";
 const DB_VERSION=1;
 const STORE_NAME="kv";
 const memory=new Map();
+const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
+function storageKey(key){
+ let sessionId=null;
+ try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
+ return sessionId?"bd-demo:"+sessionId+":"+String(key):String(key);
+}
 let database=null;
 let writeChain=Promise.resolve();
 
@@ -49,18 +55,23 @@ export async function inicializarArmazenamento(){
   for(const key of chavesLegadas)localStorage.removeItem(key);
  }
 }
+function storagePrefix(){
+ let sessionId=null;
+ try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
+ return sessionId?"bd-demo:"+sessionId+":":"";
+}
 export const bdStorage={
- getItem(key){return memory.has(String(key))?memory.get(String(key)):null;},
+ getItem(key){key=storageKey(key);return memory.has(key)?memory.get(key):null;},
  setItem(key,value){
-  key=String(key);value=String(value);memory.set(key,value);
+  key=storageKey(key);value=String(value);memory.set(key,value);
   if(!database)return;
   writeChain=writeChain.then(()=>transacao("readwrite",store=>store.put({key,value}))).catch(error=>{console.error("BLAST DESIGN: falha ao persistir no IndexedDB.",error);});
  },
  removeItem(key){
-  key=String(key);memory.delete(key);
+  key=storageKey(key);memory.delete(key);
   if(!database)return;
   writeChain=writeChain.then(()=>transacao("readwrite",store=>store.delete(key))).catch(error=>{console.error("BLAST DESIGN: falha ao remover item do IndexedDB.",error);});
  },
- key(index){return Array.from(memory.keys())[index]??null;},
- get length(){return memory.size;}
+ key(index){const prefix=storagePrefix(),keys=Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:"));return keys.map(k=>prefix?k.slice(prefix.length):k)[index]??null;},
+ get length(){const prefix=storagePrefix();return Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:")).length;}
 };
