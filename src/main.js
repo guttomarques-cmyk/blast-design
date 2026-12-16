@@ -504,13 +504,34 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;if(name==="Gestão de Custos"){const ids=["custoPerfuracao","custoExplosivos","custoAcessorios","custoCarregamento","custoEquipamentos","custoTransporte","outrosCustos"];const total=ids.reduce((sum,id)=>sum+(Number(data[id])||0),0);const toneladas=Number(data.producaoToneladas)||0;data.custoTotalApurado=Number(total.toFixed(2));data.custoPorToneladaApurado=toneladas>0?Number((total/toneladas).toFixed(2)):"";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;const arquivos=Array.from(form.querySelector('input[name="fotos"]')?.files||[]).slice(0,4);try{data.fotos=await Promise.all(arquivos.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const ratio=Math.min(1,1300/img.width,1000/img.height),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);resolve({nome:file.name,data:canvas.toDataURL("image/jpeg",.7)});};img.src=reader.result;};reader.readAsDataURL(file);})));if(!Object.values(data).some(v=>String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}await salvarRegistroSupabase(name,data);const items=ler(name);items.push(data);bdStorage.setItem(key(name),JSON.stringify(items));form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=navigator.onLine?"Registro salvo neste aparelho e enviado à nuvem.":"Registro salvo neste aparelho. Será sincronizado quando a internet voltar.";renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível salvar o registro. Detalhes: "+err.message);}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
- document.body.classList.remove("bd-client-only");
- if(shell)shell.hidden=true;
+ document.body.classList.remove("bd-client-only");if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form></div>`;document.body.prepend(gate);}
+ if(!gate){
+  gate=document.createElement("section");gate.id="bd-auth-gate";
+  gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><button class="app-btn secondary" id="bd-auth-signup" type="button" hidden>Criar conta para aceitar convite</button><div id="bd-auth-message" role="status"></div></form></div>`;
+  document.body.prepend(gate);
+ }
  gate.hidden=false;
- const form=document.getElementById("bd-auth-form");
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
+ const form=document.getElementById("bd-auth-form"),message=document.getElementById("bd-auth-message"),signup=document.getElementById("bd-auth-signup");
+ const hasInvite=new URLSearchParams(location.hash.replace(/^#/,"")).has("convite");if(signup)signup.hidden=!hasInvite;
+ form.onsubmit=async e=>{
+  e.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;message.textContent="Validando acesso...";
+  const values=new FormData(form),{data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});
+  if(error){message.textContent=error.message;button.disabled=false;return;}
+  try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}
+  catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}
+ };
+ if(signup)signup.onclick=async()=>{
+  const values=new FormData(form),email=String(values.get("email")||"").trim(),password=String(values.get("password")||"");
+  if(!email||!password){message.textContent="Informe o e-mail e a senha para criar sua conta.";return;}
+  signup.disabled=true;message.textContent="Criando sua conta...";
+  const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname+location.hash}});
+  if(error){message.textContent="Não foi possível criar a conta: "+error.message;signup.disabled=false;return;}
+  if(data.session&&data.user){
+   try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}
+   catch(err){message.textContent=err.message;await supabase.auth.signOut();usuarioAtual=null;signup.disabled=false;}
+  }else{message.textContent="Conta criada. Confirme o e-mail enviado e depois entre por este mesmo link de convite.";signup.disabled=false;}
+ };
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -669,6 +690,14 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
+ const tokenConvite=new URLSearchParams(location.hash.replace(/^#/,"")).get("convite");
+ if(tokenConvite){
+  const {data:organizationId,error}=await supabase.rpc("bd_accept_organization_invitation",{p_token:tokenConvite});
+  if(error)throw error;
+  if(!organizationId)throw new Error("O convite expirou ou não pôde ser aceito. Solicite um novo link.");
+  try{bdStorage.setItem(chaveOrganizacaoAtiva(),organizationId);}catch{}
+  history.replaceState({}, "", location.pathname+location.search);
+ }
  const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
  try{
   const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
@@ -680,9 +709,19 @@ async function validarAcessoDaConta(){
   try{profile=JSON.parse(bdStorage.getItem(profileKey)||"null");}catch{profile=null;}
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
- if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
- if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
- if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
+ if(profile?.role==="client"){
+  if(!profile.active)throw new Error("Perfil desativado. Solicite acesso ao administrador.");
+  if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");
+  mostrarPortalCliente();return;
+ }
+ if(profile&&!profile.active)throw new Error("Perfil desativado. Solicite acesso ao administrador.");
+ let membroDeEmpresa=false;
+ if(navigator.onLine){
+  const membership=await supabase.from("bd_organization_members").select("organization_id").eq("user_id",usuarioAtual.id).eq("status","active").limit(1);
+  if(!membership.error)membroDeEmpresa=(membership.data||[]).length>0;
+  else if(profile?.role!=="admin")console.warn("BLAST DESIGN: não foi possível validar vínculo de empresa.",membership.error);
+ }
+ if(profile?.role!=="admin"&&!membroDeEmpresa)throw new Error("Sua conta ainda não possui acesso administrativo nem vínculo ativo com uma empresa.");
  document.body.classList.remove("bd-client-only");
  await carregarOrganizacoesUsuario();
  await carregarRegistrosSupabase();
