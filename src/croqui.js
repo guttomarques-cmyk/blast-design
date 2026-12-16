@@ -11,6 +11,7 @@ const CATEGORIAS = {
 let chaveCroquiAtiva = "blast-design-croqui";
 let chaveHistoricoCroquiAtiva = "blast-design-croqui-historico";
 let usuarioCroquiId = null;
+let organizacaoCroquiId = null;
 let projetoCroquiId = null;
 let sincronizacaoCroquiTimer = null;
 let listenerReconexaoCroqui = false;
@@ -460,21 +461,32 @@ export function telaCroqui() {
  `;
 }
 
-export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
+export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null, organizacaoId=null) {
  usuarioCroquiId=usuarioId||"local";
+ organizacaoCroquiId=organizacaoId||null;
  projetoCroquiId=projetoId||null;
  const legadoCroqui=projetoId?"blast-design-croqui-"+projetoId:"blast-design-croqui";
  const legadoHistorico=projetoId?"blast-design-croqui-historico-"+projetoId:"blast-design-croqui-historico";
- chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
- chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ const chaveUsuarioAnterior="blast-design-croqui-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ const chaveHistoricoUsuarioAnterior="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(projetoId||"geral");
+ chaveCroquiAtiva="blast-design-croqui-"+usuarioCroquiId+"-"+(organizacaoCroquiId||"pessoal")+"-"+(projetoId||"geral");
+ chaveHistoricoCroquiAtiva="blast-design-croqui-historico-"+usuarioCroquiId+"-"+(organizacaoCroquiId||"pessoal")+"-"+(projetoId||"geral");
  const legacyOwnerKey="blast-design-croqui-legacy-owner";
  const legacyOwner=bdStorage.getItem(legacyOwnerKey);
- if((!legacyOwner||legacyOwner===usuarioCroquiId)&&!bdStorage.getItem(chaveCroquiAtiva)){
-  const old=bdStorage.getItem(legadoCroqui);
-  if(old){bdStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);bdStorage.setItem(chaveCroquiAtiva,old);}
-  const oldHistory=bdStorage.getItem(legadoHistorico);
-  if(oldHistory){bdStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);bdStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
-  if(!legacyOwner)bdStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+ if(!bdStorage.getItem(chaveCroquiAtiva)){
+  if(!organizacaoCroquiId){
+   const oldUser=bdStorage.getItem(chaveUsuarioAnterior);
+   const oldUserHistory=bdStorage.getItem(chaveHistoricoUsuarioAnterior);
+   if(oldUser)bdStorage.setItem(chaveCroquiAtiva,oldUser);
+   if(oldUserHistory)bdStorage.setItem(chaveHistoricoCroquiAtiva,oldUserHistory);
+  }
+  if(!bdStorage.getItem(chaveCroquiAtiva)&&!organizacaoCroquiId&&(!legacyOwner||legacyOwner===usuarioCroquiId)){
+   const old=bdStorage.getItem(legadoCroqui);
+   if(old){bdStorage.setItem(chaveCroquiAtiva+"-backup-before-cloud",old);bdStorage.setItem(chaveCroquiAtiva,old);}
+   const oldHistory=bdStorage.getItem(legadoHistorico);
+   if(oldHistory){bdStorage.setItem(chaveHistoricoCroquiAtiva+"-backup-before-cloud",oldHistory);bdStorage.setItem(chaveHistoricoCroquiAtiva,oldHistory);}
+   if(!legacyOwner)bdStorage.setItem(legacyOwnerKey,usuarioCroquiId);
+  }
  }
  await carregarCroquiNuvem();
  if(!listenerReconexaoCroqui){window.addEventListener("online",()=>{sincronizarCroquiNuvem();});listenerReconexaoCroqui=true;}
