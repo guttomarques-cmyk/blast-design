@@ -46,6 +46,13 @@ async function sincronizarFilaOffline(){
     const {error}=await supabase.from("bd_operational_records").upsert({id:item.data._id,owner_id:usuarioAtual.id,module:item.name,project_id:item.data._projectId||null,payload:item.data});if(error)throw error;
    }
   }catch(error){
+   const message=String(error?.message||"");
+   const bibliotecaSemTabela=item.entity==="engineering-library"&&(error?.code==="42P01"||error?.code==="PGRST205"||/bd_engineering_library|schema cache|does not exist/i.test(message));
+   if(bibliotecaSemTabela){
+    pendentes.push(item);
+    console.warn("BLAST DESIGN: sincronização da biblioteca aguardando a migração supabase/engineering-library.sql.",error);
+    continue;
+   }
    pendentes.push(...fila.slice(i));
    if(!falhaDeConexao(error))console.error("BLAST DESIGN: operação ainda não sincronizada; verifique permissões.",error);
    break;
