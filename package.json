@@ -1,4 +1,3 @@
-
 {
   "name": "blast-design",
   "version": "1.0.0",
@@ -7,7 +6,8 @@
   "scripts": {
     "start": "vite",
     "build": "vite build",
-    "dev": "vite --host 0.0.0.0"
+    "dev": "vite --host 0.0.0.0",
+    "test": "node --test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
