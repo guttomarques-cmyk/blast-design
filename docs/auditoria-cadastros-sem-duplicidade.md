@@ -46,6 +46,8 @@ Cada informação operacional deve ter um único módulo de origem. Os demais m�
 ## Implementação nesta PR
 
 - Engenharia Inteligente deixa de solicitar novamente os dados que pertencem a Bancadas, Perfuração, Controle de Qualidade, Pós-Detonação, Gestão de Custos e Sismografia.
+- Pós-Detonação deixa de abrir campos próprios para PPV, frequência, distância e sismógrafo; passa a vincular o registro oficial de Sismografia.
+- Comparativo Planejado × Executado deixa de pedir novamente os parâmetros planejados; recupera esses valores do Croqui e mantém no formulário apenas as medições executadas.
 - Os dados de origem são selecionados nos módulos responsáveis e exibidos como referência na Engenharia; a análise guarda os vínculos e usa os valores disponíveis sem regravar os cadastros originais.
 - Permanecem na Engenharia os campos próprios da análise, as premissas e referências, os dados complementares ainda não coletados em outro módulo e os campos de cenário alternativo.
 - Profundidade planejada, executada e medida não são misturadas. Evidências da inspeção de qualidade são apresentadas no histórico técnico.
@@ -53,4 +55,4 @@ Cada informação operacional deve ter um único módulo de origem. Os demais m�
 
 ## Pendências de auditoria por módulo
 
-A retirada na Engenharia Inteligente resolve a duplicação mais ampla entre a tela de análise e os módulos de origem. A auditoria também identificou sobreposição específica entre Pós-Detonação e Sismografia e entre Croqui e Comparativo Planejado × Executado. Esses vínculos devem ser implementados nas respectivas telas antes de remover os campos de medição/planejamento de lá, para não perder rastreabilidade nem quebrar os registros antigos.
+A retirada na Engenharia Inteligente resolve a duplicação mais ampla entre a tela de análise e os módulos de origem. Os vínculos entre Pós-Detonação e Sismografia e entre Croqui e Comparativo Planejado × Executado foram implementados nesta atualização. Os registros antigos continuam preservados e legíveis; os novos registros passam a guardar a referência do registro de origem.
