@@ -483,6 +483,7 @@ export function summarizeOperationalEventHistory({
         module,
         id: item._id || null,
         index,
+        bancadaOriginal: bancada,
         litologia: String(item.litologia || "").trim() || null
       });
     });
@@ -506,6 +507,10 @@ export function summarizeOperationalEventHistory({
     ...group,
     lithologyVariants: [...new Set(group.records.map(record => record.litologia).filter(Boolean))]
   })).filter(group => group.lithologyVariants.length > 1);
+  const benchIdentityReviewGroups = linkedGroups.map(group => ({
+    ...group,
+    benchLabelVariants: [...new Set(group.records.map(record => record.bancadaOriginal).filter(Boolean))]
+  })).filter(group => group.benchLabelVariants.length > 1);
   const repeatedModuleGroups = linkedGroups.map(group => ({
     ...group,
     repeatedModules: group.modules.filter(module => group.records.filter(record => record.module === module).length > 1)
@@ -517,6 +522,7 @@ export function summarizeOperationalEventHistory({
     eventGroups: linkedGroups,
     multiModuleGroups,
     identityReviewGroups,
+    benchIdentityReviewGroups,
     repeatedModuleGroups,
     unlinked,
     warnings: [
@@ -525,7 +531,8 @@ export function summarizeOperationalEventHistory({
       "Registros sem bancada e data identificáveis permanecem listados como não vinculados.",
       "Mais de um registro do mesmo módulo na mesma bancada e data é sinalizado para conferência; o sistema não os deduplica nem presume que sejam evidências independentes.",
       "A lista de módulos sem registro associado representa somente a cobertura encontrada nos dados disponíveis; não indica ausência obrigatória nem falha operacional.",
-      "Divergência de litologia em registros associados à mesma bancada e data é sinalizada para conferência da identificação; o sistema não escolhe uma versão nem presume erro."
+      "Divergência de litologia em registros associados à mesma bancada e data é sinalizada para conferência da identificação; o sistema não escolhe uma versão nem presume erro.",
+      "Variações de grafia (maiúsculas/minúsculas) da identificação da bancada são sinalizadas para conferência; o agrupamento não corrige nem escolhe uma grafia."
     ],
     descriptiveOnly: true
   };
