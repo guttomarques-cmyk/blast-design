@@ -279,3 +279,70 @@ export function createDocumentControl(data = {}, generatedAt = new Date().toISOS
     auditTrail: [{ event: "Relatório gerado", actor: String(data.responsavel || "").trim() || "Não identificado", timestamp: generatedAt }]
   };
 }
+
+
+/**
+ * Organiza resultados pós-detonação observados por litologia e identificação
+ * da mesma bancada. É uma comparação descritiva; não pontua nem declara
+ * superioridade técnica e não presume equivalência geológica/operacional.
+ */
+export function summarizeBlastOutcomeHistory(records = []) {
+  const source = Array.isArray(records) ? records : [];
+  const outcomeKeys = ["fragmentacao", "distribuicao", "deslocamento", "piso", "backbreak", "projecao", "ocorrencia"];
+  const normalized = value => String(value ?? "").trim().toLocaleLowerCase("pt-BR");
+  const observed = source.map((record, index) => {
+    const item = record || {};
+    const outcomes = Object.fromEntries(outcomeKeys
+      .filter(key => hasValue(item[key]))
+      .map(key => [key, String(item[key]).trim()]));
+    return {
+      index,
+      bancada: String(item.bancada || "").trim(),
+      litologia: String(item.litologia || "").trim(),
+      data: String(item.data || "").trim(),
+      outcomes
+    };
+  }).filter(item => Object.keys(item.outcomes).length > 0);
+
+  const grouped = new Map();
+  const ungrouped = [];
+  for (const item of observed) {
+    if (!item.bancada || !item.litologia) {
+      ungrouped.push(item);
+      continue;
+    }
+    const key = normalized(item.bancada) + "::" + normalized(item.litologia);
+    if (!grouped.has(key)) grouped.set(key, {
+      bancada: item.bancada,
+      litologia: item.litologia,
+      records: []
+    });
+    grouped.get(key).records.push({
+      data: item.data || null,
+      outcomes: item.outcomes
+    });
+  }
+
+  const groups = [...grouped.values()].map(group => ({
+    ...group,
+    records: group.records.sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")))
+  }));
+
+  const warnings = [
+    "Comparação limitada a resultados qualitativos registrados; não há distribuição granulométrica quantitativa uniforme em todos os registros.",
+    "Mesmo bancada e litologia não comprovam equivalência de geometria, estrutura do maciço, condição de face, perfuração, carregamento ou condições operacionais.",
+    "Não há pontuação, ranking ou conclusão automática de melhor/pior desempenho."
+  ];
+  if (ungrouped.length) warnings.push("Registros sem identificação simultânea de bancada e litologia foram mantidos fora dos grupos comparáveis.");
+  if (groups.every(group => group.records.length < 2)) warnings.push("Não há grupo com dois ou mais registros identificados na mesma bancada e litologia para comparação histórica direta.");
+
+  return {
+    totalRecords: source.length,
+    recordsWithOutcomes: observed.length,
+    excludedRecords: source.length - observed.length,
+    groups,
+    ungrouped,
+    warnings,
+    descriptiveOnly: true
+  };
+}
