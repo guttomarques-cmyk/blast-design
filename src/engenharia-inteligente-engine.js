@@ -42,7 +42,7 @@ export function assessDataQuality(sections = []) {
 
   const required = items.filter(item => item.required);
   const blocking = items.filter(item => ["missing_required", "missing_unit", "invalid"].includes(item.status));
-  const completeRequired = required.filter(item => item.status === "complete" || item.status === "source_unverified").length;
+  const completeRequired = required.filter(item => item.status === "complete").length;
   const readiness = blocking.length ? "insuficiente" :
     items.some(item => item.status === "source_unverified" || item.status === "missing_optional") ? "revisao_necessaria" : "pronto_para_revisao";
 
