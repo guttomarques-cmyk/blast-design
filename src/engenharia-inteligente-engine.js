@@ -447,3 +447,59 @@ export function summarizeEconomicHistory(records = []) {
     descriptiveOnly: true
   };
 }
+
+
+/**
+ * Vincula registros operacionais ao mesmo evento por identificação exata
+ * de bancada e data. A vinculação organiza evidências; não comprova causalidade
+ * nem equivalência técnica entre eventos.
+ */
+export function summarizeOperationalEventHistory({
+  postDetonation = [], drilling = [], drillingQuality = [], vibration = [], costs = []
+} = {}) {
+  const sources = [
+    ["Pós-Detonação", postDetonation],
+    ["Perfuração", drilling],
+    ["Controle de Qualidade da Perfuração", drillingQuality],
+    ["Sismografia", vibration],
+    ["Gestão de Custos", costs]
+  ];
+  const normalize = value => String(value ?? "").trim().toLocaleLowerCase("pt-BR");
+  const groups = new Map();
+  const unlinked = [];
+  for (const [module, records] of sources) {
+    (Array.isArray(records) ? records : []).forEach((record, index) => {
+      const item = record || {};
+      const bancada = String(item.bancada || "").trim();
+      const data = String(item.data || "").trim();
+      if (!bancada || !data) {
+        unlinked.push({ module, index, id: item._id || null, bancada: bancada || null, date: data || null,
+          reason: !bancada && !data ? "Bancada e data ausentes" : !bancada ? "Bancada ausente" : "Data ausente" });
+        return;
+      }
+      const key = normalize(bancada) + "::" + data;
+      if (!groups.has(key)) groups.set(key, { bancada, date: data, records: [] });
+      groups.get(key).records.push({ module, id: item._id || null, index });
+    });
+  }
+  const linkedGroups = [...groups.values()].map(group => ({
+    ...group,
+    modules: [...new Set(group.records.map(record => record.module))],
+    records: group.records
+  })).sort((a, b) => a.date.localeCompare(b.date) || a.bancada.localeCompare(b.bancada, "pt-BR"));
+  const multiModuleGroups = linkedGroups.filter(group => group.modules.length > 1);
+  return {
+    totalRecords: sources.reduce((sum, [, records]) => sum + (Array.isArray(records) ? records.length : 0), 0),
+    linkedRecords: linkedGroups.reduce((sum, group) => sum + group.records.length, 0),
+    unlinkedRecords: unlinked.length,
+    eventGroups: linkedGroups,
+    multiModuleGroups,
+    unlinked,
+    warnings: [
+      "Vínculo realizado somente por correspondência exata de bancada e data; nomes ou datas divergentes permanecem separados.",
+      "A correspondência organiza registros do mesmo evento, mas não comprova equivalência geológica, operacional, causalidade ou comparabilidade de desempenho.",
+      "Registros sem bancada e data identificáveis permanecem listados como não vinculados."
+    ],
+    descriptiveOnly: true
+  };
+}
