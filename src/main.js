@@ -570,11 +570,12 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
   const seletorPerfil=form.elements.namedItem("perfilBibliotecaProjeto");
   const campoNome=form.elements.namedItem("nome");
   const campoDescricao=form.elements.namedItem("descricao");
+  form.addEventListener("reset",()=>{perfilBibliotecaProjetoSelecionado=null;});
   seletorPerfil?.addEventListener("change",()=>{
    perfilBibliotecaProjetoSelecionado=perfisBibliotecaProjeto.find(item=>String(item.id)===String(seletorPerfil.value))||null;
    if(!perfilBibliotecaProjetoSelecionado)return;
    if(campoNome&&!campoNome.value.trim())campoNome.value=perfilBibliotecaProjetoSelecionado.name||"";
-   if(campoDescricao&&!campoDescricao.value.trim())campoDescricao.value=[perfilBibliotecaProjetoSelecionado.description,`Perfil técnico: ${perfilBibliotecaProjetoSelecionado.name}`,`Categoria: ${perfilBibliotecaProjetoSelecionado.category}`,`Revisão: ${Number(perfilBibliotecaProjetoSelecionado.revision)||1}`].filter(Boolean).join("\\n");
+   if(campoDescricao&&!campoDescricao.value.trim())campoDescricao.value=[perfilBibliotecaProjetoSelecionado.description,`Perfil técnico: ${perfilBibliotecaProjetoSelecionado.name}`,`Categoria: ${perfilBibliotecaProjetoSelecionado.category}`,`Revisão: ${Number(perfilBibliotecaProjetoSelecionado.revision)||1}`].filter(Boolean).join("\n");
   });
  }
  if(name==="Comparativo Planejado × Executado"){
