@@ -181,3 +181,38 @@ $$;
 
 grant select, insert, update on public.bd_organizations to authenticated;
 grant select, insert, update on public.bd_organization_members to authenticated;
+
+-- Restrições de escopo ANDam com as políticas permissivas já existentes.
+-- Isso impede que uma política antiga baseada somente em owner_id permita
+-- inserir ou alterar registros vinculados a uma organização da qual o usuário
+-- não participa.
+do $
+begin
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='bd_operational_records' and policyname='bd_records_scope_select_restrict') then
+    create policy bd_records_scope_select_restrict
+      on public.bd_operational_records as restrictive
+      for select to authenticated
+      using (organization_id is null or public.bd_is_organization_member(organization_id));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='bd_operational_records' and policyname='bd_records_scope_insert_restrict') then
+    create policy bd_records_scope_insert_restrict
+      on public.bd_operational_records as restrictive
+      for insert to authenticated
+      with check (organization_id is null or public.bd_is_organization_member(organization_id));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='bd_operational_records' and policyname='bd_records_scope_update_restrict') then
+    create policy bd_records_scope_update_restrict
+      on public.bd_operational_records as restrictive
+      for update to authenticated
+      using (organization_id is null or public.bd_is_organization_member(organization_id))
+      with check (organization_id is null or public.bd_is_organization_member(organization_id));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='bd_operational_records' and policyname='bd_records_scope_delete_restrict') then
+    create policy bd_records_scope_delete_restrict
+      on public.bd_operational_records as restrictive
+      for delete to authenticated
+      using (organization_id is null or public.bd_is_organization_member(organization_id));
+  end if;
+end
+$;
+
