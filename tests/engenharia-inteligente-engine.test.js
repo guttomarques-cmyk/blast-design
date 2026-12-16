@@ -284,3 +284,20 @@ test("sinaliza múltiplos registros do mesmo módulo sem deduplicar automaticame
   assert.deepEqual(result.repeatedModuleGroups[0].repeatedModules, ["Pós-Detonação"]);
   assert.equal(result.multiModuleGroups[0].records.length, 3);
 });
+
+
+test("apresenta cobertura de módulos por evento sem tratar ausência como falha", async () => {
+  const { summarizeOperationalEventHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const result = summarizeOperationalEventHistory({
+    postDetonation: [{_id:"p1",bancada:"B-03",data:"2026-12-04"}],
+    vibration: [{_id:"s1",bancada:"B-03",data:"2026-12-04"}],
+    costs: [{_id:"c1",bancada:"B-03",data:"2026-12-04"}]
+  });
+  const event = result.eventGroups[0];
+  assert.equal(event.moduleCounts["Pós-Detonação"], 1);
+  assert.equal(event.moduleCounts["Sismografia"], 1);
+  assert.equal(event.moduleCounts["Gestão de Custos"], 1);
+  assert.deepEqual(event.modulesWithoutRecord, ["Perfuração", "Controle de Qualidade da Perfuração"]);
+  assert.equal(result.descriptiveOnly, true);
+  assert.ok(result.warnings.some(warning => warning.includes("não indica ausência obrigatória")));
+});
