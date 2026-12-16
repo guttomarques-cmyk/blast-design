@@ -264,6 +264,7 @@ test("vincula histórico operacional somente por bancada e data exatas", async (
   assert.equal(result.totalRecords, 5);
   assert.equal(result.multiModuleGroups.length, 1);
   assert.deepEqual(result.multiModuleGroups[0].modules, ["Pós-Detonação", "Perfuração", "Gestão de Custos"]);
+  assert.deepEqual(result.multiModuleGroups[0].records.map(record => record.id), ["p1", "d1", "c1"]);
   assert.equal(result.unlinkedRecords, 1);
   assert.equal(result.eventGroups.length, 2);
   assert.equal(result.descriptiveOnly, true);
