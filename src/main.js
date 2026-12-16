@@ -11,6 +11,9 @@ let interfaceIniciada = false;
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const OFFLINE_QUEUE_KEY = "blast-design-offline-queue";
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
+const ACTIVE_ORG_PREFIX = "blast-design-active-org-";
+let organizacaoAtiva = null;
+let organizacoesDisponiveis = [];
 function falhaDeConexao(error){
  const msg=String(error?.message||error||"").toLowerCase();
  return !navigator.onLine || error instanceof TypeError || /failed to fetch|network|offline|fetch failed|internet|connection|conexão/.test(msg);
@@ -19,8 +22,9 @@ function lerFilaOffline(){try{return JSON.parse(bdStorage.getItem(OFFLINE_QUEUE_
 function gravarFilaOffline(fila){bdStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(fila));atualizarStatusConexao();}
 function enfileirarOperacao(operacao){
  const ownerId=usuarioAtual?.id;
- const fila=lerFilaOffline().filter(item=>!(item.ownerId===ownerId&&item.id===operacao.id&&item.name===operacao.name));
- fila.push({...operacao,ownerId,queuedAt:new Date().toISOString()});
+ const organizationId=operacao.organizationId??organizacaoAtiva?.id??null;
+ const fila=lerFilaOffline().filter(item=>!(item.ownerId===ownerId&&item.id===operacao.id&&item.name===operacao.name&&(item.organizationId??null)===organizationId));
+ fila.push({...operacao,ownerId,organizationId,queuedAt:new Date().toISOString()});
  gravarFilaOffline(fila);
 }
 async function sincronizarFilaOffline(){
@@ -34,9 +38,13 @@ async function sincronizarFilaOffline(){
   const item=fila[i];
   try{
    if(item.action==="delete"){
-    const {error}=await supabase.from("bd_operational_records").delete().eq("id",item.id);if(error)throw error;
+    let query=supabase.from("bd_operational_records").delete().eq("id",item.id);
+     query=item.organizationId?query.eq("organization_id",item.organizationId):query.eq("owner_id",usuarioAtual.id);
+     const {error}=await query;if(error)throw error;
    }else{
-    const {error}=await supabase.from("bd_operational_records").upsert({id:item.data._id,owner_id:usuarioAtual.id,module:item.name,project_id:item.data._projectId||null,payload:item.data});if(error)throw error;
+    const registro={id:item.data._id,owner_id:usuarioAtual.id,module:item.name,project_id:item.data._projectId||null,payload:item.data};
+     if(item.organizationId)registro.organization_id=item.organizationId;
+     const {error}=await supabase.from("bd_operational_records").upsert(registro);if(error)throw error;
    }
   }catch(error){
    pendentes.push(...fila.slice(i));
@@ -186,7 +194,8 @@ const GRUPOS_FORMULARIO = {
  "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade"]},{titulo:"Cópias de segurança dos relatórios",ajuda:"Defina o endereço que receberá as cópias dos PDFs emitidos. Você poderá alterá-lo quando quiser.",ids:["emailRelatorios","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
+const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+(organizacaoAtiva?.id||"pessoal")+"-"+name;
+const chaveOrganizacaoAtiva = () => ACTIVE_ORG_PREFIX+(usuarioAtual?.id||"anonimo");
 let projetoAtivoId=null;
 function registrosDoProjeto(name){const p=ler("Projetos").find(x=>x._id===projetoAtivoId);if(!p)return ler(name);return ler(name).filter(x=>x._projectId===p._id||(name==="Bancadas"&&x.projeto===p.nome));}
 function atualizarDashboard(){
@@ -236,7 +245,12 @@ async function carregarRegistrosSupabase(){
  await sincronizarFilaOffline();
  let data;
  try{
-  const resposta=await supabase.from("bd_operational_records").select("id,module,payload").order("created_at",{ascending:true});
+  let resposta;
+  if(organizacaoAtiva)resposta=await supabase.from("bd_operational_records").select("id,module,payload,organization_id").eq("organization_id",organizacaoAtiva.id).order("created_at",{ascending:true});
+  else{
+   resposta=await supabase.from("bd_operational_records").select("id,module,payload,organization_id").eq("owner_id",usuarioAtual.id).is("organization_id",null).order("created_at",{ascending:true});
+   if(resposta.error&&/organization_id|column/i.test(resposta.error.message||""))resposta=await supabase.from("bd_operational_records").select("id,module,payload").eq("owner_id",usuarioAtual.id).order("created_at",{ascending:true});
+  }
   if(resposta.error)throw resposta.error;
   data=resposta.data;
  }catch(error){if(falhaDeConexao(error)){atualizarStatusConexao();return;}throw error;}
@@ -247,7 +261,7 @@ async function carregarRegistrosSupabase(){
  const legacyOwnerKey="blast-design-legacy-records-owner";
  let legacyOwner=null;
  try{legacyOwner=bdStorage.getItem(legacyOwnerKey);}catch{}
- const podeMigrarLegado=!legacyOwner||legacyOwner===usuarioAtual.id;
+ const podeMigrarLegado=!organizacaoAtiva&&(!legacyOwner||legacyOwner===usuarioAtual.id);
  let legadoMigradoIntegralmente=true;
 
  for(const name of [...Object.keys(CAMPOS),"Documentos"]){
@@ -274,7 +288,7 @@ async function carregarRegistrosSupabase(){
    if(!item._id)item._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);
    if(!idsLocais.has(String(item._id))){localItems.push(item);idsLocais.add(String(item._id));}
   }
-  const filaPendente=lerFilaOffline().filter(item=>item.name===name&&item.ownerId===usuarioAtual.id);
+  const filaPendente=lerFilaOffline().filter(item=>item.name===name&&item.ownerId===usuarioAtual.id&&(item.organizationId??null)===(organizacaoAtiva?.id??null));
   const idsExcluidos=new Set(filaPendente.filter(item=>item.action==="delete").map(item=>String(item.id)));
   const idsAtualizados=new Set(filaPendente.filter(item=>item.action==="upsert").map(item=>String(item.id)));
   const remoteItems=(data||[]).filter(row=>row.module===name&&!idsExcluidos.has(String(row.id))).map(row=>({...row.payload,_id:row.id}));
@@ -307,22 +321,26 @@ async function carregarRegistrosSupabase(){
 }
 async function salvarRegistroSupabase(name,data){
  if(DEMO_MODE)return;
- if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id)){
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===data._id&&(item.organizationId??null)===(organizacaoAtiva?.id??null))){
   enfileirarOperacao({action:"upsert",id:data._id,name,data});
   if(navigator.onLine)await sincronizarFilaOffline();
   return;
  }
- const {error}=await supabase.from("bd_operational_records").upsert({id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data});
+ const registro={id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data};
+  if(organizacaoAtiva)registro.organization_id=organizacaoAtiva.id;
+  const {error}=await supabase.from("bd_operational_records").upsert(registro);
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
 async function excluirRegistroSupabase(id,name){
  if(DEMO_MODE)return;
- if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
+ if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id&&(item.organizationId??null)===(organizacaoAtiva?.id??null))){
   enfileirarOperacao({action:"delete",id,name});
   if(navigator.onLine)await sincronizarFilaOffline();
   return;
  }
- const {error}=await supabase.from("bd_operational_records").delete().eq("id",id);
+ let consulta=supabase.from("bd_operational_records").delete().eq("id",id);
+  consulta=organizacaoAtiva?consulta.eq("organization_id",organizacaoAtiva.id):consulta.eq("owner_id",usuarioAtual.id);
+  const {error}=await consulta;
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"delete",id,name});return;}throw error;}
 }
 function ler(name){
@@ -499,6 +517,36 @@ function adicionarControleSessao(){
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 
+async function carregarOrganizacoesUsuario(){
+ organizacaoAtiva=null;organizacoesDisponiveis=[];
+ if(DEMO_MODE||!usuarioAtual?.id)return;
+ try{
+  const memberships=await supabase.from("bd_organization_members").select("organization_id,status").eq("user_id",usuarioAtual.id).eq("status","active");
+  if(memberships.error)throw memberships.error;
+  const ids=(memberships.data||[]).map(x=>x.organization_id);
+  if(!ids.length){try{bdStorage.removeItem(chaveOrganizacaoAtiva());}catch{}return;}
+  const resposta=await supabase.from("bd_organizations").select("id,name,status").in("id",ids).eq("status","active").order("name");
+  if(resposta.error)throw resposta.error;
+  organizacoesDisponiveis=resposta.data||[];
+  let salvo=null;try{salvo=bdStorage.getItem(chaveOrganizacaoAtiva());}catch{}
+  organizacaoAtiva=organizacoesDisponiveis.find(x=>x.id===salvo)||null;
+ }catch(error){console.info("BLAST DESIGN: área multiempresa indisponível até a instalação da migração.",error.message);organizacoesDisponiveis=[];organizacaoAtiva=null;}
+}
+async function selecionarOrganizacao(id){
+ const anterior=organizacaoAtiva;organizacaoAtiva=id?organizacoesDisponiveis.find(x=>x.id===id)||null:null;
+ try{
+  if(id&&!organizacaoAtiva)throw new Error("Organização não disponível para esta conta.");
+  try{if(organizacaoAtiva)bdStorage.setItem(chaveOrganizacaoAtiva(),organizacaoAtiva.id);else bdStorage.removeItem(chaveOrganizacaoAtiva());}catch{}
+  if(navigator.onLine)await carregarRegistrosSupabase();
+  projetoAtivoId=null;mostrarPainel();atualizarSeletorOrganizacao();
+ }catch(error){organizacaoAtiva=anterior;const seletor=document.getElementById("bd-active-org");if(seletor)seletor.value=anterior?.id||"";alert("Não foi possível trocar o espaço de trabalho: "+error.message);}
+}
+function atualizarSeletorOrganizacao(){
+ const seletor=document.getElementById("bd-active-org");if(!seletor)return;
+ seletor.innerHTML='<option value="">Espaço pessoal</option>'+organizacoesDisponiveis.map(org=>'<option value="'+esc(org.id)+'">'+esc(org.name)+'</option>').join("");
+ seletor.value=organizacaoAtiva?.id||"";
+}
+
 async function abrirEmpresas(){
  projetoAtivoId=null;painel.hidden=true;marcarNavegacao("Empresas");
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</span><h1>Empresas</h1><p>Cadastre e consulte as organizações vinculadas à sua conta.</p></div><button class="app-btn secondary" id="voltar-dashboard-empresas">← Voltar</button></div><div class="app-panel"><h2>Nova organização</h2><form id="bd-org-form"><div class="app-grid"><label class="app-field"><span>Nome da empresa / unidade</span><input name="name" required minlength="2" maxlength="160" placeholder="Ex.: Pedreira Modelo"></label><label class="app-field"><span>Razão social (opcional)</span><input name="legal_name" maxlength="200" placeholder="Razão social"></label><label class="app-field"><span>CNPJ (opcional)</span><input name="document" maxlength="30" placeholder="00.000.000/0000-00"></label></div><div class="app-actions"><button class="app-btn" type="submit">＋ Cadastrar empresa</button></div><p id="bd-org-message" role="status" class="app-empty">O cadastro cria a organização e vincula sua conta como proprietária.</p></form></div><div class="app-panel"><h2>Minhas organizações</h2><div id="bd-org-list" class="app-empty">Carregando organizações...</div></div></section>`;
@@ -545,7 +593,8 @@ function iniciarInterface(){
   abrirModulo("Projetos");
  },true);
  const companiesBtn=document.getElementById("open-companies");if(companiesBtn)companiesBtn.onclick=()=>{history.pushState({companies:true},"","#empresas");abrirEmpresas();};
- const portalBtn=document.getElementById("open-client-portal");
+ const seletorOrg=document.getElementById("bd-active-org");if(seletorOrg){atualizarSeletorOrganizacao();seletorOrg.onchange=()=>selecionarOrganizacao(seletorOrg.value);}
+  const portalBtn=document.getElementById("open-client-portal");
  const abrirPortalTela=()=>{history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
  if(portalBtn)portalBtn.onclick=abrirPortalTela; 
   document.querySelectorAll("[data-module]").forEach(card=>{
@@ -589,6 +638,7 @@ async function validarAcessoDaConta(){
  if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
  document.body.classList.remove("bd-client-only");
+ await carregarOrganizacoesUsuario();
  await carregarRegistrosSupabase();
  if(shell)shell.hidden=false;
  iniciarInterface();
