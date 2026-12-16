@@ -546,6 +546,13 @@ function adicionarControleSessao(){
 async function carregarOrganizacoesUsuario(){
  organizacaoAtiva=null;organizacoesDisponiveis=[];
  if(DEMO_MODE||!usuarioAtual?.id)return;
+ let salvo=null;
+ try{const raw=bdStorage.getItem(chaveOrganizacaoAtiva());if(raw){try{salvo=JSON.parse(raw);}catch{salvo=raw;}}}catch{}
+ const salvoId=typeof salvo==="string"?salvo:salvo?.id;
+ if(!navigator.onLine){
+  if(salvoId){organizacaoAtiva=typeof salvo==="object"&&salvo?salvo:{id:salvoId,name:"Empresa (offline)"};organizacoesDisponiveis=[organizacaoAtiva];}
+  return;
+ }
  try{
   const memberships=await supabase.from("bd_organization_members").select("organization_id,status").eq("user_id",usuarioAtual.id).eq("status","active");
   if(memberships.error)throw memberships.error;
@@ -554,15 +561,15 @@ async function carregarOrganizacoesUsuario(){
   const resposta=await supabase.from("bd_organizations").select("id,name,status").in("id",ids).eq("status","active").order("name");
   if(resposta.error)throw resposta.error;
   organizacoesDisponiveis=resposta.data||[];
-  let salvo=null;try{salvo=bdStorage.getItem(chaveOrganizacaoAtiva());}catch{}
-  organizacaoAtiva=organizacoesDisponiveis.find(x=>x.id===salvo)||null;
+  organizacaoAtiva=organizacoesDisponiveis.find(x=>x.id===salvoId)||null;
+  if(organizacaoAtiva){try{bdStorage.setItem(chaveOrganizacaoAtiva(),JSON.stringify(organizacaoAtiva));}catch{}}
  }catch(error){console.info("BLAST DESIGN: área multiempresa indisponível até a instalação da migração.",error.message);organizacoesDisponiveis=[];organizacaoAtiva=null;}
 }
 async function selecionarOrganizacao(id){
  const anterior=organizacaoAtiva;organizacaoAtiva=id?organizacoesDisponiveis.find(x=>x.id===id)||null:null;
  try{
   if(id&&!organizacaoAtiva)throw new Error("Organização não disponível para esta conta.");
-  try{if(organizacaoAtiva)bdStorage.setItem(chaveOrganizacaoAtiva(),organizacaoAtiva.id);else bdStorage.removeItem(chaveOrganizacaoAtiva());}catch{}
+  try{if(organizacaoAtiva)bdStorage.setItem(chaveOrganizacaoAtiva(),JSON.stringify(organizacaoAtiva));else bdStorage.removeItem(chaveOrganizacaoAtiva());}catch{}
   if(navigator.onLine)await carregarRegistrosSupabase();
   projetoAtivoId=null;mostrarPainel();atualizarSeletorOrganizacao();
  }catch(error){organizacaoAtiva=anterior;const seletor=document.getElementById("bd-active-org");if(seletor)seletor.value=anterior?.id||"";alert("Não foi possível trocar o espaço de trabalho: "+error.message);}
@@ -634,7 +641,7 @@ async function abrirEmpresas(){
   try{
    await carregarOrganizacoesUsuario();
    organizacaoAtiva=organizacoesDisponiveis.find(x=>x.id===created.id)||null;
-   if(organizacaoAtiva){try{bdStorage.setItem(chaveOrganizacaoAtiva(),organizacaoAtiva.id);}catch{}if(navigator.onLine)await carregarRegistrosSupabase();atualizarSeletorOrganizacao();}
+   if(organizacaoAtiva){try{bdStorage.setItem(chaveOrganizacaoAtiva(),JSON.stringify(organizacaoAtiva));}catch{}if(navigator.onLine)await carregarRegistrosSupabase();atualizarSeletorOrganizacao();}
    await carregar();
   }catch(error){list.textContent="Empresa cadastrada, mas a lista não pôde ser atualizada: "+error.message;}
   submit.disabled=false;
@@ -647,7 +654,7 @@ function iniciarInterface(){
  if(interfaceIniciada)return;
  interfaceIniciada=true;
  if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
- window.addEventListener("online",()=>{atualizarStatusConexao();sincronizarFilaOffline();});
+ window.addEventListener("online",async()=>{atualizarStatusConexao();try{await carregarOrganizacoesUsuario();await carregarRegistrosSupabase();mostrarPainel();atualizarSeletorOrganizacao();}catch(error){console.warn("BLAST DESIGN: não foi possível atualizar os dados após reconexão.",error);await sincronizarFilaOffline();}});
  window.addEventListener("offline",()=>atualizarStatusConexao());
  atualizarStatusConexao();
 
@@ -695,7 +702,7 @@ async function validarAcessoDaConta(){
   const {data:organizationId,error}=await supabase.rpc("bd_accept_organization_invitation",{p_token:tokenConvite});
   if(error)throw error;
   if(!organizationId)throw new Error("O convite expirou ou não pôde ser aceito. Solicite um novo link.");
-  try{bdStorage.setItem(chaveOrganizacaoAtiva(),organizationId);}catch{}
+  try{bdStorage.setItem(chaveOrganizacaoAtiva(),JSON.stringify({id:organizationId,name:"Empresa convidada"}));}catch{}
   history.replaceState({}, "", location.pathname+location.hash);
  }
  const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
