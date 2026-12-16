@@ -214,5 +214,5 @@ begin
       using (organization_id is null or public.bd_is_organization_member(organization_id));
   end if;
 end
-$;
+$$;
 
