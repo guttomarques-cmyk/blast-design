@@ -235,7 +235,6 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   modelStatus.innerHTML=ENGINEERING_MODELS.map(model=>`<div class="ei-model-row"><span><strong>${esc(model.name)}</strong><br><small>${esc(model.domain)}</small></span><b class="ei-warn">Não implementado</b></div>`).join("");
   const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
-   const qualityAssessment=updateEngineeringReadiness();
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
    updateEngineeringReadiness();
@@ -251,6 +250,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const validationBox=app.querySelector("#ei-validation-errors");
    if(validationBox){validationBox.innerHTML=validationErrors.length?`<div class="ei-notice" role="alert"><strong>Corrija os campos numéricos:</strong><ul>${validationErrors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`:"";}
    if(validationErrors.length){validationBox?.scrollIntoView({behavior:"smooth",block:"center"});return;}
+   const qualityAssessment=updateEngineeringReadiness();
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,currentPerTon:atualPorTonelada,alternativePerTon:alternativaPorTonelada,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
    const dims=["altura","extensao","largura"];
