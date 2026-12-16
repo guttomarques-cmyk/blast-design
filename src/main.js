@@ -525,7 +525,7 @@ function mostrarAcesso(){
   const values=new FormData(form),email=String(values.get("email")||"").trim(),password=String(values.get("password")||"");
   if(!email||!password){message.textContent="Informe o e-mail e a senha para criar sua conta.";return;}
   signup.disabled=true;message.textContent="Criando sua conta...";
-  const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname+location.hash}});
+  const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.href}});
   if(error){message.textContent="Não foi possível criar a conta: "+error.message;signup.disabled=false;return;}
   if(data.session&&data.user){
    try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}
