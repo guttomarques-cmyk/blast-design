@@ -6,6 +6,31 @@ const number = value => Number(value || 0).toLocaleString("pt-BR",{maximumFracti
 const field = (name,label,type="text",placeholder="") => `<label class="ei-field"><span>${label}</span><input name="${name}" type="${type}" ${type==="number"?'step="any" inputmode="decimal"':""} placeholder="${placeholder}" /></label>`;
 const select = (name,label,options) => `<label class="ei-field"><span>${label}</span><select name="${name}"><option value="">Selecione...</option>${options.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
 const area = (name,label,placeholder="") => `<label class="ei-field ei-wide"><span>${label}</span><textarea name="${name}" rows="3" placeholder="${placeholder}"></textarea></label>`;
+const fieldList = (name,label,options,placeholder="Selecione ou digite...") => `<label class="ei-field"><span>${label}</span><input name="${name}" list="ei-list-${name}" placeholder="${placeholder}" /><datalist id="ei-list-${name}">${options.map(x=>`<option value="${esc(x)}"></option>`).join("")}</datalist></label>`;
+const GEOLOGY = {
+ rock:["Basalto","Granito","Arenito","Calcário","Gnaisse","Quartzito","Minério","Dolomito","Diabásio","Outro"],
+ mass:["Maciço compacto","Pouco fraturado","Fraturado","Muito fraturado","Intensamente fraturado","Alterado","Misto / variável","Ainda não caracterizado"],
+ alteration:["Sã / pouco alterada","Levemente alterada","Moderadamente alterada","Muito alterada","Decomposta","Não avaliada"],
+ water:["Seca","Úmida","Com infiltração","Com água acumulada","Não avaliada"],
+ structure:["Sem estrutura relevante observada","Fraturas","Falhas","Juntas","Planos de acamamento","Xistosidade / foliação","Misto","Não mapeado"],
+ hardness:["Baixa","Média","Alta","Muito alta","Não avaliada"]
+};
+const GEOMETRY = {
+ face:["Regular","Irregular","Vertical","Inclinada","Com ressaltos","Com cavidades","Mista","Não avaliada"],
+ crest:["Estável","Com material solto","Com trincas","Irregular","Não avaliada"],
+ freeFace:["Livre","Parcialmente livre","Confinada","Não avaliada"],
+ orientation:["Vertical","Inclinada","Variável","Não informada"]
+};
+const DRILLING = {
+ diameter:["2 pol. (50,8 mm)","2½ pol. (63,5 mm)","3 pol. (76,2 mm)","3½ pol. (88,9 mm)","4 pol. (101,6 mm)","4½ pol. (114,3 mm)","5 pol. (127 mm)","5½ pol. (139,7 mm)","6 pol. (152,4 mm)","Outro / informar"],
+ method:["Rotopercussiva","Rotativa","DTH","Top hammer","Outra / informar"],
+ condition:["Furação seca","Furação com água","Furação com perda de circulação","Condição variável","Não avaliada"]
+};
+const HISTORY = {
+ boulders:["Não observado","Baixa ocorrência","Ocorrência moderada","Alta ocorrência","Não medido"],
+ fines:["Não observado","Baixa ocorrência","Ocorrência moderada","Alta ocorrência","Não medido"],
+ uniformity:["Muito uniforme","Uniforme","Moderadamente variável","Muito variável","Não avaliada"]
+};
 
 function styles(){
  if(document.getElementById("ei-styles"))return;
@@ -35,14 +60,14 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
     <button type="button" class="ei-choice ${modo==="embocamento"?"active":""}" data-mode="embocamento"><strong>Embocamento</strong><small>Primeira detonação, sem histórico operacional anterior disponível.</small></button>
     <button type="button" class="ei-choice ${modo==="bancada"?"active":""}" data-mode="bancada"><strong>Bancada em Operação</strong><small>Análise de uma situação existente e comparação de custos e resultados observados.</small></button>
    </div></section>
-   <form id="ei-form">
+   <div class="ei-panel ei-no-print"><h2>Cadastro inteligente</h2><p>Recupere dados de uma análise anterior para evitar digitar novamente. Os campos carregados podem ser revisados e alterados antes de gerar uma nova análise.</p><div class="ei-form-grid"><label class="ei-field ei-wide"><span>Reaproveitar dados de análise anterior</span><select id="ei-reuse"><option value="">Começar um cadastro novo</option>${historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise") } · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("")}</select></label></div></div><form id="ei-form">
     <section class="ei-panel"><h2>01 · Identificação e objetivo</h2><p>Dados de referência para identificar a análise e seu contexto.</p><div class="ei-form-grid">
-     ${field("projeto","Projeto / pedreira")}${field("bancada","Bancada / frente")}${field("responsavel","Responsável pelo cadastro")}${select("litologia","Tipo de rocha",["Basalto","Granito","Arenito","Calcário","Gnaisse","Quartzito","Minério","Outro"])}${select("maciço","Condição predominante do maciço",["Maciço compacto","Fraturado","Muito fraturado","Alterado","Misto / variável","Ainda não caracterizado"])}${select("objetivo","Objetivo principal",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"])}
-     ${area("descricao","Descrição geológica e observações de campo","Descreva variações da rocha, estruturas, água, face livre e condições relevantes.")}</div></section>
+     ${field("projeto","Projeto / pedreira")}${field("bancada","Bancada / frente")}${field("responsavel","Responsável pelo cadastro")}${select("litologia","Tipo de rocha",GEOLOGY.rock)}${select("maciço","Condição predominante do maciço",GEOLOGY.mass)}${select("alteracao","Grau de alteração",GEOLOGY.alteration)}${select("agua","Condição de água",GEOLOGY.water)}${select("estrutura","Estruturas geológicas observadas",GEOLOGY.structure)}${select("dureza","Dureza estimada / classificada",GEOLOGY.hardness)}${select("objetivo","Objetivo principal",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"])}
+     ${area("descricao","Descrição geológica e observações de campo","Detalhes adicionais, orientação das estruturas, variação litológica e evidências de campo.")}</div></section>
     <section class="ei-panel"><h2>02 · Geometria e perfuração existente</h2><p>Registre as dimensões e os dados medidos ou já definidos. O sistema não preencherá parâmetros operacionais ausentes por suposição.</p><div class="ei-form-grid">
-     ${field("altura","Altura da bancada (m)","number")}${field("extensao","Extensão da frente (m)","number")}${field("largura","Largura / profundidade da praça (m)","number")}${field("profundidade","Profundidade média dos furos (m)","number")}${field("diametro","Diâmetro de perfuração existente (pol. ou mm)")}${field("malhaAtual","Malha atual (descrição)")}${field("equipamento","Perfuratriz / equipamento")}${field("bitAtual","Bit atual — fabricante e modelo")}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("descontinuidades","Descontinuidades / orientação / espaçamento")}${field("faceLivre","Condição da face livre")}${field("fragmentacao","Resultado de fragmentação observado / esperado")}</div></section>
+     ${field("altura","Altura da bancada (m)","number")}${field("extensao","Extensão da frente (m)","number")}${field("largura","Largura / profundidade da praça (m)","number")}${select("orientacaoFace","Orientação predominante da face",GEOMETRY.orientation)}${select("condicaoFace","Condição da face",GEOMETRY.face)}${select("condicaoCrista","Condição da crista",GEOMETRY.crest)}${field("profundidade","Profundidade média dos furos (m)","number")}${select("diametro","Diâmetro de perfuração existente",DRILLING.diameter)}${field("malhaAtual","Malha atual (descrição)")}${fieldList("equipamento","Perfuratriz / equipamento",["Epiroc","Sandvik","Furukawa","Atlas Copco","Cat","Outro / informar"])}${fieldList("bitAtual","Bit atual — fabricante e modelo",["Pilar","Epiroc","Sandvik","Mincon","Rockmore","Outro / informar"])}${select("metodoFuracao","Método de perfuração",DRILLING.method)}${select("condicaoFuracao","Condição da furação",DRILLING.condition)}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("descontinuidades","Descontinuidades / orientação / espaçamento")}${select("faceLivre","Condição da face livre",GEOMETRY.freeFace)}${select("fragmentacao","Resultado de fragmentação observado / esperado",["Muito grosseira","Grosseira","Adequada","Fina","Excesso de finos","Variável","Ainda não avaliada"])}</div></section>
     <section class="ei-panel"><h2>03 · Histórico e desempenho</h2><p>${modo==="embocamento"?"Como se trata de um primeiro embocamento, informe o que já é conhecido por mapeamento, sondagem ou observação de campo.":"Informe os resultados reais da bancada em operação para comparar o cenário atual."}</p><div class="ei-form-grid">
-     ${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("toneladas","Produção / massa de referência (t)","number")}${field("matacoes","Ocorrência de matacões / retrabalho")}${field("finos","Ocorrência de finos excessivos")}${field("uniformidade","Avaliação da uniformidade")}${area("historico","Histórico de resultados, medições e evidências","Informe dados medidos, fotografias disponíveis e limitações dos registros.")}</div></section>
+     ${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("toneladas","Produção / massa de referência (t)","number")}${select("matacoes","Ocorrência de matacões / retrabalho",HISTORY.boulders)}${select("finos","Ocorrência de finos excessivos",HISTORY.fines)}${select("uniformidade","Avaliação da uniformidade",HISTORY.uniformity)}${select("origemHistorico","Origem dos dados históricos",["Relatórios pós-detonação","Medições de campo","Fotografias / imagens","Dados de britagem","Dados de produção","Relatos operacionais","Múltiplas fontes","Sem histórico disponível"])}${area("historico","Histórico de resultados, medições e evidências","Informe dados medidos, período analisado e limitações dos registros.")}</div></section>
     <section class="ei-panel"><h2>04 · Estrutura de custos</h2><p>Indicadores econômicos calculados a partir dos valores informados. Não serão inventados preços, consumos ou produtividades.</p><div class="ei-form-grid">
      ${field("custoPerfuracao","Custo de perfuração (R$)","number")}${field("custoBits","Custo de bits / ferramentas (R$)","number")}${field("custoInsumos","Outros custos diretos de desmonte (R$)","number")}${field("custoCarregamento","Carregamento (R$)","number")}${field("custoTransporte","Transporte (R$)","number")}${field("custoBritagem","Britagem / processamento (R$)","number")}${field("custoRetrabalho","Matacões / retrabalho (R$)","number")}${field("outrosCustos","Outros custos (R$)","number")}${field("producaoCusto","Toneladas correspondentes aos custos (t)","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}${area("premissasCustos","Premissas econômicas","Período considerado, origem dos preços, critério de rateio e itens não incluídos.")}</div>
      <div id="ei-cost-preview" class="ei-result-grid"></div>
@@ -65,6 +90,8 @@ export function iniciarEngenharia({app,voltar,registros=[],salvarRegistro}){
   app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
+  const reuse=app.querySelector("#ei-reuse");
+  reuse?.addEventListener("change",()=>{const item=historico[Number(reuse.value)];if(!item)return;for(const [name,value] of Object.entries(item)){const control=form.elements.namedItem(name);if(control&&typeof value!=="object"&&value!==null)control.value=String(value);}draftData=Object.fromEntries(new FormData(form).entries());updateCosts();});
   for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
   const costArea=app.querySelector("#ei-cost-preview");
   const costIds=COST_FIELDS;
