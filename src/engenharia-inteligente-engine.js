@@ -482,11 +482,20 @@ export function summarizeOperationalEventHistory({
       groups.get(key).records.push({ module, id: item._id || null, index });
     });
   }
-  const linkedGroups = [...groups.values()].map(group => ({
-    ...group,
-    modules: [...new Set(group.records.map(record => record.module))],
-    records: group.records
-  })).sort((a, b) => a.date.localeCompare(b.date) || a.bancada.localeCompare(b.bancada, "pt-BR"));
+  const moduleNames = sources.map(([module]) => module);
+  const linkedGroups = [...groups.values()].map(group => {
+    const moduleCounts = Object.fromEntries(moduleNames.map(module => [
+      module, group.records.filter(record => record.module === module).length
+    ]));
+    const modules = moduleNames.filter(module => moduleCounts[module] > 0);
+    return {
+      ...group,
+      modules,
+      moduleCounts,
+      modulesWithoutRecord: moduleNames.filter(module => moduleCounts[module] === 0),
+      records: group.records
+    };
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.bancada.localeCompare(b.bancada, "pt-BR"));
   const multiModuleGroups = linkedGroups.filter(group => group.modules.length > 1);
   const repeatedModuleGroups = linkedGroups.map(group => ({
     ...group,
@@ -504,7 +513,8 @@ export function summarizeOperationalEventHistory({
       "Vínculo realizado somente por correspondência exata de bancada e data; nomes ou datas divergentes permanecem separados.",
       "A correspondência organiza registros do mesmo evento, mas não comprova equivalência geológica, operacional, causalidade ou comparabilidade de desempenho.",
       "Registros sem bancada e data identificáveis permanecem listados como não vinculados.",
-      "Mais de um registro do mesmo módulo na mesma bancada e data é sinalizado para conferência; o sistema não os deduplica nem presume que sejam evidências independentes."
+      "Mais de um registro do mesmo módulo na mesma bancada e data é sinalizado para conferência; o sistema não os deduplica nem presume que sejam evidências independentes.",
+      "A lista de módulos sem registro associado representa somente a cobertura encontrada nos dados disponíveis; não indica ausência obrigatória nem falha operacional."
     ],
     descriptiveOnly: true
   };
