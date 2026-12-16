@@ -268,3 +268,19 @@ test("vincula histórico operacional somente por bancada e data exatas", async (
   assert.equal(result.eventGroups.length, 2);
   assert.equal(result.descriptiveOnly, true);
 });
+
+
+test("sinaliza múltiplos registros do mesmo módulo sem deduplicar automaticamente", async () => {
+  const { summarizeOperationalEventHistory } = await import("../src/engenharia-inteligente-engine.js");
+  const result = summarizeOperationalEventHistory({
+    postDetonation: [
+      {_id:"p1",bancada:"B-02",data:"2026-12-03"},
+      {_id:"p2",bancada:"B-02",data:"2026-12-03"}
+    ],
+    vibration: [{_id:"s1",bancada:"B-02",data:"2026-12-03"}]
+  });
+  assert.equal(result.multiModuleGroups.length, 1);
+  assert.equal(result.repeatedModuleGroups.length, 1);
+  assert.deepEqual(result.repeatedModuleGroups[0].repeatedModules, ["Pós-Detonação"]);
+  assert.equal(result.multiModuleGroups[0].records.length, 3);
+});
