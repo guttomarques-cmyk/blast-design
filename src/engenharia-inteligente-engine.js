@@ -88,3 +88,46 @@ export function compareScenarioBasis(current = {}, alternative = {}) {
       : "Não comparar os custos como equivalentes até corrigir as diferenças de base."
   };
 }
+
+/**
+ * Valida somente uma distribuição granulométrica medida/informada.
+ * Não estima fragmentação nem prescreve parâmetros de desmonte.
+ */
+export function validateFragmentationMeasurement(data = {}) {
+  const keys = ["d10Observado", "d50Observado", "d80Observado"];
+  const supplied = keys.filter(key => hasValue(data[key]));
+  const errors = [];
+  const hasMeasurement = supplied.length > 0 ||
+    hasValue(data.percentualFinosObservado) || hasValue(data.percentualMatacoesObservado);
+  if (!hasMeasurement) return { hasMeasurement: false, valid: true, errors };
+
+  const values = {};
+  for (const key of keys) {
+    if (!hasValue(data[key])) {
+      errors.push("Informe D10, D50 e D80 em conjunto para registrar os percentis granulométricos.");
+      break;
+    }
+    const value = Number(data[key]);
+    if (!Number.isFinite(value) || value <= 0) errors.push(key + ": informe um valor positivo em milímetros.");
+    else values[key] = value;
+  }
+  if (values.d10Observado && values.d50Observado && values.d10Observado > values.d50Observado)
+    errors.push("D10 não pode ser maior que D50.");
+  if (values.d50Observado && values.d80Observado && values.d50Observado > values.d80Observado)
+    errors.push("D50 não pode ser maior que D80.");
+
+  for (const key of ["percentualFinosObservado", "percentualMatacoesObservado"]) {
+    if (!hasValue(data[key])) continue;
+    const value = Number(data[key]);
+    if (!Number.isFinite(value) || value < 0 || value > 100)
+      errors.push(key + ": informe um percentual entre 0 e 100.");
+  }
+  if (hasValue(data.percentualFinosObservado) && hasValue(data.percentualMatacoesObservado)) {
+    const sum = Number(data.percentualFinosObservado) + Number(data.percentualMatacoesObservado);
+    if (Number.isFinite(sum) && sum > 100)
+      errors.push("A soma dos percentuais de finos e matacões não pode ultrapassar 100%.");
+  }
+  if (!hasValue(data.metodoMedicaoFragmentacao))
+    errors.push("Informe o método utilizado para obter os dados de fragmentação.");
+  return { hasMeasurement: true, valid: errors.length === 0, errors };
+}
