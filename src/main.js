@@ -346,7 +346,7 @@ async function salvarRegistroSupabase(name,data){
  const {error}=await supabase.from("bd_operational_records").upsert({id:data._id,owner_id:usuarioAtual.id,module:name,project_id:data._projectId||null,payload:data});
  if(error){if(falhaDeConexao(error)){enfileirarOperacao({action:"upsert",id:data._id,name,data});return;}throw error;}
 }
-async async function salvarItemBibliotecaEngenharia(item){
+async function salvarItemBibliotecaEngenharia(item){
  const items=ler("Biblioteca Engenharia");
  const index=items.findIndex(existing=>String(existing.id)===String(item.id));
  if(index>=0)items[index]={...items[index],...item};else items.push(item);
@@ -381,7 +381,7 @@ async function arquivarItemBibliotecaEngenharia(item){
   throw error;
  }
 }
-function excluirRegistroSupabase(id,name){
+async function excluirRegistroSupabase(id,name){
  if(DEMO_MODE)return;
  if(!navigator.onLine||lerFilaOffline().some(item=>item.ownerId===usuarioAtual.id&&item.id===id)){
   enfileirarOperacao({action:"delete",id,name});
