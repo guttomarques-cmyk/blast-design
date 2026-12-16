@@ -513,7 +513,7 @@ function mostrarAcesso(){
  }
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form"),message=document.getElementById("bd-auth-message"),signup=document.getElementById("bd-auth-signup");
- const hasInvite=new URLSearchParams(location.hash.replace(/^#/,"")).has("convite");if(signup)signup.hidden=!hasInvite;
+ const hasInvite=new URLSearchParams(location.search).has("convite")||new URLSearchParams(location.hash.replace(/^#/,"")).has("convite");if(signup)signup.hidden=!hasInvite;
  form.onsubmit=async e=>{
   e.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;message.textContent="Validando acesso...";
   const values=new FormData(form),{data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});
@@ -604,7 +604,7 @@ async function abrirEmpresas(){
    if(result.error){msg.textContent="Não foi possível gerar o convite. Verifique se a migração de convites foi aplicada. "+result.error.message;button.disabled=false;return;}
    const token=result.data?.[0]?.invitation_token||result.data?.invitation_token;
    if(!token){msg.textContent="O convite foi processado, mas o link não foi retornado.";button.disabled=false;return;}
-   const link=location.origin+location.pathname+"#convite="+encodeURIComponent(token);
+   const link=location.origin+location.pathname+"?convite="+encodeURIComponent(token);
    document.getElementById("bd-invite-link").value=link;document.getElementById("bd-invite-link-wrap").hidden=false;
    msg.textContent="Convite criado. Envie o link ao colaborador; ele só poderá aceitá-lo usando o e-mail informado.";
    document.getElementById("bd-copy-invite").onclick=async()=>{try{await navigator.clipboard.writeText(link);msg.textContent="Link copiado. Envie ao colaborador.";}catch{const input=document.getElementById("bd-invite-link");input.focus();input.select();msg.textContent="Selecione e copie o link acima.";}};button.disabled=false;
@@ -621,7 +621,7 @@ async function abrirEmpresas(){
   const orgs=await supabase.from("bd_organizations").select("id,name,legal_name,document,status,created_at").in("id",ids).order("created_at",{ascending:true});
   if(orgs.error)throw orgs.error;
   list.innerHTML=orgs.data?.length?`<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Empresa</th><th>Função</th><th>Situação</th><th>Espaço</th></tr></thead><tbody>${orgs.data.map(org=>{const member=membershipsData.find(x=>x.organization_id===org.id);return `<tr><td><strong>${esc(org.name)}</strong><br><small>${esc(org.legal_name||"")}</small></td><td>${esc(member?.role||"—")}</td><td>${esc(org.status==="active"?"Ativa":"Suspensa")}</td><td><button class="app-btn secondary" type="button" data-activate-org="${esc(org.id)}">${organizacaoAtiva?.id===org.id?"Selecionada":"Ativar"}</button></td></tr>`;}).join("")}</tbody></table></div>`:'<p class="app-empty">Nenhuma empresa cadastrada nesta conta.</p>';
-  list.querySelectorAll("[data-activate-org]").forEach(button=>button.onclick=async()=>{await selecionarOrganizacao(button.dataset.activateOrg);if(!app.querySelector("#bd-org-form"))abrirEmpresas();else await carregar();});
+  list.querySelectorAll("[data-activate-org]").forEach(button=>button.onclick=async()=>{await selecionarOrganizacao(button.dataset.activateOrg);abrirEmpresas();});
   await carregarEquipe();
  };
  try{await carregar();}catch(error){list.textContent="Não foi possível carregar as organizações. A estrutura multiempresa precisa estar instalada no banco de dados. Detalhe: "+error.message;}
@@ -690,13 +690,13 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
- const tokenConvite=new URLSearchParams(location.hash.replace(/^#/,"")).get("convite");
+ const tokenConvite=new URLSearchParams(location.search).get("convite")||new URLSearchParams(location.hash.replace(/^#/,"")).get("convite");
  if(tokenConvite){
   const {data:organizationId,error}=await supabase.rpc("bd_accept_organization_invitation",{p_token:tokenConvite});
   if(error)throw error;
   if(!organizationId)throw new Error("O convite expirou ou não pôde ser aceito. Solicite um novo link.");
   try{bdStorage.setItem(chaveOrganizacaoAtiva(),organizationId);}catch{}
-  history.replaceState({}, "", location.pathname+location.search);
+  history.replaceState({}, "", location.pathname+location.hash);
  }
  const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
  try{
