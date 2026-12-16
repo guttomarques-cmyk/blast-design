@@ -266,6 +266,18 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao","qualidade"])},
     {key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada",source:sourceFor(["posDetonacao"])},
     {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(["posDetonacao","qualidade","sismografia"])},
+    {key:"rqdObservado",label:"RQD observado",value:data.rqdObservado,requiresUnit:true,unit:"%",validate:value=>Number(value)>=0&&Number(value)<=100,source:data.fonteCaracterizacao},
+    {key:"ucsObservada",label:"UCS observada",value:data.ucsObservada,requiresUnit:true,unit:"MPa",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
+    {key:"espacamentoDescontinuidades",label:"Espaçamento de descontinuidades",value:data.espacamentoDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
+    {key:"persistenciaDescontinuidades",label:"Persistência de descontinuidades",value:data.persistenciaDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
+    {key:"aberturaDescontinuidades",label:"Abertura de descontinuidades",value:data.aberturaDescontinuidades,requiresUnit:true,unit:"mm",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
+    {key:"mergulhoDescontinuidades",label:"Mergulho das descontinuidades",value:data.mergulhoDescontinuidades,requiresUnit:true,unit:"graus",validate:value=>Number(value)>=0&&Number(value)<=90,source:data.fonteCaracterizacao},
+    {key:"direcaoMergulho",label:"Direção do mergulho",value:data.direcaoMergulho,requiresUnit:true,unit:"graus",validate:value=>Number(value)>=0&&Number(value)<=360,source:data.fonteCaracterizacao},
+    {key:"alteracaoRocha",label:"Grau de alteração",value:data.alteracaoRocha,source:data.fonteCaracterizacao},
+    {key:"condicaoAguaGeomecanica",label:"Condição de água",value:data.condicaoAguaGeomecanica,source:data.fonteCaracterizacao},
+    {key:"tipoDescontinuidade",label:"Estruturas / descontinuidades",value:data.tipoDescontinuidade,source:data.fonteCaracterizacao},
+    {key:"metodoCaracterizacao",label:"Método de caracterização",value:data.metodoCaracterizacao,source:data.fonteCaracterizacao},
+    {key:"fonteCaracterizacao",label:"Fonte documental da caracterização",value:data.fonteCaracterizacao,source:data.fonteCaracterizacao},
     {key:"responsavel",label:"Responsável pela análise",value:data.responsavel,required:true,source:"Informado no formulário"}
    ];
    const quality=assessDataQuality([{id:"Análise",fields}]);
