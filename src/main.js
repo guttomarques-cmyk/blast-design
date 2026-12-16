@@ -316,13 +316,19 @@ async function carregarRegistrosSupabase(){
  }
  // A biblioteca usa uma tabela própria para não modificar a estrutura dos registros operacionais.
  try{
-  const respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,revision_history,is_active,created_at,updated_at").order("updated_at",{ascending:false});
-  if(respostaBiblioteca.error)throw respostaBiblioteca.error;
+  let respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,revision_history,is_active,created_at,updated_at").order("updated_at",{ascending:false});
+  if(respostaBiblioteca.error){
+   const message=String(respostaBiblioteca.error.message||"");
+   const historyColumnMissing=respostaBiblioteca.error.code==="42703"||respostaBiblioteca.error.code==="PGRST204"||/revision_history|could not find the .*column|column .* does not exist/i.test(message);
+   if(!historyColumnMissing)throw respostaBiblioteca.error;
+   respostaBiblioteca=await supabase.from("bd_engineering_library").select("id,project_id,entry_type,category,name,description,payload,source,revision,is_active,created_at,updated_at").order("updated_at",{ascending:false});
+   if(respostaBiblioteca.error)throw respostaBiblioteca.error;
+  }
   const locais=ler("Biblioteca Engenharia");
   const filaBiblioteca=lerFilaOffline().filter(item=>item.entity==="engineering-library"&&item.ownerId===usuarioAtual.id);
   const removidos=new Set(filaBiblioteca.filter(item=>item.action==="delete").map(item=>String(item.id)));
   const pendentes=new Map(filaBiblioteca.filter(item=>item.action==="upsert").map(item=>[String(item.id),item.data]));
-  const remotos=(respostaBiblioteca.data||[]).filter(item=>!removidos.has(String(item.id))).map(item=>({...item,_id:item.id}));
+  const remotos=(respostaBiblioteca.data||[]).filter(item=>!removidos.has(String(item.id))).map(item=>({...item,revision_history:Array.isArray(item.revision_history)?item.revision_history:[],_id:item.id}));
   const idsRemotos=new Set(remotos.map(item=>String(item.id)));
   const locaisPendentes=locais.filter(item=>!idsRemotos.has(String(item.id))||pendentes.has(String(item.id)));
   for(const item of locaisPendentes){
