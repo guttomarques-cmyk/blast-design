@@ -486,3 +486,40 @@ test("registra aprovação documental com responsável e referência, sem autori
   assert.equal(result.auditTrail[1].actor, "Responsável Técnico");
   assert.equal(result.auditTrail[1].reference, "APROVACAO-001");
 });
+
+
+test("dicionário de dados identifica categoria, unidade padrão e natureza declarada", async () => {
+  const { ENGINEERING_DATA_DICTIONARY } = await import("../src/engenharia-inteligente-engine.js");
+  const height = ENGINEERING_DATA_DICTIONARY.find(item => item.key === "altura");
+  const lithology = ENGINEERING_DATA_DICTIONARY.find(item => item.key === "litologia");
+  assert.equal(height.category, "Geometria");
+  assert.equal(height.defaultUnit, "m");
+  assert.equal(height.nature, "medido_ou_informado");
+  assert.equal(lithology.category, "Geologia");
+});
+
+test("rastreabilidade incompleta é sinalizada sem descartar o valor informado", async () => {
+  const { assessDataQuality } = await import("../src/engenharia-inteligente-engine.js");
+  const result = assessDataQuality([{id:"campo",fields:[
+    {key:"altura",label:"Altura",value:14,required:true,requiresUnit:true,unit:"m",source:"Caderneta de campo",sourceType:"documento"}
+  ]}]);
+  const item = result.items[0];
+  assert.equal(item.value, 14);
+  assert.equal(item.status, "provenance_incomplete");
+  assert.deepEqual(item.metadataGaps, ["method", "capturedAt", "responsible"]);
+  assert.equal(result.provenancePendingCount, 1);
+  assert.equal(result.provenanceCompleteCount, 0);
+  assert.equal(result.readiness, "revisao_necessaria");
+});
+
+test("rastreabilidade completa exige origem, tipo, método, data e responsável", async () => {
+  const { assessDataQuality } = await import("../src/engenharia-inteligente-engine.js");
+  const result = assessDataQuality([{fields:[
+    {key:"altura",value:14,required:true,requiresUnit:true,unit:"m",source:"Levantamento",sourceType:"documento",method:"Estação total",capturedAt:"2026-12-17",responsible:"Topografia"}
+  ]}]);
+  assert.equal(result.items[0].status, "complete");
+  assert.equal(result.items[0].provenanceComplete, true);
+  assert.equal(result.provenancePendingCount, 0);
+  assert.equal(result.provenanceCompleteCount, 1);
+  assert.equal(result.readiness, "pronto_para_revisao");
+});
