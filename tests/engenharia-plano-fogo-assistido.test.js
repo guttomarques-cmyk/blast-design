@@ -15,7 +15,7 @@ test("embocamento exige dados-base e explicita ausência de histórico comparáv
   const result = assessBlastPlanReadiness(complete, { mode: "embocamento", level: "simplificado" });
   assert.equal(result.ready, true);
   assert.equal(result.operationalModelsEnabled, false);
-  assert.ok(result.warnings.some(item => item.includes("sem histórico comparável")));
+  assert.ok(result.warnings.some(item => item.includes("não há histórico comparável")));
 });
 
 test("modo avançado exige responsável, método, fonte e referências", () => {
