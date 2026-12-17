@@ -1,5 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
-import { assessBlastPlanReadiness } from "./engenharia-plano-fogo-assistido.js";
+import { assessBlastPlanReadiness, mergeLinkedSourceData } from "./engenharia-plano-fogo-assistido.js";
 import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
@@ -84,6 +84,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   sismografia:Array.isArray(fontes.sismografia)?fontes.sismografia:[]
  };
  const fontesSelecionadas={};
+ let avisosIntegracaoFontes=[];
  const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||""].filter(Boolean).join(" · ");
  const opcoesFonte=(tipo)=>fontesOperacionais[tipo].map((item,index)=>'<option value="'+index+'">'+esc(labelFonte(item,tipo))+'</option>').join("");
  const itensBiblioteca=()=>visibleLibraryEntries(biblioteca,projectId);
@@ -188,7 +189,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const values=Object.fromEntries(new FormData(form).entries());
    const readiness=assessBlastPlanReadiness(values,{mode:modo,level:nivel});
    const target=app.querySelector("#ei-plan-readiness");
-   const items=[...readiness.blockers.map(item=>"<li><strong>Pendente:</strong> "+esc(item)+"</li>"),...readiness.warnings.map(item=>"<li><strong>Atenção:</strong> "+esc(item)+"</li>")];
+   const items=[...readiness.blockers.map(item=>"<li><strong>Pendente:</strong> "+esc(item)+"</li>),...readiness.warnings.map(item=>"<li><strong>Atenção:</strong> "+esc(item)+"</li>),...avisosIntegracaoFontes.map(item=>"<li><strong>Conferência entre fontes:</strong> "+esc(item)+"</li>)];
    target.innerHTML=`<div class="ei-notice"><strong>${esc(readiness.label)}</strong><p>${esc(readiness.summary)}</p><p>Campos essenciais registrados: ${readiness.completed}/${readiness.required}.</p>${items.length?"<ul>"+items.join("")+"</ul>":"<p>Não foram identificadas pendências cadastrais nesta triagem.</p>"}<p><strong>Modelos operacionais:</strong> permanecem desabilitados até documentação verificável, testes independentes e validação técnica específica.</p></div>`;
   });
   const reuse=app.querySelector("#ei-reuse");
@@ -196,27 +197,38 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const sourceStatus=app.querySelector("#ei-source-status");
    const sourceSummary=app.querySelector("#ei-source-summary");
    const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
-  const aplicarCamposFonte=(item,mapeamento)=>{
-   if(!item)return;
-   for(const [destino,origem] of Object.entries(mapeamento)){
-    const value=typeof origem==="function"?origem(item):item[origem];
-    if(value===undefined||value===null||String(value).trim()==="")continue;
-    const control=form.elements.namedItem(destino);if(!control)continue;
-    const normalized=String(value);
-    if(control.tagName==="SELECT"&&!Array.from(control.options).some(option=>option.value===normalized))continue;
-    control.value=normalized;
-   }
-  };
   const textoEvidencias=(item,campos)=>campos.filter(([rotulo,chave])=>item[chave]!==undefined&&item[chave]!==null&&String(item[chave]).trim()!=="").map(([rotulo,chave])=>rotulo+": "+item[chave]).join(" · ");
   const mapasFontes={
    bancada:{bancada:item=>item.codigo||item.bancada||item.frente,projeto:"projeto",litologia:"material",maciço:"resistencia",alteracao:"grauAlteracao",agua:"agua",altura:"altura",extensao:"extensao",largura:"largura",condicaoFace:"condicaoFace",estrutura:item=>[item.fraturas,item.falhas].filter(Boolean).join(" · "),descricao:item=>[item.descricaoMaterial,item.orientacaoFraturas,item.detalheTrincas,item.detalheFalhas,item.observacoes].filter(Boolean).join(" · ")},
    perfuracao:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:"profundidade"},
-   qualidade:{bancada:"bancada",historico:item=>textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
+   qualidade:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:item=>item.profundidadeExecutada,historico:item=>textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
    posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:"fragmentacao",historico:item=>textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
    custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos].reduce((total,value)=>total+(value===""||value==null?0:Number(value)||0),0)||"",custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
    sismografia:{bancada:"bancada",historico:item=>textoEvidencias(item,[["PPV (mm/s)","ppv"],["Frequência (Hz)","frequencia"],["Distância (m)","distancia"],["Sismógrafo","sismografo"],["Número de série","numeroSerie"],["Certificado de calibração","certificadoCalibracao"],["Ponto de monitoramento","pontoMonitoramento"],["Critério de referência","criterioReferencia"],["Resultado","resultado"],["Observações","observacoes"]])}
   };
   const nomesModulosFonte={bancada:"Bancadas",perfuracao:"Perfuração",qualidade:"Controle de Qualidade da Perfuração",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};
+  const reconstruirCamposFonte=()=>{
+   const selectedRecords={};
+   for(const tipo of Object.keys(mapasFontes)){
+    const selected=app.querySelector("#ei-source-"+tipo)?.value;
+    if(selected===undefined||selected==="")continue;
+    const item=fontesOperacionais[tipo][Number(selected)];
+    if(item)selectedRecords[tipo]=item;
+   }
+   const merged=mergeLinkedSourceData(selectedRecords,mapasFontes);
+   const mappedFields=new Set(Object.values(mapasFontes).flatMap(mapping=>Object.keys(mapping)));
+   for(const name of mappedFields){const control=form.elements.namedItem(name);if(control)control.value="";}
+   for(const [name,value] of Object.entries(merged.values)){
+    const control=form.elements.namedItem(name);if(!control)continue;
+    if(control.tagName==="SELECT"&&!Array.from(control.options).some(option=>option.value===value))continue;
+    control.value=value;
+   }
+   avisosIntegracaoFontes=merged.conflicts.map(item=>{
+    const modules=item.sources.map(type=>nomesModulosFonte[type]||type).join(" / ");
+    return "Divergência entre registros vinculados no campo "+item.field+" ("+modules+"). Confira a bancada e os valores de origem antes da revisão.";
+   });
+   return merged;
+  };
   const dadosFonteSelecionada=(tipo)=>{
    const selected=app.querySelector("#ei-source-"+tipo)?.value;
    if(selected===undefined||selected==="")return null;
@@ -244,12 +256,21 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const control=app.querySelector("#ei-source-"+tipo);
    control?.addEventListener("change",()=>{
     const index=control.value;
-    if(index===""){delete fontesSelecionadas[tipo];if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os dados deixam de ser considerados como fonte selecionada.";atualizarResumoFontes();return;}
+    if(index===""){
+     delete fontesSelecionadas[tipo];
+     reconstruirCamposFonte();
+     draftData=Object.fromEntries(new FormData(form).entries());
+     if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os campos foram reconstruídos apenas com os registros que continuam selecionados.";
+     atualizarResumoFontes();
+     updateCosts();
+     return;
+    }
     const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
     fontesSelecionadas[tipo]={id:item._id||null,modulo:nomesModulosFonte[tipo],identificacao:labelFonte(item,tipo)};
-    aplicarCamposFonte(item,mapasFontes[tipo]);
+    const merged=reconstruirCamposFonte();
     draftData=Object.fromEntries(new FormData(form).entries());
-    if(sourceStatus)sourceStatus.textContent="Dados de "+labelFonte(item,tipo)+" vinculados a "+nomesModulosFonte[tipo]+". Os parâmetros planejados, medidos e executados permanecem identificados separadamente nas evidências.";
+    if(sourceStatus)sourceStatus.textContent="Dados de "+labelFonte(item,tipo)+" vinculados a "+nomesModulosFonte[tipo]+". "+(merged.conflicts.length?"Foram identificadas divergências entre fontes; confira os alertas da pré-análise.":"Os campos foram recompostos a partir de todas as fontes atualmente selecionadas.");
+    atualizarResumoFontes();
     updateCosts();
    });
   }
