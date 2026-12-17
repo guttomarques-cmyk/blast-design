@@ -116,6 +116,8 @@ export function buildFragmentationRecord(input) {
     calibration: { ...(input.calibration || {}), pixelsPerCm: calibration.pixelsPerCm },
     limits: { ...(input.limits || {}) },
     imageName: input.imageName || null,
+    imageAttachmentStatus: input.imageAttachmentStatus || "original_photo_not_stored",
+    annotations: (input.annotations || []).map(item => ({ ...item })),
     analysis,
     validationStatus: "preliminary_unvalidated"
   };
