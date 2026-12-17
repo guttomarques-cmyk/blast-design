@@ -20,7 +20,9 @@ A experiência preserva os dois níveis (Simplificado e Avançado) e os dois mod
 - Aproveitamento do diâmetro, equipamento e profundidade executada registrados no Controle de Qualidade da Perfuração.
 - Identificação de divergências entre fontes e reunião de evidências históricas com indicação do módulo de origem.
 - Identificação explícita de pendências e alertas.
-- Testes unitários das regras de prontidão.
+- Testes unitários das regras de prontidão e reconciliação de fontes.
+- Proveniência individual por campo na matriz de rastreabilidade, incluindo módulo e identificador do registro quando disponíveis.
+- Dicionário de dados com campos canônicos, unidades, fontes, metadados e regras de conflito: [engenharia-inteligente-dicionario-dados.md](./engenharia-inteligente-dicionario-dados.md).
 - Nenhum novo cadastro duplicado, migração SQL ou alteração de RLS.
 
 ## Política de ativação dos cálculos
@@ -39,7 +41,7 @@ Esta etapa não calcula nem recomenda geometria operacional da malha, carga expl
 
 ## Próximas etapas
 1. Validar a experiência e as regras de prontidão em preview.
-2. Definir formalmente o dicionário de dados, unidades, proveniência e fontes.
+2. Validar em preview a proveniência por campo e o tratamento conservador de unidades declaradas/ausentes.
 3. Selecionar um indicador não operacional de cada vez para implementação, com documentação e testes.
 4. Submeter cada modelo de engenharia a validação independente antes de qualquer ativação.
 5. Validar relatório, trilha de revisão e experiência desktop/mobile.
