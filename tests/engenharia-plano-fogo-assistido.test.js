@@ -133,3 +133,47 @@ test("os quatro cenários de nível e modo aceitam dados completos para revisão
     assert.equal(result.operationalModelsEnabled, false);
   }
 });
+
+
+test("proveniência por campo preserva módulo, registro, campo original e unidade explícita", () => {
+  const merged = mergeLinkedSourceData({
+    bancada: {
+      _id: "bench-17",
+      codigo: "B-17",
+      data: "2026-12-15",
+      responsavel: "Técnico de campo",
+      altura: 16,
+      unidades: { altura: "m" }
+    },
+    perfuracao: {
+      id: "drill-9",
+      bancada: "B-17",
+      diametro: "3 pol. (76,2 mm)",
+      diametroUnidade: "pol / mm"
+    }
+  }, {
+    bancada: { altura: "altura" },
+    perfuracao: { diametro: "diametro" }
+  });
+
+  assert.equal(merged.provenance.altura[0].sourceModule, "bancada");
+  assert.equal(merged.provenance.altura[0].sourceRecordId, "bench-17");
+  assert.equal(merged.provenance.altura[0].sourceField, "altura");
+  assert.equal(merged.provenance.altura[0].unitOriginal, "m");
+  assert.equal(merged.provenance.diametro[0].sourceRecordId, "drill-9");
+  assert.equal(merged.provenance.diametro[0].unitOriginal, "pol / mm");
+  assert.equal(merged.provenance.diametro[0].value, "3 pol. (76,2 mm)");
+});
+
+test("proveniência de campo derivado identifica a função e mantém o registro de origem", () => {
+  const merged = mergeLinkedSourceData({
+    qualidade: { _id: "qc-22", bancada: "B-17", profundidadeExecutada: 11.8 }
+  }, {
+    qualidade: { profundidade: item => item.profundidadeExecutada }
+  });
+
+  assert.equal(merged.provenance.profundidade[0].sourceModule, "qualidade");
+  assert.equal(merged.provenance.profundidade[0].sourceRecordId, "qc-22");
+  assert.equal(merged.provenance.profundidade[0].sourceField, null);
+  assert.equal(merged.provenance.profundidade[0].derivation, "função de mapeamento");
+});
