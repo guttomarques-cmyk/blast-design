@@ -13,6 +13,29 @@ export const ENGINEERING_MODELS = Object.freeze([
 
 const hasValue = value => value !== undefined && value !== null && String(value).trim() !== "";
 
+export const ENGINEERING_DATA_DICTIONARY = Object.freeze([
+  { key: "projeto", label: "Projeto / identificação", category: "Identificação", defaultUnit: null, nature: "informado" },
+  { key: "litologia", label: "Litologia", category: "Geologia", defaultUnit: null, nature: "observado_ou_informado" },
+  { key: "maciço", label: "Condição do maciço", category: "Geologia", defaultUnit: null, nature: "observado_ou_informado" },
+  { key: "altura", label: "Altura da bancada", category: "Geometria", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "extensao", label: "Extensão da frente", category: "Geometria", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "largura", label: "Largura da praça", category: "Geometria", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "diametro", label: "Diâmetro de perfuração existente", category: "Perfuração", defaultUnit: "mm ou pol", nature: "medido_ou_informado" },
+  { key: "profundidade", label: "Profundidade medida/informada", category: "Perfuração", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "fragmentacao", label: "Resultado pós-detonação", category: "Resultado observado", defaultUnit: null, nature: "observado" },
+  { key: "historico", label: "Histórico/evidências", category: "Histórico", defaultUnit: null, nature: "documentado" },
+  { key: "rqdObservado", label: "RQD observado", category: "Geomecânica", defaultUnit: "%", nature: "medido_ou_informado" },
+  { key: "ucsObservada", label: "UCS observada", category: "Geomecânica", defaultUnit: "MPa", nature: "medido_ou_informado" },
+  { key: "espacamentoDescontinuidades", label: "Espaçamento de descontinuidades", category: "Geomecânica", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "persistenciaDescontinuidades", label: "Persistência de descontinuidades", category: "Geomecânica", defaultUnit: "m", nature: "medido_ou_informado" },
+  { key: "aberturaDescontinuidades", label: "Abertura de descontinuidades", category: "Geomecânica", defaultUnit: "mm", nature: "medido_ou_informado" },
+  { key: "mergulhoDescontinuidades", label: "Mergulho das descontinuidades", category: "Geomecânica", defaultUnit: "graus", nature: "medido_ou_informado" },
+  { key: "direcaoMergulho", label: "Direção do mergulho", category: "Geomecânica", defaultUnit: "graus", nature: "medido_ou_informado" },
+  { key: "metodoCaracterizacao", label: "Método de caracterização", category: "Rastreabilidade", defaultUnit: null, nature: "metadado" },
+  { key: "fonteCaracterizacao", label: "Fonte documental da caracterização", category: "Rastreabilidade", defaultUnit: null, nature: "metadado" },
+  { key: "responsavel", label: "Responsável pela análise", category: "Responsabilidade", defaultUnit: null, nature: "metadado" }
+]);
+
 export function assessDataQuality(sections = []) {
   const items = sections.flatMap(section =>
     (section.fields || []).map(field => {
@@ -20,12 +43,20 @@ export function assessDataQuality(sections = []) {
       const sourceKnown = hasValue(field.source);
       const unitKnown = !field.requiresUnit || hasValue(field.unit);
       const valid = typeof field.validate === "function" ? field.validate(field.value) : true;
+      const metadataGaps = present ? [
+        ...(!sourceKnown ? ["source"] : []),
+        ...(sourceKnown && !hasValue(field.sourceType) ? ["sourceType"] : []),
+        ...(sourceKnown && !hasValue(field.method) ? ["method"] : []),
+        ...(sourceKnown && !hasValue(field.capturedAt) ? ["capturedAt"] : []),
+        ...(sourceKnown && !hasValue(field.responsible) ? ["responsible"] : [])
+      ] : [];
       let status = "complete";
       if (!present && field.required) status = "missing_required";
       else if (!present) status = "missing_optional";
       else if (!unitKnown) status = "missing_unit";
       else if (!valid) status = "invalid";
       else if (!sourceKnown) status = "source_unverified";
+      else if (metadataGaps.length) status = "provenance_incomplete";
       return {
         key: field.key,
         label: field.label || field.key,
@@ -42,16 +73,19 @@ export function assessDataQuality(sections = []) {
         responsible: hasValue(field.responsible) ? field.responsible : null,
         sourceKnown,
         unitKnown,
-        valid
+        valid,
+        metadataGaps,
+        provenanceComplete: present && metadataGaps.length === 0
       };
     })
   );
 
   const required = items.filter(item => item.required);
   const blocking = items.filter(item => ["missing_required", "missing_unit", "invalid"].includes(item.status));
+  const provenancePending = items.filter(item => item.valuePresent && item.metadataGaps.length > 0);
   const completeRequired = required.filter(item => item.status === "complete").length;
   const readiness = blocking.length ? "insuficiente" :
-    items.some(item => item.status === "source_unverified" || item.status === "missing_optional") ? "revisao_necessaria" : "pronto_para_revisao";
+    provenancePending.length || items.some(item => item.status === "missing_optional") ? "revisao_necessaria" : "pronto_para_revisao";
 
   return {
     items,
@@ -59,6 +93,8 @@ export function assessDataQuality(sections = []) {
     required: required.length,
     completeRequired,
     blockingCount: blocking.length,
+    provenancePendingCount: provenancePending.length,
+    provenanceCompleteCount: items.filter(item => item.provenanceComplete).length,
     readiness,
     note: "Prontidão dos dados não representa validação do modelo nem aprovação para execução."
   };
