@@ -97,3 +97,22 @@ test("evidências históricas de módulos diferentes são reunidas", () => {
   assert.match(merged.values.historico, /posDetonacao: Fragmentação heterogênea/);
   assert.equal(merged.conflicts.length, 0);
 });
+
+
+test("remover uma fonte recompõe os dados sem conservar campos exclusivos dela", () => {
+  const maps = {
+    bancada: { bancada: "codigo" },
+    perfuracao: { diametro: "diametro", profundidade: "profundidade" }
+  };
+  const withDrilling = mergeLinkedSourceData({
+    bancada: { codigo: "B-01" },
+    perfuracao: { diametro: "3", profundidade: "12" }
+  }, maps);
+  const afterUnlink = mergeLinkedSourceData({
+    bancada: { codigo: "B-01" }
+  }, maps);
+
+  assert.equal(withDrilling.values.diametro, "3");
+  assert.equal(afterUnlink.values.diametro, undefined);
+  assert.equal(afterUnlink.values.profundidade, undefined);
+});
