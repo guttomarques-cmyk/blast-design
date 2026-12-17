@@ -6,6 +6,8 @@ const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 let image = null, imageFile = null, imageName = "", mode = null, firstPoint = null, annotations = [], spherePixels = null;
 let originalWidth = 0, originalHeight = 0, scaleFactor = 1;
+let projectContext = { projectId: null, projectName: "", records: [] };
+const pendingParentRequests = new Map();
 
 function polygonArea(points) {
   let area = 0;
@@ -66,6 +68,95 @@ function update() {
   }).join("") : '<p class="hint">Nenhuma medição registrada.</p>';
   $("feedback").textContent = analysis ? `${analysis.count} fragmento(s) analisado(s). Motor ${FRAGMENTATION_ENGINE_VERSION}. Base estatística: área projetada aparente.` : "Conclua a calibração para visualizar os indicadores.";
   draw();
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
+}
+function renderHistory() {
+  const target = $("historyList");
+  if (!target) return;
+  const records = Array.isArray(projectContext.records) ? projectContext.records : [];
+  target.innerHTML = records.length ? records.map((record, index) => {
+    const date = record.metadata?.date || record.createdAt?.slice(0, 10) || "Data não informada";
+    const project = record.metadata?.project || projectContext.projectName || "Análise independente";
+    const bench = record.metadata?.bench || "Bancada não informada";
+    const p80 = record.analysis?.percentilesAreaProxy?.P80;
+    return `<div class="item"><span><strong>${escapeHtml(project)} · ${escapeHtml(bench)}</strong><br><small>${escapeHtml(date)} · ${Number(record.analysis?.count)||0} fragmentos · P80 aparente: ${p80 == null ? "—" : Number(p80).toFixed(1)+" cm"}</small></span><button class="btn secondary" type="button" data-open-record="${index}">Abrir</button></div>`;
+  }).join("") : '<p class="hint">Nenhuma análise salva neste escopo.</p>';
+  target.querySelectorAll("[data-open-record]").forEach(button => button.addEventListener("click", () => loadSavedRecord(records[Number(button.dataset.openRecord)])));
+}
+function loadSavedRecord(record) {
+  if (!record) return;
+  const metadata = record.metadata || {};
+  ["project","bench","date","crusher","feed","notes"].forEach(key => { if ($(key)) $(key).value = metadata[key] ?? ""; });
+  if ($("lithology")) $("lithology").value = metadata.lithology || "Basalto";
+  if ($("green")) $("green").value = record.limits?.greenMaxCm ?? 40;
+  if ($("yellow")) $("yellow").value = record.limits?.yellowMaxCm ?? 80;
+  if ($("sphereCm")) $("sphereCm").value = record.calibration?.sphereDiameterCm ?? 20;
+  if ($("spherePx")) $("spherePx").value = record.calibration?.sphereDiameterPx ?? "";
+  image = null; imageFile = null; imageName = record.imageName || "";
+  originalWidth = 0; originalHeight = 0; scaleFactor = 1;
+  annotations = Array.isArray(record.annotations) ? record.annotations : [];
+  $("image").value = "";
+  $("aiStatus").textContent = "Análise recuperada do histórico. A fotografia original não está anexada nesta versão; selecione novamente a imagem para visualizar os contornos.";
+  update();
+}
+function requestParent(type, payload = {}) {
+  const requestId = "fragmentation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  return new Promise(resolve => {
+    pendingParentRequests.set(requestId, resolve);
+    window.parent.postMessage({ type, requestId, ...payload }, location.origin);
+  });
+}
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || typeof message !== "object") return;
+  if (message.type === "fragmentation:init") {
+    projectContext = { projectId: message.projectId || null, projectName: message.projectName || "", records: Array.isArray(message.records) ? message.records : [] };
+    if (projectContext.projectName) {
+      $("project").value = projectContext.projectName;
+      $("project").readOnly = true;
+    }
+    renderHistory();
+    return;
+  }
+  if (message.type === "fragmentation:response" && message.requestId && pendingParentRequests.has(message.requestId)) {
+    const resolve = pendingParentRequests.get(message.requestId);
+    pendingParentRequests.delete(message.requestId);
+    resolve(message);
+  }
+});
+window.parent.postMessage({ type: "fragmentation:ready" }, location.origin);
+function saveAnalysis() {
+  const calibration = currentCalibration();
+  if (!calibration.valid) { $("feedback").textContent = calibration.errors.join(" "); return; }
+  const fragments = annotations.filter(item => item.kind === "fragment");
+  if (!fragments.length) { $("feedback").textContent = "Registre ou segmente ao menos um fragmento antes de salvar."; return; }
+  const analysis = analyzeFragments(fragments, calibration.pixelsPerCm, getLimits());
+  const record = {
+    createdAt: new Date().toISOString(),
+    metadata: { project: $("project").value, bench: $("bench").value, date: $("date").value, lithology: $("lithology").value, crusher: $("crusher").value, feed: $("feed").value, notes: $("notes").value },
+    imageName,
+    imageAttachmentStatus: "original_photo_not_stored",
+    imageDimensions: { width: originalWidth || null, height: originalHeight || null },
+    calibration: { sphereDiameterCm: Number($("sphereCm").value), sphereDiameterPx: Number($("spherePx").value), pixelsPerCm: calibration.pixelsPerCm },
+    limits: getLimits(), annotations: fragments, analysis,
+    validationStatus: "preliminary_unvalidated"
+  };
+  const button = $("saveAnalysis");
+  button.disabled = true;
+  $("feedback").textContent = "Salvando análise no histórico do projeto…";
+  requestParent("fragmentation:save", { record }).then(result => {
+    if (!result.ok) throw new Error(result.error || "Falha ao salvar.");
+    const saved = result.record;
+    const records = projectContext.records.filter(item => item._id !== saved._id);
+    projectContext.records = [saved, ...records];
+    renderHistory();
+    $("feedback").textContent = result.syncQueued ? "Análise salva neste aparelho; aguardando sincronização." : "Análise salva no histórico do projeto.";
+  }).catch(error => {
+    $("feedback").textContent = error.message;
+  }).finally(() => { button.disabled = false; });
 }
 function distance(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
 function pointFromEvent(event) {
@@ -145,6 +236,7 @@ canvas.addEventListener("click", event => {
 $("undo").onclick = () => { annotations.pop(); firstPoint = null; update(); };
 $("clear").onclick = () => { annotations = []; firstPoint = null; $("spherePx").value = ""; update(); };
 ["sphereCm", "spherePx", "green", "yellow"].forEach(id => $(id).addEventListener("input", update));
+$("saveAnalysis").onclick = saveAnalysis;
 $("export").onclick = () => {
   const calibration = currentCalibration();
   if (!calibration.valid) { $("feedback").textContent = calibration.errors.join(" "); return; }
