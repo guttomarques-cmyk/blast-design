@@ -40,8 +40,9 @@ export function normalizeSam3Response(payload, imageWidth, imageHeight) {
 
   const instances = [];
   for (const promptResult of payload.prompt_results) {
-    for (const prediction of (Array.isArray(promptResult?.predictions) ? promptResult.predictions : [])) {
-      const confidence = Number(prediction?.confidence);
+    if (!Array.isArray(promptResult?.predictions)) throw new Error("Resposta SAM3 sem predictions.");
+    for (const prediction of promptResult.predictions) {
+      const confidence = prediction?.confidence == null ? NaN : Number(prediction.confidence);
       for (const polygon of extractPolygons(prediction?.masks)) {
         const valid = polygon.every(point => point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height);
         if (!valid) continue;
