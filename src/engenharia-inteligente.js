@@ -190,7 +190,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const values=Object.fromEntries(new FormData(form).entries());
    const readiness=assessBlastPlanReadiness(values,{mode:modo,level:nivel});
    const target=app.querySelector("#ei-plan-readiness");
-   const items=[...readiness.blockers.map(item=>"<li><strong>Pendente:</strong> "+esc(item)+"</li>),...readiness.warnings.map(item=>"<li><strong>Atenção:</strong> "+esc(item)+"</li>),...avisosIntegracaoFontes.map(item=>"<li><strong>Conferência entre fontes:</strong> "+esc(item)+"</li>)];
+   const items=[...readiness.blockers.map(item=>"<li><strong>Pendente:</strong> "+esc(item)+"</li>),...readiness.warnings.map(item=>"<li><strong>Atenção:</strong> "+esc(item)+"</li>),...avisosIntegracaoFontes.map(item=>"<li><strong>Conferência entre fontes:</strong> "+esc(item)+"</li>")];
    target.innerHTML=`<div class="ei-notice"><strong>${esc(readiness.label)}</strong><p>${esc(readiness.summary)}</p><p>Campos essenciais registrados: ${readiness.completed}/${readiness.required}.</p>${items.length?"<ul>"+items.join("")+"</ul>":"<p>Não foram identificadas pendências cadastrais nesta triagem.</p>"}<p><strong>Modelos operacionais:</strong> permanecem desabilitados até documentação verificável, testes independentes e validação técnica específica.</p></div>`;
   });
   const reuse=app.querySelector("#ei-reuse");
