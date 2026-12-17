@@ -57,9 +57,10 @@ Estado inicial: catalogado, não habilitado para cálculo até que documentaçã
 
 ### 8. Relatório profissional e governança
 - Identificação, revisão, dados, fontes, unidades, modelos/versões, memória reproduzível, incerteza, evidências e conclusão preliminar.
-- Estados: rascunho, pendente de revisão, revisado e aprovado pelo responsável.
-- Assinatura/identificação do responsável e histórico imutável de revisões.
+- Estados documentais: rascunho, pendente de revisão, revisado e aprovado pelo responsável técnico.
+- Identificação do responsável/revisor, referência documental e trilha de auditoria com data/hora e ator.
 - Análises antigas preservam a versão do modelo e os dados usados.
+- Exportação PDF com paginação A4 e histórico de revisões; assinatura digital e integridade imutável exigem implementação específica e não são presumidas pelo registro textual.
 
 ## Política de ativação dos modelos
 Nenhum modelo passa para estado operacional apenas por existir na biblioteca. Exigir fonte verificável, implementação revisada, testes com casos de referência, validação independente e aprovação de profissional habilitado. Enquanto isso, mostrar claramente "não implementado" ou "aguardando validação".

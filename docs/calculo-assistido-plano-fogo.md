@@ -39,15 +39,33 @@ Qualquer modelo que possa gerar parâmetros operacionais de desmonte permanece d
 
 Esta etapa não calcula nem recomenda geometria operacional da malha, carga explosiva, acessórios, iniciação, temporização ou sequência de detonação. Também não emite instruções prontas para execução. O sistema apoia a organização e a revisão técnica; a responsabilidade e aprovação permanecem com o profissional habilitado.
 
+## Indicadores econômicos não operacionais — implementados nesta branch
+- O subtotal parcial é identificado como tal; campo vazio não equivale a custo zero. Categorias sem ocorrência devem receber zero explícito.
+- Custo por tonelada só é calculado quando todas as oito categorias de cada cenário foram informadas e a produção em toneladas é positiva.
+- O lançamento de Gestão de Custos fornece os valores disponíveis; os complementos de bits/ferramentas, britagem/processamento e matacões/retrabalho são informados separadamente, sem presumir que categorias ausentes sejam zero.
+- A composição de insumos (explosivos, acessórios e equipamentos) só é considerada completa quando os três valores de origem estão presentes e são válidos.
+- Período, projeto/escopo e critério do cenário atual ficam visíveis para conferência; a alternativa exige os mesmos dados. A comparação também exige moeda e unidade de massa iguais (BRL e tonelada nesta versão).
+- A comparação é bloqueada quando custos, produção ou qualquer dimensão da base estiver incompleta ou divergente.
+- O relatório discrimina as oito categorias dos dois cenários, identifica o lançamento de Gestão de Custos vinculado, registra as bases usadas e reproduz premissas, origem predominante, qualidade declarada, limitações e referências informadas.
+- Valores são econômicos/descritivos; não demonstram equivalência geológica, operacional ou superioridade técnica. Não há correção monetária, conversão ou estimativa de valores ausentes.
+
 ## Próximas etapas
-1. Validar a experiência e as regras de prontidão em preview.
-2. Validar em preview a proveniência por campo e o tratamento conservador de unidades declaradas/ausentes.
-3. Selecionar um indicador não operacional de cada vez para implementação, com documentação e testes.
+1. Executar CI e build após as alterações do relatório.
+2. Validar em preview os campos de base atual/alternativa, subtotal parcial, custo/t e bloqueio por divergência.
+3. Conferir visualmente a tabela de categorias, a origem do lançamento, as premissas e a memória técnica no relatório, em desktop e mobile.
 4. Submeter cada modelo de engenharia a validação independente antes de qualquer ativação.
-5. Validar relatório, trilha de revisão e experiência desktop/mobile.
 
 ## Preservação
 - Não alterar a produção.
 - Não fazer merge ou deploy sem autorização explícita.
 - Não alterar configurações Cloudflare, SQL/RLS, Portal do Cliente ou módulos não relacionados.
 - Preservar os fluxos, telas e dados já aprovados.
+
+
+## Relatório profissional e governança documental — etapa em implementação
+- Estados documentais disponíveis: Rascunho, Pendente de revisão, Revisado e Aprovado pelo responsável técnico.
+- A revisão exige identificação do revisor e referência documental; a aprovação exige identificação do responsável técnico e referência.
+- Quando os dados de identificação/referência não estão presentes, o estado solicitado é rebaixado para Pendente de revisão e o relatório explica a pendência.
+- A trilha registra a geração do documento e a situação documental inicial, com ator, data/hora e referência informada.
+- A versão do controle documental passa a 1.1; o registro é declaratório, não equivale a assinatura digital, certificação independente ou autorização de execução.
+- A impressão foi ajustada para papel A4, margens, hierarquia de títulos, tabelas e prevenção de cortes em blocos relevantes. A exportação continua sendo realizada pelo diálogo de impressão do navegador (Salvar como PDF).

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  assessDataQuality, getEngineeringModel, canExecuteEngineeringModel, compareScenarioBasis
+  assessDataQuality, getEngineeringModel, canExecuteEngineeringModel, compareScenarioBasis, createDocumentControl
 } from "../src/engenharia-inteligente-engine.js";
 
 test("bloqueia prontidão quando falta dado obrigatório", () => {
@@ -157,20 +157,21 @@ test('histórico sismográfico vazio não inventa indicadores', async () => {
 
 test("controle documental cria versão inicial e trilha de auditoria", async () => {
   const { createDocumentControl } = await import("../src/engenharia-inteligente-engine.js");
-  const control = createDocumentControl({ responsavel:"Técnico responsável", revisorTecnico:"Revisor", statusRevisao:"Em revisão", referenciaRevisao:"RT-001" }, "2026-12-16T18:00:00.000Z");
-  assert.equal(control.documentVersion, "1.0");
+  const control = createDocumentControl({ responsavel:"Técnico responsável", revisorTecnico:"Revisor", statusRevisao:"Pendente de revisão", referenciaRevisao:"RT-001" }, "2026-12-16T18:00:00.000Z");
+  assert.equal(control.documentVersion, "1.1");
   assert.equal(control.revision, 1);
   assert.equal(control.responsible, "Técnico responsável");
   assert.equal(control.reviewer, "Revisor");
-  assert.equal(control.reviewStatus, "Em revisão");
-  assert.equal(control.auditTrail.length, 1);
+  assert.equal(control.reviewStatus, "Pendente de revisão");
+  assert.equal(control.auditTrail.length, 2);
   assert.equal(control.auditTrail[0].timestamp, "2026-12-16T18:00:00.000Z");
+  assert.equal(control.auditTrail[1].event, "Situação documental registrada: Pendente de revisão");
 });
 
 test("controle documental não aceita status de aprovação operacional", async () => {
   const { createDocumentControl } = await import("../src/engenharia-inteligente-engine.js");
   const control = createDocumentControl({statusRevisao:"Aprovado para detonação"});
-  assert.equal(control.reviewStatus, "Não revisado");
+  assert.equal(control.reviewStatus, "Rascunho");
 });
 
 
@@ -433,4 +434,55 @@ test("auditoria sem alertas retorna estado informativo sem inventar ocorrências
   assert.equal(audit.attentionCount, 0);
   assert.equal(audit.reviewCount, 0);
   assert.equal(audit.status, "sem_alertas_identificados");
+});
+
+
+test("mantém relatório em rascunho por padrão e registra evento inicial", () => {
+  const result = createDocumentControl({responsavel:"Técnico A"}, "2026-12-17T10:00:00.000Z");
+  assert.equal(result.reviewStatus, "Rascunho");
+  assert.equal(result.documentVersion, "1.1");
+  assert.equal(result.auditTrail.length, 1);
+  assert.equal(result.auditTrail[0].actor, "Técnico A");
+});
+
+test("não registra revisão sem revisor e referência documental", () => {
+  const result = createDocumentControl({
+    responsavel:"Técnico A",
+    statusRevisao:"Revisado"
+  }, "2026-12-17T10:00:00.000Z");
+  assert.equal(result.reviewStatus, "Pendente de revisão");
+  assert.match(result.reviewStatusWarning, /revisor técnico/);
+  assert.equal(result.auditTrail.length, 2);
+  assert.equal(result.auditTrail[1].event, "Situação documental registrada: Pendente de revisão");
+});
+
+test("registra revisão identificada com referência e ator", () => {
+  const result = createDocumentControl({
+    responsavel:"Técnico A",
+    revisorTecnico:"Engenheira B",
+    referenciaRevisao:"REV-001",
+    statusRevisao:"Revisado"
+  }, "2026-12-17T10:00:00.000Z");
+  assert.equal(result.reviewStatus, "Revisado");
+  assert.equal(result.auditTrail[1].actor, "Engenheira B");
+  assert.equal(result.auditTrail[1].reference, "REV-001");
+});
+
+test("não registra aprovação sem responsável e referência", () => {
+  const result = createDocumentControl({
+    statusRevisao:"Aprovado pelo responsável técnico"
+  }, "2026-12-17T10:00:00.000Z");
+  assert.equal(result.reviewStatus, "Pendente de revisão");
+  assert.match(result.reviewStatusWarning, /responsável técnico/);
+});
+
+test("registra aprovação documental com responsável e referência, sem autorização operacional", () => {
+  const result = createDocumentControl({
+    responsavel:"Responsável Técnico",
+    referenciaRevisao:"APROVACAO-001",
+    statusRevisao:"Aprovado pelo responsável técnico"
+  }, "2026-12-17T10:00:00.000Z");
+  assert.equal(result.reviewStatus, "Aprovado pelo responsável técnico");
+  assert.equal(result.auditTrail[1].actor, "Responsável Técnico");
+  assert.equal(result.auditTrail[1].reference, "APROVACAO-001");
 });
