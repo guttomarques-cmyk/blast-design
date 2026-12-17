@@ -34,5 +34,7 @@ test("rejeita arquivo inadequado antes da inferência", () => {
 
 test("serviço ausente gera erro tipado, sem segmentação falsa", async () => {
   const fakeFetch = async () => ({ status: 503, ok: false });
-  await assert.rejects(() => segmentRockFragments({ name: "pile.jpg" }, { fetchImpl: fakeFetch }), FragmentationAIUnavailableError);
+  const image = new Blob(["image-bytes"], { type: "image/jpeg" });
+  Object.defineProperty(image, "name", { value: "pile.jpg" });
+  await assert.rejects(() => segmentRockFragments(image, { fetchImpl: fakeFetch }), FragmentationAIUnavailableError);
 });
