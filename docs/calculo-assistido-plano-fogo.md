@@ -39,10 +39,18 @@ Qualquer modelo que possa gerar parâmetros operacionais de desmonte permanece d
 
 Esta etapa não calcula nem recomenda geometria operacional da malha, carga explosiva, acessórios, iniciação, temporização ou sequência de detonação. Também não emite instruções prontas para execução. O sistema apoia a organização e a revisão técnica; a responsabilidade e aprovação permanecem com o profissional habilitado.
 
+## Indicadores econômicos não operacionais — etapa em desenvolvimento
+- O subtotal pode ser exibido com identificação explícita de composição parcial; campo vazio não equivale a custo zero.
+- Custo por tonelada só é calculado quando todas as categorias previstas foram informadas e a produção em toneladas é positiva.
+- Categorias sem ocorrência devem receber zero explícito. Complementos de bits/ferramentas, britagem/processamento e matacões/retrabalho ficam separados dos custos já agrupados no lançamento de Gestão de Custos, para reduzir risco de dupla contagem.
+- A comparação entre cenário atual e alternativa exige custos completos, massa positiva e coincidência declarada de moeda, unidade de massa, período, escopo e critério de apuração.
+- Valores de comparação são econômicos/descritivos; não demonstram equivalência geológica, operacional ou superioridade técnica.
+- Não há correção monetária, conversão de moeda/unidade ou estimativa de valores ausentes.
+
 ## Próximas etapas
-1. Validar a experiência e as regras de prontidão em preview.
-2. Validar em preview a proveniência por campo e o tratamento conservador de unidades declaradas/ausentes.
-3. Selecionar um indicador não operacional de cada vez para implementação, com documentação e testes.
+1. Validar em preview a apresentação de subtotal parcial, custo/t e pendências de composição.
+2. Testar comparação com bases idênticas e com diferenças de período, escopo ou critério; a comparação deve ficar bloqueada quando houver divergência.
+3. Avançar para memória técnica e relatório final, preservando a rastreabilidade e a revisão humana.
 4. Submeter cada modelo de engenharia a validação independente antes de qualquer ativação.
 5. Validar relatório, trilha de revisão e experiência desktop/mobile.
 
