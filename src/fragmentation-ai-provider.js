@@ -16,14 +16,14 @@ export class FragmentationAIUnavailableError extends Error {
 
 export function assessImageForInference(file, options = {}) {
   const minBytes = options.minBytes ?? 20_000;
-  const maxBytes = options.maxBytes ?? 25 * 1024 * 1024;
+  const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
   const minDimension = options.minDimension ?? 640;
   const errors = [];
   const warnings = [];
   if (!file || typeof file !== "object") return { eligible: false, errors: ["Selecione uma fotografia válida."], warnings };
   if (!String(file.type || "").startsWith("image/")) errors.push("O arquivo selecionado não é uma imagem.");
   if (!Number.isFinite(file.size) || file.size < minBytes) errors.push("A imagem parece pequena demais para análise.");
-  if (Number.isFinite(file.size) && file.size > maxBytes) errors.push("A imagem excede o limite de 25 MB.");
+  if (Number.isFinite(file.size) && file.size > maxBytes) errors.push("A imagem excede o limite de 20 MB.");
   if (Number.isFinite(file.width) && Number.isFinite(file.height)) {
     if (file.width < minDimension || file.height < minDimension) errors.push(`A resolução mínima recomendada é ${minDimension} × ${minDimension} pixels.`);
     if (Math.max(file.width, file.height) / Math.min(file.width, file.height) > 3.5) warnings.push("Formato muito alongado; confira a representatividade da fotografia.");
