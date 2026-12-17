@@ -465,7 +465,8 @@ function iniciarPonteEngenhariaFragmentacao(){
     if(index>=0)records[index]=record;else records.unshift(record);
     bdStorage.setItem(key("Engenharia de Fragmentação"),JSON.stringify(records));
     atualizarStatusConexao("análise de fragmentação salva");
-    reply({ok:true,record,syncQueued:!navigator.onLine});
+    const syncQueued=lerFilaOffline().some(item=>item.ownerId===usuarioAtual?.id&&item.id===record._id&&item.name==="Engenharia de Fragmentação");
+    reply({ok:true,record,syncQueued,localOnly:DEMO_MODE});
    }catch(error){
     console.error("BLAST DESIGN: falha ao salvar análise de fragmentação.",error);
     reply({ok:false,error:"Não foi possível salvar a análise: "+String(error?.message||error)});
