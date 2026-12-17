@@ -60,3 +60,12 @@ Esta etapa não calcula nem recomenda geometria operacional da malha, carga expl
 - Não fazer merge ou deploy sem autorização explícita.
 - Não alterar configurações Cloudflare, SQL/RLS, Portal do Cliente ou módulos não relacionados.
 - Preservar os fluxos, telas e dados já aprovados.
+
+
+## Relatório profissional e governança documental — etapa em implementação
+- Estados documentais disponíveis: Rascunho, Pendente de revisão, Revisado e Aprovado pelo responsável técnico.
+- A revisão exige identificação do revisor e referência documental; a aprovação exige identificação do responsável técnico e referência.
+- Quando os dados de identificação/referência não estão presentes, o estado solicitado é rebaixado para Pendente de revisão e o relatório explica a pendência.
+- A trilha registra a geração do documento e a situação documental inicial, com ator, data/hora e referência informada.
+- A versão do controle documental passa a 1.1; o registro é declaratório, não equivale a assinatura digital, certificação independente ou autorização de execução.
+- A impressão foi ajustada para papel A4, margens, hierarquia de títulos, tabelas e prevenção de cortes em blocos relevantes. A exportação continua sendo realizada pelo diálogo de impressão do navegador (Salvar como PDF).
