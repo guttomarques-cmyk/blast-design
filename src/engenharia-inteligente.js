@@ -233,7 +233,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const dadosFonteSelecionada=(tipo)=>{
    const selected=app.querySelector("#ei-source-"+tipo)?.value;
    if(selected===undefined||selected==="")return null;
-   const item=fontesOperacionais[tipo][Number(selected)];
+   const item=registrosFonte(tipo)[Number(selected)];
    if(!item)return null;
    const {fotos,...dados}=item;
    return {modulo:nomesModulosFonte[tipo],registroId:item._id||null,identificacao:labelFonte(item,tipo),dados:{...dados}};
