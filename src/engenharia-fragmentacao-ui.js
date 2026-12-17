@@ -194,7 +194,7 @@ $("runAI").onclick = async () => {
     if (!auth?.ok || !auth.accessToken) throw new FragmentationAIUnavailableError(auth?.error || "Abra o módulo pelo BLAST DESIGN e entre com uma conta administrativa.");
     const health = await checkFragmentationAI({ accessToken: auth.accessToken });
     if (!health.available) throw new FragmentationAIUnavailableError(health.reason || "Modelo de IA indisponível.");
-    $("aiStatus").textContent = `Modelo ${health.modelName || "identificado"} disponível. Processando imagem…`;
+    $("aiStatus").textContent = `Configuração ${health.modelName || "do SAM 3"} detectada. Testando conexão e processando imagem…`;
     const result = await segmentRockFragments(imageFile, { accessToken: auth.accessToken, metadata: { lithology: $("lithology").value, project: $("project").value, bench: $("bench").value, imageWidth: originalWidth, imageHeight: originalHeight } });
     const mapped = result.instances.map(instance => {
       const polygonCanvas = instance.polygon.map(p => ({ x: p.x * scaleFactor, y: p.y * scaleFactor }));
