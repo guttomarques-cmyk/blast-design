@@ -70,10 +70,11 @@ export function normalizeSegmentationResponse(payload, imageSize) {
   };
 }
 
-export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch } = {}) {
+export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, accessToken } = {}) {
+  if (!accessToken) return { available: false, reason: "Entre no BLAST DESIGN para validar o acesso ao serviço de IA." };
   const healthUrl = endpoint.replace(/\/segment\/?$/, "/health");
   try {
-    const response = await fetchImpl(healthUrl, { headers: { Accept: "application/json" } });
+    const response = await fetchImpl(healthUrl, { headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` } });
     if (!response.ok) return { available: false, reason: `Serviço indisponível (HTTP ${response.status}).` };
     const data = await response.json();
     return {
@@ -87,14 +88,15 @@ export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI
   }
 }
 
-export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, signal, metadata = {} } = {}) {
+export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, signal, metadata = {}, accessToken } = {}) {
   if (!file) throw new Error("Selecione uma fotografia antes de iniciar a análise.");
+  if (!accessToken) throw new FragmentationAIUnavailableError("Entre no BLAST DESIGN para validar o acesso ao serviço de IA.");
   const form = new FormData();
   form.append("image", file, file.name || "fragmentation-image");
   form.append("metadata", JSON.stringify(metadata));
   let response;
   try {
-    response = await fetchImpl(endpoint, { method: "POST", body: form, headers: { Accept: "application/json" }, signal });
+    response = await fetchImpl(endpoint, { method: "POST", body: form, headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` }, signal });
   } catch (error) {
     if (error?.name === "AbortError") throw error;
     throw new FragmentationAIUnavailableError();
