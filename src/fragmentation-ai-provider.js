@@ -38,7 +38,7 @@ export function normalizeSegmentationResponse(payload, imageSize) {
   const instances = payload.instances.map((item, index) => {
     const polygon = Array.isArray(item.polygon) ? item.polygon : [];
     if (polygon.length < 3 || !polygon.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y) && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height)) return null;
-    const confidence = Number(item.confidence);
+    const confidence = item.confidence == null ? NaN : Number(item.confidence);
     const validConfidence = Number.isFinite(confidence) && confidence >= 0 && confidence <= 1;
     return {
       id: String(item.id ?? `ai-fragment-${index + 1}`),
@@ -70,13 +70,18 @@ export function normalizeSegmentationResponse(payload, imageSize) {
   };
 }
 
+async function readApiResponse(response) {
+  try { return await response.json(); } catch { return null; }
+}
+
 export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, accessToken } = {}) {
   if (!accessToken) return { available: false, reason: "Entre no BLAST DESIGN para validar o acesso ao serviço de IA." };
   const healthUrl = endpoint.replace(/\/segment\/?$/, "/health");
   try {
     const response = await fetchImpl(healthUrl, { headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` } });
-    if (!response.ok) return { available: false, reason: `Serviço indisponível (HTTP ${response.status}).` };
-    const data = await response.json();
+    const data = await readApiResponse(response);
+    if (!response.ok) return { available: false, reason: data?.error || `Serviço indisponível (HTTP ${response.status}).` };
+    if (!data || typeof data.configured !== "boolean") return { available: false, reason: "O endpoint de IA não retornou JSON válido. Verifique o roteamento da implantação Cloudflare." };
     return {
       available: data?.available === true && data?.configured === true,
       modelName: data?.modelName ?? null,
@@ -101,8 +106,9 @@ export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTAT
     if (error?.name === "AbortError") throw error;
     throw new FragmentationAIUnavailableError();
   }
-  if ([404, 501, 503].includes(response.status)) throw new FragmentationAIUnavailableError("O modelo de IA ainda não está implantado neste ambiente. Use a medição assistida.");
-  if (!response.ok) throw new Error(`Falha na análise por IA (HTTP ${response.status}).`);
-  const payload = await response.json();
+  const payload = await readApiResponse(response);
+  if ([404, 501, 503].includes(response.status)) throw new FragmentationAIUnavailableError(payload?.error || "O modelo de IA ainda não está implantado neste ambiente.");
+  if (!response.ok) throw new Error(payload?.error || `Falha na análise por IA (HTTP ${response.status}).`);
+  if (!payload) throw new Error("O endpoint não retornou JSON de segmentação. Verifique a implantação Cloudflare.");
   return normalizeSegmentationResponse(payload, { width: Number(payload.imageWidth), height: Number(payload.imageHeight) });
 }
