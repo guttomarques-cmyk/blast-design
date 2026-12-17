@@ -116,3 +116,20 @@ test("remover uma fonte recompõe os dados sem conservar campos exclusivos dela"
   assert.equal(afterUnlink.values.diametro, undefined);
   assert.equal(afterUnlink.values.profundidade, undefined);
 });
+
+
+test("os quatro cenários de nível e modo aceitam dados completos para revisão", () => {
+  const scenarios = [
+    { mode: "embocamento", level: "simplificado", required: 7 },
+    { mode: "embocamento", level: "avancado", required: 10 },
+    { mode: "bancada", level: "simplificado", required: 12 },
+    { mode: "bancada", level: "avancado", required: 15 }
+  ];
+
+  for (const scenario of scenarios) {
+    const result = assessBlastPlanReadiness(complete, scenario);
+    assert.equal(result.ready, true, scenario.mode + " / " + scenario.level);
+    assert.equal(result.required, scenario.required);
+    assert.equal(result.operationalModelsEnabled, false);
+  }
+});
