@@ -47,7 +47,7 @@ export function normalizeSegmentationResponse(payload, imageSize) {
       areaPx2: Number.isFinite(item.areaPx2) && item.areaPx2 > 0 ? item.areaPx2 : null,
       className: "rock_fragment",
       source: "ai_instance_segmentation",
-      reviewRequired: !validConfidence || confidence < 0.7
+      reviewRequired: item.reviewRequired === true || !validConfidence || confidence < 0.7
     };
   }).filter(Boolean);
   const rawQuality = payload.imageQuality && typeof payload.imageQuality === "object" ? payload.imageQuality : {};
@@ -80,12 +80,13 @@ export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI
   try {
     const response = await fetchImpl(healthUrl, { headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` } });
     const data = await readApiResponse(response);
-    if (!response.ok) return { available: false, reason: data?.error || `Serviço indisponível (HTTP ${response.status}).` };
+    if (!response.ok) return { available: false, reason: data?.error || (response.status === 404 ? "Rota de IA não implantada neste endereço Cloudflare (HTTP 404)." : `Serviço indisponível (HTTP ${response.status}).`) };
     if (!data || typeof data.configured !== "boolean") return { available: false, reason: "O endpoint de IA não retornou JSON válido. Verifique o roteamento da implantação Cloudflare." };
     return {
       available: data?.available === true && data?.configured === true,
       modelName: data?.modelName ?? null,
       modelVersion: data?.modelVersion ?? null,
+      inferenceVerified: data?.inferenceVerified === true,
       reason: data?.reason ?? (data?.configured ? "Chave configurada; inferência ainda não testada." : "Serviço de IA ainda não configurado.")
     };
   } catch {
@@ -112,3 +113,4 @@ export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTAT
   if (!payload) throw new Error("O endpoint não retornou JSON de segmentação. Verifique a implantação Cloudflare.");
   return normalizeSegmentationResponse(payload, { width: Number(payload.imageWidth), height: Number(payload.imageHeight) });
 }
+

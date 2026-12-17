@@ -63,7 +63,7 @@ function update() {
   $("metrics").innerHTML = metrics.map(([label, value]) => `<div class="metric"><small>${label}</small><strong>${value}</strong></div>`).join("");
   $("annotations").innerHTML = fragments.length ? fragments.map((item, i) => {
     const cm = getApparentDiameter(item, calibration);
-    const source = item.source === "ai_instance_segmentation" ? `IA · ${Math.round((item.confidence ?? 0) * 100)}% confiança` : "Assistida";
+    const source = item.source === "ai_instance_segmentation" ? (item.confidence == null ? "IA · confiança não informada" : `IA · ${Math.round(item.confidence * 100)}% confiança`) : "Assistida";
     return `<div class="item"><span>Fragmento ${i + 1}<br><small>${source}${item.reviewRequired ? " · revisar" : ""}</small></span><b>${cm == null ? "Aguardando escala" : fmt(cm)}</b></div>`;
   }).join("") : '<p class="hint">Nenhuma medição registrada.</p>';
   $("feedback").textContent = analysis ? `${analysis.count} fragmento(s) analisado(s). Motor ${FRAGMENTATION_ENGINE_VERSION}. Base estatística: área projetada aparente.` : "Conclua a calibração para visualizar os indicadores.";
@@ -105,7 +105,11 @@ function requestParent(type, payload = {}) {
   if (window.parent === window) return Promise.resolve({ ok: false, error: "Abra a Engenharia de Fragmentação por dentro do BLAST DESIGN para acessar o histórico e salvar no projeto." });
   const requestId = "fragmentation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   return new Promise(resolve => {
-    pendingParentRequests.set(requestId, resolve);
+    const timer = setTimeout(() => {
+      pendingParentRequests.delete(requestId);
+      resolve({ ok: false, error: "O aplicativo não respondeu à solicitação. Reabra o módulo e tente novamente." });
+    }, 10000);
+    pendingParentRequests.set(requestId, message => { clearTimeout(timer); resolve(message); });
     window.parent.postMessage({ type, requestId, ...payload }, location.origin);
   });
 }
@@ -166,10 +170,11 @@ function pointFromEvent(event) {
 }
 $("image").addEventListener("change", event => {
   const file = event.target.files?.[0]; if (!file) return;
-  imageFile = file; imageName = file.name;
+  imageFile = file; imageName = file.name; image = null;
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
+    if (imageFile !== file) { URL.revokeObjectURL(url); return; }
     image = img; originalWidth = img.naturalWidth; originalHeight = img.naturalHeight;
     scaleFactor = Math.min(1, 1200 / originalWidth, 900 / originalHeight);
     canvas.width = Math.max(1, Math.round(originalWidth * scaleFactor));
@@ -187,6 +192,8 @@ $("runAI").onclick = async () => {
   if (!calibration.valid) { $("aiStatus").textContent = "Calibre primeiro a esfera de referência para converter pixels em centímetros."; return; }
   const quality = assessImageForInference({ type: imageFile.type, size: imageFile.size, width: originalWidth, height: originalHeight });
   if (!quality.eligible) { $("aiStatus").textContent = quality.errors.join(" "); return; }
+  const currentFile = imageFile;
+  const dimensions = { imageWidth: originalWidth, imageHeight: originalHeight };
   $("runAI").disabled = true;
   $("aiStatus").textContent = "Verificando disponibilidade do serviço de IA…";
   try {
@@ -195,13 +202,21 @@ $("runAI").onclick = async () => {
     const health = await checkFragmentationAI({ accessToken: auth.accessToken });
     if (!health.available) throw new FragmentationAIUnavailableError(health.reason || "Modelo de IA indisponível.");
     $("aiStatus").textContent = `Configuração ${health.modelName || "do SAM 3"} detectada. Testando conexão e processando imagem…`;
-    const result = await segmentRockFragments(imageFile, { accessToken: auth.accessToken, metadata: { lithology: $("lithology").value, project: $("project").value, bench: $("bench").value, imageWidth: originalWidth, imageHeight: originalHeight } });
+    const result = await segmentRockFragments(currentFile, { accessToken: auth.accessToken, metadata: dimensions });
+    if (imageFile !== currentFile || !image) {
+      $("aiStatus").textContent = "A fotografia mudou durante a análise. Execute a IA novamente.";
+      return;
+    }
+    if (!result.instances.length) {
+      $("aiStatus").textContent = `O modelo ${result.modelName} respondeu, mas não retornou fragmentos válidos. As medições existentes foram preservadas. ${result.imageQuality.flags.join(" ")}`;
+      return;
+    }
     const mapped = result.instances.map(instance => {
       const polygonCanvas = instance.polygon.map(p => ({ x: p.x * scaleFactor, y: p.y * scaleFactor }));
       const areaPx2 = polygonArea(polygonCanvas);
       const midX = polygonCanvas.reduce((s,p)=>s+p.x,0)/polygonCanvas.length;
       const midY = polygonCanvas.reduce((s,p)=>s+p.y,0)/polygonCanvas.length;
-      return { kind:"fragment", polygonCanvas, areaPx2, midX, midY, source:"ai_instance_segmentation", confidence:instance.confidence, reviewRequired:instance.reviewRequired, category:"unclassified" };
+      return { kind:"fragment", polygonCanvas, areaPx2, midX, midY, source:"ai_instance_segmentation", modelName:result.modelName, modelVersion:result.modelVersion, inferenceId:result.inferenceId, confidence:instance.confidence, reviewRequired:instance.reviewRequired, category:"unclassified" };
     });
     annotations = annotations.filter(x => x.kind === "sphere").concat(mapped);
     update();
@@ -257,3 +272,4 @@ $("export").onclick = () => {
 };
 $("print").onclick = () => window.print();
 draw(); update();
+
