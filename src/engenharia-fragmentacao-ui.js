@@ -193,7 +193,7 @@ $("runAI").onclick = async () => {
     const health = await checkFragmentationAI();
     if (!health.available) throw new FragmentationAIUnavailableError(health.reason || "Modelo de IA indisponível.");
     $("aiStatus").textContent = `Modelo ${health.modelName || "identificado"} disponível. Processando imagem…`;
-    const result = await segmentRockFragments(imageFile, { metadata: { lithology: $("lithology").value, project: $("project").value, bench: $("bench").value } });
+    const result = await segmentRockFragments(imageFile, { metadata: { lithology: $("lithology").value, project: $("project").value, bench: $("bench").value, imageWidth: originalWidth, imageHeight: originalHeight } });
     const mapped = result.instances.map(instance => {
       const polygonCanvas = instance.polygon.map(p => ({ x: p.x * scaleFactor, y: p.y * scaleFactor }));
       const areaPx2 = polygonArea(polygonCanvas);
