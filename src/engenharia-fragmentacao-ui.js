@@ -13,7 +13,7 @@ function draw() {
     annotations.forEach((item, index) => {
       const color = item.kind === "sphere" ? "#ffffff" : ({ target: "#35c46a", near_limit: "#f0c541", oversize: "#f05b5b" }[item.category] || "#fff");
       ctx.strokeStyle = color; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(item.midX, item.midY, Math.max(5, item.diameterPx / 2), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(item.x1, item.y1); ctx.lineTo(item.x2, item.y2); ctx.stroke();
       ctx.fillStyle = color; ctx.font = "bold 13px Arial"; ctx.fillText(item.kind === "sphere" ? "REF" : String(index), item.midX + 6, item.midY - 6);
     });
   } else {
@@ -27,6 +27,7 @@ function update() {
   const calibration = currentCalibration();
   $("calibration").textContent = calibration.valid ? `Escala calculada: ${calibration.pixelsPerCm.toFixed(3)} px/cm.` : calibration.errors.join(" ");
   const analysis = calibration.valid ? analyzeFragments(annotations.filter(x => x.kind === "fragment"), calibration.pixelsPerCm, getLimits()) : null;
+  if (calibration.valid) annotations.filter(x => x.kind === "fragment").forEach(item => { item.category = classifyFragment(item.diameterPx / calibration.pixelsPerCm, getLimits()); });
   const fmt = value => value == null ? "—" : value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " cm";
   const metrics = analysis ? [
     ["Fragmentos medidos", analysis.count], ["P50 aparente", fmt(analysis.percentilesAreaProxy.P50)],
@@ -72,13 +73,13 @@ canvas.addEventListener("click", event => {
   if (mode === "sphere") {
     spherePixels = diameterPx; $("spherePx").value = diameterPx.toFixed(2);
     annotations = annotations.filter(item => item.kind !== "sphere");
-    annotations.unshift({ kind: "sphere", diameterPx, midX, midY });
+    annotations.unshift({ kind: "sphere", diameterPx, midX, midY, x1: firstPoint.x, y1: firstPoint.y, x2: point.x, y2: point.y });
     $("mode").textContent = `Esfera medida: ${diameterPx.toFixed(1)} px. Confira se a referência está no mesmo plano aproximado da pilha.`;
   } else {
     const calibration = currentCalibration();
     const cm = calibration.valid ? diameterPx / calibration.pixelsPerCm : null;
     const category = cm == null ? "unclassified" : classifyFragment(cm, getLimits());
-    annotations.push({ kind: "fragment", diameterPx, midX, midY, category });
+    annotations.push({ kind: "fragment", diameterPx, midX, midY, x1: firstPoint.x, y1: firstPoint.y, x2: point.x, y2: point.y, category });
     $("mode").textContent = `Fragmento registrado: ${cm == null ? diameterPx.toFixed(1) + " px" : cm.toFixed(1) + " cm"}.`;
   }
   firstPoint = null; update();
