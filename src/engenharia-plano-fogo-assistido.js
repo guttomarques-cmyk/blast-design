@@ -7,7 +7,7 @@
 const COMMON_FIELDS = [
   ["bancada", "Identificação da bancada"],
   ["litologia", "Litologia"],
-  ["maciço", "Condição do maciço"],
+  ["maciço", "Condição / resistência aparente do maciço"],
   ["altura", "Altura da bancada"],
   ["extensao", "Extensão da frente"],
   ["largura", "Largura da praça"],
@@ -63,7 +63,7 @@ export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
       }
 
       if (field === "historico") {
-        values[field] += "\\n" + sourceType + ": " + value;
+        values[field] += "\n" + sourceType + ": " + value;
         origins[field].push(sourceType);
         continue;
       }
