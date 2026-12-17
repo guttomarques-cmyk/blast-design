@@ -36,3 +36,21 @@ test("análise retorna percentis ponderados por área aparente e explicita limit
 test("registro não pode ser construído sem calibração válida", () => {
   assert.throws(() => buildFragmentationRecord({ calibration: { sphereDiameterCm: 20, sphereDiameterPx: 0 } }));
 });
+
+
+test("registro preserva metadados, anotações e estado explícito do arquivo original", () => {
+  const annotations = [{ kind: "fragment", diameterPx: 120, source: "manual_assisted" }];
+  const record = buildFragmentationRecord({
+    projectId: "project-123",
+    metadata: { project: "Pedreira teste", lithology: "Basalto" },
+    calibration: { sphereDiameterCm: 20, sphereDiameterPx: 200 },
+    annotations,
+    imageName: "pilha-01.jpg"
+  });
+  assert.equal(record.projectId, "project-123");
+  assert.equal(record.metadata.project, "Pedreira teste");
+  assert.equal(record.annotations.length, 1);
+  assert.equal(record.annotations[0].diameterPx, 120);
+  assert.equal(record.imageAttachmentStatus, "original_photo_not_stored");
+  assert.equal(record.validationStatus, "preliminary_unvalidated");
+});
