@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  calculateEconomics, calculateGeometricReference, validateNumericInputs
+  calculateEconomics, calculateGeometricReference, validateNumericInputs,
+  COST_FIELDS, ALTERNATIVE_COST_FIELDS
 } from "../src/engenharia-inteligente-calculos.js";
 
 test("soma custos e calcula custo por tonelada", () => {
@@ -14,15 +15,20 @@ test("soma custos e calcula custo por tonelada", () => {
   assert.equal(result.currentPerTon, 6);
 });
 
-test("compara cenários com bases de produção informadas", () => {
+test("compara cenários somente com custos completos e bases declaradas idênticas", () => {
+  const current = Object.fromEntries(COST_FIELDS.map(key => [key, 10]));
+  const alternative = Object.fromEntries(ALTERNATIVE_COST_FIELDS.map(key => [key, 9]));
   const result = calculateEconomics({
-    custoPerfuracao: 120000, producaoCusto: 20000,
-    altCustoPerfuracao: 112000, altProducao: 24000
+    ...current, ...alternative, producaoCusto: 20000, altProducao: 24000,
+    periodoCusto: "2026-11", altPeriodo: "2026-11",
+    escopoCusto: "projeto-1", altEscopo: "projeto-1",
+    criterioCusto: "Custo direto por bancada", altCriterioApuracao: "Custo direto por bancada"
   });
   assert.equal(result.comparable, true);
-  assert.equal(result.currentPerTon, 6);
-  assert.equal(result.alternativePerTon, 112000 / 24000);
-  assert.ok(Math.abs(result.percentageChange - (-22.2222222222)) < 1e-8);
+  assert.equal(result.currentPerTon, 80 / 20000);
+  assert.equal(result.alternativePerTon, 72 / 24000);
+  assert.ok(result.basisComparable);
+  assert.equal(result.basisDifferences.length, 0);
 });
 
 test("não compara cenários sem massa ou custo positivo nos dois lados", () => {
@@ -32,11 +38,43 @@ test("não compara cenários sem massa ou custo positivo nos dois lados", () => 
   assert.equal(result.percentageChange, null);
 });
 
-test("custos em branco são tratados como zero, não como NaN", () => {
+test("custos em branco geram subtotal parcial e não custo por tonelada", () => {
   const result = calculateEconomics({ custoPerfuracao: "", producaoCusto: 100 });
+  assert.equal(result.currentTotal, null);
+  assert.equal(result.currentCostComplete, false);
+  assert.equal(result.currentPerTon, null);
+  assert.equal(result.comparable, false);
+});
+
+test("não calcula custo por tonelada quando há categorias de custo pendentes", () => {
+  const result = calculateEconomics({
+    custoPerfuracao: 100, producaoCusto: 1000
+  });
+  assert.equal(result.currentTotal, 100);
+  assert.equal(result.currentMissingCostFields.length, COST_FIELDS.length - 1);
+  assert.equal(result.currentPerTon, null);
+});
+
+test("não compara cenários quando período, escopo ou critério diferem", () => {
+  const current = Object.fromEntries(COST_FIELDS.map(key => [key, 10]));
+  const alternative = Object.fromEntries(ALTERNATIVE_COST_FIELDS.map(key => [key, 10]));
+  const result = calculateEconomics({
+    ...current, ...alternative, producaoCusto: 1000, altProducao: 1000,
+    periodoCusto: "2026-11", altPeriodo: "2026-12",
+    escopoCusto: "projeto-1", altEscopo: "projeto-1",
+    criterioCusto: "Custo direto", altCriterioApuracao: "Custo total"
+  });
+  assert.equal(result.comparable, false);
+  assert.ok(result.basisDifferences.some(item => item.key === "period"));
+  assert.ok(result.basisDifferences.some(item => item.key === "allocationMethod"));
+});
+
+test("aceita zero informado como categoria conhecida, mas não presume zero em campo vazio", () => {
+  const current = Object.fromEntries(COST_FIELDS.map(key => [key, 0]));
+  const result = calculateEconomics({...current, producaoCusto: 100});
+  assert.equal(result.currentCostComplete, true);
   assert.equal(result.currentTotal, 0);
   assert.equal(result.currentPerTon, 0);
-  assert.equal(result.comparable, false);
 });
 
 test("rejeita entradas numéricas negativas", () => {
