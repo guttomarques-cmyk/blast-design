@@ -49,7 +49,7 @@ function renderDataProvenance(quality={}) {
  const items=Array.isArray(quality.items)?quality.items:[];
  const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade pendente",invalid:"Valor inválido",source_unverified:"Origem pendente"};
  if(!items.length)return '<p>Nenhum campo foi incluído na matriz de rastreabilidade.</p>';
- return '<h3>Matriz de rastreabilidade por campo</h3><p>Valores e metadados reproduzidos conforme o cadastro disponível. Campos não registrados permanecem identificados como pendentes; o sistema não presume unidade, método, data, responsável ou origem.</p><div class="ei-table-wrap"><table><thead><tr><th>Campo</th><th>Valor</th><th>Unidade</th><th>Origem declarada</th><th>Tipo de origem</th><th>Método</th><th>Data</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+items.map(item=>'<tr><td>'+esc(item.label)+'</td><td>'+esc(item.valuePresent?item.value:'—')+'</td><td>'+esc(item.unit||'—')+'</td><td>'+esc(item.source||'Não informada')+'</td><td>'+esc(item.sourceType||'Não informado')+'</td><td>'+esc(item.method||'Não informado')+'</td><td>'+esc(item.capturedAt||'Não informada')+'</td><td>'+esc(item.responsible||'Não informado')+'</td><td>'+esc(labels[item.status]||item.status)+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<h3>Matriz de rastreabilidade por campo</h3><p>Valores e metadados reproduzidos conforme o cadastro disponível. Campos não registrados permanecem identificados como pendentes; o sistema não presume unidade, método, data, responsável ou origem.</p><div class="ei-table-wrap"><table><thead><tr><th>Campo</th><th>Valor</th><th>Unidade</th><th>Origem declarada</th><th>Registros de origem</th><th>Tipo de origem</th><th>Método</th><th>Data</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+items.map(item=>'<tr><td>'+esc(item.label)+'</td><td>'+esc(item.valuePresent?item.value:'—')+'</td><td>'+esc(item.unit||'—')+'</td><td>'+esc(item.source||'Não informada')+'</td><td>'+esc((item.sourceRecords||[]).map(source=>(source.sourceModule||"")+" · "+(source.sourceLabel||"Registro")+(source.sourceRecordId?" · "+source.sourceRecordId:"")+(source.sourceField?" · campo "+source.sourceField:"")).join("; ")||"Não vinculados")+'</td><td>'+esc(item.sourceType||'Não informado')+'</td><td>'+esc(item.method||'Não informado')+'</td><td>'+esc(item.capturedAt||'Não informada')+'</td><td>'+esc(item.responsible||'Não informado')+'</td><td>'+esc(labels[item.status]||item.status)+'</td></tr>').join('')+'</tbody></table></div>';
 }
 
 function renderEngineeringAudit(audit={}) {
@@ -360,7 +360,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      method:unique("method").join(", "),
      capturedAt:unique("capturedAt").join(", "),
      responsible:unique("responsible").join(", "),
-     unit:entries.length?(units.length===1?units[0]:null):fallbackUnit,
+     unit:entries.length?(units.length===1?units[0]:(units.length===0?fallbackUnit:null)):fallbackUnit,
      sourceRecords:entries
     };
    };
@@ -371,7 +371,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {...provenanceFor("altura","m"),key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
     {...provenanceFor("extensao","m"),key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,validate:value=>Number(value)>0},
     {...provenanceFor("largura","m"),key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
-    {...provenanceFor("diametro",null),key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",requiresUnit:true},
+    {...provenanceFor("diametro",/mm/i.test(String(data.diametro||""))&&/(pol|polegada)/i.test(String(data.diametro||""))?"pol / mm (explícita no valor)":/mm/i.test(String(data.diametro||""))?"mm":/(pol|polegada)/i.test(String(data.diametro||""))?"pol":null),key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",requiresUnit:true},
     {...provenanceFor("profundidade","m"),key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,validate:value=>Number(value)>0},
     {...provenanceFor("fragmentacao"),key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada"},
     {...provenanceFor("historico"),key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada"},
