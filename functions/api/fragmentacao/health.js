@@ -3,7 +3,7 @@ import { requireFragmentationAdmin } from "../../_lib/fragmentation-auth.js";
 export async function onRequestGet({ request, env }) {
   const authorization = await requireFragmentationAdmin(request);
   if (!authorization.ok) return authorization.response;
-  const configured = Boolean(env.ROBOFLOW_API_KEY);
+  const configured = Boolean(env.ROBOFLOW_API_KEY?.trim());
   return new Response(JSON.stringify({
     available: configured,
     configured,
