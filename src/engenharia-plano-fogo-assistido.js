@@ -40,6 +40,7 @@ function present(value) {
 export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
   const values = {};
   const origins = {};
+  const provenance = {};
   const conflicts = [];
 
   for (const [sourceType, record] of Object.entries(records)) {
@@ -50,6 +51,24 @@ export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
       const raw = typeof source === "function" ? source(record) : record[source];
       if (!present(raw)) continue;
       const value = String(raw).trim();
+      const sourceField = typeof source === "string" ? source : null;
+      const unitOriginal = sourceField
+        ? record.unidades?.[sourceField] || record[sourceField + "Unidade"] || record[sourceField + "Unit"] || null
+        : null;
+      const sourceMeta = {
+        sourceModule: sourceType,
+        sourceRecordId: record._id || record.id || null,
+        sourceLabel: record.codigo || record.bancada || record.frente || record.projeto || "Registro",
+        sourceField,
+        derivation: sourceField ? null : "função de mapeamento",
+        capturedAt: record.data || record.dataInspecao || record.dataAnalise || record.created_at || record.createdAt || null,
+        responsible: record.responsavel || record.responsavelTecnico || record.inspector || null,
+        method: record.metodoMedicao || record.metodo || record.metodoCaracterizacao || null,
+        unitOriginal,
+        originalValue: raw,
+        value
+      };
+      provenance[field] = [...(provenance[field] || []), sourceMeta];
 
       if (field === "historico") {
         values[field] = present(values[field])
@@ -78,7 +97,7 @@ export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
     }
   }
 
-  return { values, origins, conflicts };
+  return { values, origins, provenance, conflicts };
 }
 
 export function assessBlastPlanReadiness(data = {}, { mode = "embocamento", level = "simplificado" } = {}) {
