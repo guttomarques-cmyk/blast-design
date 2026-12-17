@@ -364,18 +364,54 @@ export function summarizeEngineeringAudit({
 
 /** Metadados de controle documental; não equivalem a assinatura ou autorização operacional. */
 export function createDocumentControl(data = {}, generatedAt = new Date().toISOString()) {
-  const allowedStatuses = ["Não revisado", "Em revisão", "Revisado — sem aprovação operacional"];
-  const requestedStatus = String(data.statusRevisao || "Não revisado").trim();
-  const status = allowedStatuses.includes(requestedStatus) ? requestedStatus : "Não revisado";
+  const allowedStatuses = [
+    "Rascunho",
+    "Pendente de revisão",
+    "Revisado",
+    "Aprovado pelo responsável técnico"
+  ];
+  const requestedStatus = String(data.statusRevisao || "Rascunho").trim();
+  const requested = allowedStatuses.includes(requestedStatus) ? requestedStatus : "Rascunho";
+  const responsible = String(data.responsavel || "").trim();
+  const reviewer = String(data.revisorTecnico || "").trim();
+  const reviewReference = String(data.referenciaRevisao || "").trim();
+  let reviewStatus = requested;
+  let reviewStatusWarning = null;
+
+  if (requested === "Revisado" && (!reviewer || !reviewReference)) {
+    reviewStatus = "Pendente de revisão";
+    reviewStatusWarning = "Para registrar a revisão, informe o revisor técnico e a referência documental.";
+  }
+  if (requested === "Aprovado pelo responsável técnico" && (!responsible || !reviewReference)) {
+    reviewStatus = "Pendente de revisão";
+    reviewStatusWarning = "Para registrar a aprovação documental, informe o responsável técnico e a referência da aprovação.";
+  }
+
+  const actor = reviewStatus === "Revisado" ? reviewer : responsible || "Não identificado";
+  const auditTrail = [{
+    event: "Relatório gerado",
+    actor: responsible || "Não identificado",
+    timestamp: generatedAt
+  }];
+  if (reviewStatus !== "Rascunho") {
+    auditTrail.push({
+      event: "Situação documental registrada: " + reviewStatus,
+      actor,
+      timestamp: generatedAt,
+      reference: reviewReference || null
+    });
+  }
+
   return {
-    documentVersion: "1.0",
+    documentVersion: "1.1",
     revision: 1,
     createdAt: generatedAt,
-    responsible: String(data.responsavel || "").trim(),
-    reviewer: String(data.revisorTecnico || "").trim(),
-    reviewStatus: status,
-    reviewReference: String(data.referenciaRevisao || "").trim(),
-    auditTrail: [{ event: "Relatório gerado", actor: String(data.responsavel || "").trim() || "Não identificado", timestamp: generatedAt }]
+    responsible,
+    reviewer,
+    reviewStatus,
+    reviewReference,
+    reviewStatusWarning,
+    auditTrail
   };
 }
 
