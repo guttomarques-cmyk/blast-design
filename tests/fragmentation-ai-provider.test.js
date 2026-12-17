@@ -36,7 +36,7 @@ test("health envia token de sessão e não consulta o servidor sem autenticaçã
   let requestOptions;
   const health = await checkFragmentationAI({ accessToken: "session-token", fetchImpl: async (_url, options) => {
     requestOptions = options;
-    return { ok: true, status: 200, json: async () => ({ available: true, modelReady: true, modelName: "SAM 3" }) };
+    return { ok: true, status: 200, json: async () => ({ available: true, configured: true, modelName: "SAM 3" }) };
   }});
   assert.equal(health.available, true);
   assert.equal(requestOptions.headers.Authorization, "Bearer session-token");
