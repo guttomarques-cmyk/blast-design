@@ -98,14 +98,22 @@ A ausência de qualquer metadado deve ser exibida como “não informado” ou �
 
 ## 6. Lacunas identificadas para a próxima implementação
 
-1. A integração atual ainda consolida valores em campos do formulário; a proveniência individual por campo precisa ser persistida na memória técnica.
+1. A matriz de qualidade e o relatório agora recebem proveniência por campo para os registros vinculados (módulo, ID, identificação, campo original, data, responsável, método e unidade quando disponíveis). Ainda é necessário validar a cobertura de todos os campos e preservar essa proveniência em revisões posteriores do documento.
 2. A seleção da origem predominante (fonteDados) é declarativa e não substitui a matriz de fontes vinculadas.
 3. Parte dos registros legados não informa unidade, método, data ou responsável no mesmo campo/objeto.
 4. Diâmetro, dimensões e profundidades precisam de metadados explícitos de unidade antes de qualquer indicador que dependa de conversão.
 5. A Gestão de Custos precisa preservar e comparar moeda, período, escopo e método de apropriação, não apenas totais.
 6. Os campos de evidência concatenados devem manter referência aos IDs originais para permitir abrir o registro de origem.
 
-## 7. Critério de aceite desta etapa
+## 7. Implementação registrada nesta revisão
+
+- A consolidação de fontes retorna proveniência individual por campo, além dos valores, origens e conflitos.
+- A matriz de rastreabilidade exibe os registros de origem e seus identificadores.
+- Para dimensões e profundidades vindas de registros vinculados, a unidade só é considerada conhecida quando existe metadado explícito na origem; preenchimento manual usa a unidade indicada no formulário.
+- Para diâmetro, a unidade só é reconhecida quando consta no metadado ou está explícita no texto do valor. Não há conversão automática.
+- Campos sem metadados permanecem pendentes; não são completados por inferência.
+
+## 8. Critério de aceite desta etapa
 
 - O dicionário deve corresponder aos nomes de campo e mapeamentos reais.
 - Nenhuma unidade deve ser presumida a partir de um número isolado.
@@ -114,6 +122,6 @@ A ausência de qualquer metadado deve ser exibida como “não informado” ou �
 - Não deve haver alteração nos registros originais, banco de dados, RLS ou produção.
 - Nenhum modelo operacional deve ser habilitado por esta etapa.
 
-## 8. Limites de segurança e responsabilidade
+## 9. Limites de segurança e responsabilidade
 
 Este dicionário organiza dados observacionais e administrativos. Não dimensiona malha, carga explosiva, acessórios, iniciação, temporização ou sequência de detonação. Modelos técnicos permanecem desabilitados até documentação, testes independentes e validação formal por profissional habilitado.
