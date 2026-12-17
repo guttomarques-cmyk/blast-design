@@ -102,6 +102,7 @@ function loadSavedRecord(record) {
   update();
 }
 function requestParent(type, payload = {}) {
+  if (window.parent === window) return Promise.resolve({ ok: false, error: "Abra a Engenharia de Fragmentação por dentro do BLAST DESIGN para acessar o histórico e salvar no projeto." });
   const requestId = "fragmentation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   return new Promise(resolve => {
     pendingParentRequests.set(requestId, resolve);
@@ -153,7 +154,7 @@ function saveAnalysis() {
     const records = projectContext.records.filter(item => item._id !== saved._id);
     projectContext.records = [saved, ...records];
     renderHistory();
-    $("feedback").textContent = result.syncQueued ? "Análise salva neste aparelho; aguardando sincronização." : "Análise salva no histórico do projeto.";
+    $("feedback").textContent = result.localOnly ? "Análise salva somente no armazenamento local do ambiente demonstrativo." : result.syncQueued ? "Análise salva neste aparelho; aguardando sincronização com a nuvem." : "Análise salva no histórico do projeto e sincronizada com a nuvem.";
   }).catch(error => {
     $("feedback").textContent = error.message;
   }).finally(() => { button.disabled = false; });
