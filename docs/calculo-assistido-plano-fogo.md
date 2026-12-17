@@ -16,6 +16,9 @@ A experiência preserva os dois níveis (Simplificado e Avançado) e os dois mod
 ## Escopo implementado nesta etapa
 - Integração de uma ação de pré-análise dentro do formulário atual da Engenharia Inteligente.
 - Regras de prontidão diferentes para Simplificado/Avançado e Embocamento/Bancada em Operação.
+- Recomposição dos campos a partir dos registros atualmente vinculados, limpando valores de fontes removidas ou substituídas.
+- Aproveitamento do diâmetro, equipamento e profundidade executada registrados no Controle de Qualidade da Perfuração.
+- Identificação de divergências entre fontes e reunião de evidências históricas com indicação do módulo de origem.
 - Identificação explícita de pendências e alertas.
 - Testes unitários das regras de prontidão.
 - Nenhum novo cadastro duplicado, migração SQL ou alteração de RLS.
