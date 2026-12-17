@@ -78,10 +78,10 @@ export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI
     if (!response.ok) return { available: false, reason: `Serviço indisponível (HTTP ${response.status}).` };
     const data = await response.json();
     return {
-      available: data?.available === true && data?.modelReady === true,
+      available: data?.available === true && data?.configured === true,
       modelName: data?.modelName ?? null,
       modelVersion: data?.modelVersion ?? null,
-      reason: data?.reason ?? (data?.modelReady ? null : "Modelo de segmentação ainda não está pronto.")
+      reason: data?.reason ?? (data?.configured ? "Chave configurada; inferência ainda não testada." : "Serviço de IA ainda não configurado.")
     };
   } catch {
     return { available: false, reason: "Nenhum serviço de IA foi conectado a este ambiente." };
