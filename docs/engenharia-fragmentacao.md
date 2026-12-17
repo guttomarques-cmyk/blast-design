@@ -16,6 +16,17 @@ Módulo independente do BLAST DESIGN para registrar imagens de pilhas detonadas,
 ## Escopo desta primeira fundação
 O motor atual implementa calibração, conversão de escala, diâmetro circular/equivalente, classificação configurável e percentis ponderados pela área projetada aparente. As medições de entrada são assistidas/manualizadas. Não existe, nesta etapa, segmentador automático de fragmentos validado nem estimativa mássica certificada.
 
+## Integração e persistência — etapa atual
+
+- A tela está integrada ao menu e ao ambiente do projeto, mantendo o motor granulométrico independente.
+- A comunicação entre a tela incorporada e o aplicativo principal usa mensagens same-origin e validação da origem e da janela emissora.
+- Os registros são armazenados como módulo operacional `Engenharia de Fragmentação`, reutilizando `bd_operational_records`, o cache local e a fila offline já existentes.
+- Cada análise salva mantém identificação da operação, data, litologia, britador, abertura informada, parâmetros de calibração, limites de classificação, anotações, indicadores, versão e status preliminar de validação.
+- O histórico é filtrado pelo projeto ativo. No acesso independente, apresenta o histórico geral do usuário.
+- A sincronização informa separadamente quando o registro está na nuvem, aguardando sincronização ou restrito ao modo demonstrativo.
+- Esta etapa **não armazena a fotografia original**: registra nome e dimensões da imagem, mas marca explicitamente `imageAttachmentStatus: original_photo_not_stored`. A preservação e o armazenamento privado das imagens, com política de acesso própria, continuam como etapa pendente.
+- Nenhuma tabela existente, política RLS ou configuração de produção foi alterada nesta etapa.
+
 ## Princípios de medição
 - A esfera deve estar aproximadamente no mesmo plano dos fragmentos avaliados. Diferença de distância da câmera introduz erro de escala.
 - Evitar lente grande-angular próxima, perspectiva oblíqua, sombras fortes, reflexos, poeira, desfoque e fragmentos fortemente sobrepostos.
