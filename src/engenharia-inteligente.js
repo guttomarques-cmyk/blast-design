@@ -83,6 +83,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   custos:Array.isArray(fontes.custos)?fontes.custos:[],
   sismografia:Array.isArray(fontes.sismografia)?fontes.sismografia:[]
  };
+ const registrosFonte=tipo=>fontesOperacionais[tipo==="bancada"?"bancadas":tipo]||[];
  const fontesSelecionadas={};
  let avisosIntegracaoFontes=[];
  const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||""].filter(Boolean).join(" · ");
@@ -212,7 +213,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    for(const tipo of Object.keys(mapasFontes)){
     const selected=app.querySelector("#ei-source-"+tipo)?.value;
     if(selected===undefined||selected==="")continue;
-    const item=fontesOperacionais[tipo][Number(selected)];
+    const item=registrosFonte(tipo)[Number(selected)];
     if(item)selectedRecords[tipo]=item;
    }
    const merged=mergeLinkedSourceData(selectedRecords,mapasFontes);
@@ -265,7 +266,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      updateCosts();
      return;
     }
-    const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
+    const item=registrosFonte(tipo)[Number(index)];if(!item)return;
     fontesSelecionadas[tipo]={id:item._id||null,modulo:nomesModulosFonte[tipo],identificacao:labelFonte(item,tipo)};
     const merged=reconstruirCamposFonte();
     draftData=Object.fromEntries(new FormData(form).entries());
