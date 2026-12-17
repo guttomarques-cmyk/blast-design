@@ -32,6 +32,53 @@ function present(value) {
   return value !== undefined && value !== null && String(value).trim() !== "";
 }
 
+/**
+ * Combina os campos derivados dos registros vinculados.
+ * Mantém o primeiro valor em caso de divergência e devolve conflitos
+ * explícitos para revisão; evidências históricas são concatenadas.
+ */
+export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
+  const values = {};
+  const origins = {};
+  const conflicts = [];
+
+  for (const [sourceType, record] of Object.entries(records)) {
+    const mapping = fieldMaps[sourceType];
+    if (!record || !mapping) continue;
+
+    for (const [field, source] of Object.entries(mapping)) {
+      const raw = typeof source === "function" ? source(record) : record[source];
+      if (!present(raw)) continue;
+      const value = String(raw).trim();
+
+      if (!present(values[field])) {
+        values[field] = value;
+        origins[field] = [sourceType];
+        continue;
+      }
+
+      if (values[field] === value) {
+        origins[field].push(sourceType);
+        continue;
+      }
+
+      if (field === "historico") {
+        values[field] += "\\n" + sourceType + ": " + value;
+        origins[field].push(sourceType);
+        continue;
+      }
+
+      conflicts.push({
+        field,
+        values: [values[field], value],
+        sources: [...origins[field], sourceType]
+      });
+    }
+  }
+
+  return { values, origins, conflicts };
+}
+
 export function assessBlastPlanReadiness(data = {}, { mode = "embocamento", level = "simplificado" } = {}) {
   const required = [...COMMON_FIELDS];
   if (level === "avancado") required.push(...ADVANCED_FIELDS);
