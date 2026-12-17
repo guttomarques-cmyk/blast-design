@@ -1,4 +1,5 @@
 import { normalizeSam3Response } from "../../_lib/roboflow-sam3.js";
+import { requireFragmentationAdmin } from "../../_lib/fragmentation-auth.js";
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -20,6 +21,9 @@ function toBase64(bytes) {
 }
 
 export async function onRequestPost({ request, env }) {
+  const authorization = await requireFragmentationAdmin(request);
+  if (!authorization.ok) return authorization.response;
+
   if (!env.ROBOFLOW_API_KEY) {
     return json({ error: "O serviço de IA ainda não foi configurado no servidor." }, 503);
   }
