@@ -46,14 +46,14 @@ Esta etapa não calcula nem recomenda geometria operacional da malha, carga expl
 - A composição de insumos (explosivos, acessórios e equipamentos) só é considerada completa quando os três valores de origem estão presentes e são válidos.
 - Período, projeto/escopo e critério do cenário atual ficam visíveis para conferência; a alternativa exige os mesmos dados. A comparação também exige moeda e unidade de massa iguais (BRL e tonelada nesta versão).
 - A comparação é bloqueada quando custos, produção ou qualquer dimensão da base estiver incompleta ou divergente.
+- O relatório discrimina as oito categorias dos dois cenários, identifica o lançamento de Gestão de Custos vinculado, registra as bases usadas e reproduz premissas, origem predominante, qualidade declarada, limitações e referências informadas.
 - Valores são econômicos/descritivos; não demonstram equivalência geológica, operacional ou superioridade técnica. Não há correção monetária, conversão ou estimativa de valores ausentes.
 
 ## Próximas etapas
-1. Executar CI e build nesta branch e revisar o resultado dos testes.
+1. Executar CI e build após as alterações do relatório.
 2. Validar em preview os campos de base atual/alternativa, subtotal parcial, custo/t e bloqueio por divergência.
-3. Validar relatório, trilha de revisão e experiência desktop/mobile.
-4. Avançar para a próxima evolução da memória técnica e relatório final, preservando a rastreabilidade e a revisão humana.
-5. Submeter cada modelo de engenharia a validação independente antes de qualquer ativação.
+3. Conferir visualmente a tabela de categorias, a origem do lançamento, as premissas e a memória técnica no relatório, em desktop e mobile.
+4. Submeter cada modelo de engenharia a validação independente antes de qualquer ativação.
 
 ## Preservação
 - Não alterar a produção.
