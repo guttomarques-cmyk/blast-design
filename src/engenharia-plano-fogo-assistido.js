@@ -51,6 +51,14 @@ export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
       if (!present(raw)) continue;
       const value = String(raw).trim();
 
+      if (field === "historico") {
+        values[field] = present(values[field])
+          ? values[field] + "\n" + sourceType + ": " + value
+          : sourceType + ": " + value;
+        origins[field] = [...(origins[field] || []), sourceType];
+        continue;
+      }
+
       if (!present(values[field])) {
         values[field] = value;
         origins[field] = [sourceType];
@@ -58,12 +66,6 @@ export function mergeLinkedSourceData(records = {}, fieldMaps = {}) {
       }
 
       if (values[field] === value) {
-        origins[field].push(sourceType);
-        continue;
-      }
-
-      if (field === "historico") {
-        values[field] += "\n" + sourceType + ": " + value;
         origins[field].push(sourceType);
         continue;
       }
