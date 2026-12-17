@@ -24,7 +24,7 @@ export async function onRequestPost({ request, env }) {
   const authorization = await requireFragmentationAdmin(request);
   if (!authorization.ok) return authorization.response;
 
-  if (!env.ROBOFLOW_API_KEY) {
+  if (!env.ROBOFLOW_API_KEY?.trim()) {
     return json({ error: "O serviço de IA ainda não foi configurado no servidor." }, 503);
   }
 
@@ -60,12 +60,16 @@ export async function onRequestPost({ request, env }) {
     const bytes = new Uint8Array(await image.arrayBuffer());
     upstream = await fetch("https://serverless.roboflow.com/sam3/concept_segment", {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(90_000),
       headers: {
-        "Authorization": `Bearer ${env.ROBOFLOW_API_KEY}`,
+        "Authorization": `Bearer ${env.ROBOFLOW_API_KEY.trim()}`,
         "Content-Type": "application/json",
         "Accept": "application/json"
       },
       body: JSON.stringify({
+        id: crypto.randomUUID(),
+        model_id: "sam3/sam3_final",
         image: { type: "base64", value: toBase64(bytes) },
         prompts: [{ type: "text", text: env.ROBOFLOW_SAM3_PROMPT || "individual rock fragments" }],
         format: "polygon",
@@ -78,7 +82,12 @@ export async function onRequestPost({ request, env }) {
 
   if (!upstream.ok) {
     // Do not forward upstream response bodies: they may contain operational details.
-    return json({ error: `O Roboflow recusou a inferência (HTTP ${upstream.status}).` }, 502);
+    const messages = {
+      401: "O Roboflow recusou a chave de API (HTTP 401). Verifique o segredo do Worker.",
+      403: "O Roboflow negou acesso ao modelo (HTTP 403). Confira as permissões da chave.",
+      429: "O Roboflow atingiu o limite de requisições ou créditos (HTTP 429)."
+    };
+    return json({ error: messages[upstream.status] || `O Roboflow recusou a inferência (HTTP ${upstream.status}).` }, 502);
   }
 
   let payload;
