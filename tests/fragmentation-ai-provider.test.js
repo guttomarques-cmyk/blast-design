@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessImageForInference, normalizeSegmentationResponse, FragmentationAIUnavailableError, segmentRockFragments } from "../src/fragmentation-ai-provider.js";
+import { assessImageForInference, normalizeSegmentationResponse, FragmentationAIUnavailableError, segmentRockFragments, checkFragmentationAI } from "../src/fragmentation-ai-provider.js";
 
 test("normaliza polígonos e sinaliza baixa confiança para revisão", () => {
   const result = normalizeSegmentationResponse({
@@ -30,6 +30,30 @@ test("rejeita arquivo inadequado antes da inferência", () => {
   const result = assessImageForInference({ type: "text/plain", size: 10 });
   assert.equal(result.eligible, false);
   assert.ok(result.errors.length > 0);
+});
+
+test("health envia token de sessão e não consulta o servidor sem autenticação", async () => {
+  let requestOptions;
+  const health = await checkFragmentationAI({ accessToken: "session-token", fetchImpl: async (_url, options) => {
+    requestOptions = options;
+    return { ok: true, status: 200, json: async () => ({ available: true, modelReady: true, modelName: "SAM 3" }) };
+  }});
+  assert.equal(health.available, true);
+  assert.equal(requestOptions.headers.Authorization, "Bearer session-token");
+  const anonymous = await checkFragmentationAI({ fetchImpl: async () => { throw new Error("must not fetch"); } });
+  assert.equal(anonymous.available, false);
+});
+
+test("inferência envia token de sessão ao endpoint", async () => {
+  let requestOptions;
+  const image = new Blob(["image-bytes"], { type: "image/jpeg" });
+  Object.defineProperty(image, "name", { value: "pile.jpg" });
+  const fakeFetch = async (_url, options) => {
+    requestOptions = options;
+    return { ok: true, status: 200, json: async () => ({ imageWidth: 640, imageHeight: 640, instances: [] }) };
+  };
+  await segmentRockFragments(image, { accessToken: "session-token", fetchImpl: fakeFetch });
+  assert.equal(requestOptions.headers.Authorization, "Bearer session-token");
 });
 
 test("serviço ausente gera erro tipado, sem segmentação falsa", async () => {
