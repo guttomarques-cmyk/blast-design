@@ -1,4 +1,5 @@
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
+import { assessBlastPlanReadiness, mergeLinkedSourceData } from "./engenharia-plano-fogo-assistido.js";
 import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
@@ -48,7 +49,7 @@ function renderDataProvenance(quality={}) {
  const items=Array.isArray(quality.items)?quality.items:[];
  const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade pendente",invalid:"Valor inválido",source_unverified:"Origem pendente"};
  if(!items.length)return '<p>Nenhum campo foi incluído na matriz de rastreabilidade.</p>';
- return '<h3>Matriz de rastreabilidade por campo</h3><p>Valores e metadados reproduzidos conforme o cadastro disponível. Campos não registrados permanecem identificados como pendentes; o sistema não presume unidade, método, data, responsável ou origem.</p><div class="ei-table-wrap"><table><thead><tr><th>Campo</th><th>Valor</th><th>Unidade</th><th>Origem declarada</th><th>Tipo de origem</th><th>Método</th><th>Data</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+items.map(item=>'<tr><td>'+esc(item.label)+'</td><td>'+esc(item.valuePresent?item.value:'—')+'</td><td>'+esc(item.unit||'—')+'</td><td>'+esc(item.source||'Não informada')+'</td><td>'+esc(item.sourceType||'Não informado')+'</td><td>'+esc(item.method||'Não informado')+'</td><td>'+esc(item.capturedAt||'Não informada')+'</td><td>'+esc(item.responsible||'Não informado')+'</td><td>'+esc(labels[item.status]||item.status)+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<h3>Matriz de rastreabilidade por campo</h3><p>Valores e metadados reproduzidos conforme o cadastro disponível. Campos não registrados permanecem identificados como pendentes; o sistema não presume unidade, método, data, responsável ou origem.</p><div class="ei-table-wrap"><table><thead><tr><th>Campo</th><th>Valor</th><th>Unidade</th><th>Origem declarada</th><th>Registros de origem</th><th>Tipo de origem</th><th>Método</th><th>Data</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+items.map(item=>'<tr><td>'+esc(item.label)+'</td><td>'+esc(item.valuePresent?item.value:'—')+'</td><td>'+esc(item.unit||'—')+'</td><td>'+esc(item.source||'Não informada')+'</td><td>'+esc((item.sourceRecords||[]).map(source=>(source.sourceModule||"")+" · "+(source.sourceLabel||"Registro")+(source.sourceRecordId?" · "+source.sourceRecordId:"")+(source.sourceField?" · campo "+source.sourceField:"")).join("; ")||"Não vinculados")+'</td><td>'+esc(item.sourceType||'Não informado')+'</td><td>'+esc(item.method||'Não informado')+'</td><td>'+esc(item.capturedAt||'Não informada')+'</td><td>'+esc(item.responsible||'Não informado')+'</td><td>'+esc(labels[item.status]||item.status)+'</td></tr>').join('')+'</tbody></table></div>';
 }
 
 function renderEngineeringAudit(audit={}) {
@@ -82,7 +83,9 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   custos:Array.isArray(fontes.custos)?fontes.custos:[],
   sismografia:Array.isArray(fontes.sismografia)?fontes.sismografia:[]
  };
+ const registrosFonte=tipo=>fontesOperacionais[tipo==="bancada"?"bancadas":tipo]||[];
  const fontesSelecionadas={};
+ let avisosIntegracaoFontes=[];
  const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||""].filter(Boolean).join(" · ");
  const opcoesFonte=(tipo)=>fontesOperacionais[tipo].map((item,index)=>'<option value="'+index+'">'+esc(labelFonte(item,tipo))+'</option>').join("");
  const itensBiblioteca=()=>visibleLibraryEntries(biblioteca,projectId);
@@ -131,6 +134,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <div id="ei-library-status" class="ei-library-status" aria-live="polite"></div>
     <div id="ei-library-items" class="ei-library-list">${itensBiblioteca().map(item=>`<div class="ei-library-item"><span><strong>${esc(item.name)}</strong><small>${item.entry_type==="profile"?"Perfil · "+esc(PROFILE_FIELDS[item.category]?.label||item.category)+" · revisão "+(Number(item.revision)||1)+" · "+(Array.isArray(item.revision_history)?item.revision_history.length:0)+" versão(ões) anterior(es)":"Catálogo · "+esc(LIBRARY_CATEGORIES[item.category]||item.category)} · ${item.project_id?"Projeto atual":"Biblioteca geral"}</small></span>${item.entry_type==="profile"?`<button type="button" class="ei-btn secondary" data-library-history="${esc(item.id)}">Histórico</button>`:""}<button type="button" class="ei-btn secondary" data-library-archive="${esc(item.id)}">Arquivar</button></div>`).join("")||'<p class="app-empty">Sua biblioteca ainda está vazia. Adicione uma opção ou salve um perfil abaixo.</p>'}</div>
    </section><form id="ei-form">
+    <section class="ei-panel" id="ei-assisted-calculation"><h2>Pré-análise do cálculo de plano de fogo</h2><p>Etapa assistida para verificar se os dados da bancada estão organizados e rastreáveis antes de qualquer memória de cálculo. Não gera parâmetros operacionais nem substitui o projeto e a aprovação do responsável técnico.</p><div class="ei-actions"><button type="button" class="ei-btn" id="ei-assess-plan">Avaliar prontidão dos dados</button></div><div id="ei-plan-readiness" class="ei-library-status" aria-live="polite">Preencha os dados da análise e execute a avaliação preliminar.</div></section>
     <section class="ei-panel"><h2>Dados próprios da análise</h2><p>A identificação da bancada, sua caracterização, geometria, execução da perfuração, resultados pós-detonação, medições sismográficas e custos são consultados nos módulos de origem acima. Aqui ficam somente os dados específicos da avaliação de engenharia e os parâmetros complementares que ainda não possuem cadastro próprio.</p><div class="ei-form-grid">
      ${field("responsavel","Responsável pela análise")}${select("objetivo","Objetivo principal",opts("objetivo",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"]))}${field("malhaAtual","Identificação da referência de malha / croqui")}${fieldList("bitAtual","Bit — fabricante e modelo",opts("bit",["Epiroc","Sandvik","Mincon","Rockmore","Outro / informar"]))}${select("metodoFuracao","Método de perfuração complementar",opts("metodo_furacao",DRILLING.method))}${select("condicaoFuracao","Condição da furação complementar",opts("condicao_furacao",DRILLING.condition))}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}
      ${field("revisorTecnico","Revisor técnico (se aplicável)")}
@@ -182,36 +186,58 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
+  app.querySelector("#ei-assess-plan")?.addEventListener("click",()=>{
+   const values=Object.fromEntries(new FormData(form).entries());
+   const readiness=assessBlastPlanReadiness(values,{mode:modo,level:nivel});
+   const target=app.querySelector("#ei-plan-readiness");
+   const items = [
+    ...readiness.blockers.map(item => `<li><strong>Pendente:</strong> ${esc(item)}</li>`),
+    ...readiness.warnings.map(item => `<li><strong>Atenção:</strong> ${esc(item)}</li>`),
+    ...avisosIntegracaoFontes.map(item => `<li><strong>Conferência entre fontes:</strong> ${esc(item)}</li>`)
+   ];
+   target.innerHTML=`<div class="ei-notice"><strong>${esc(readiness.label)}</strong><p>${esc(readiness.summary)}</p><p>Campos essenciais registrados: ${readiness.completed}/${readiness.required}.</p>${items.length?"<ul>"+items.join("")+"</ul>":"<p>Não foram identificadas pendências cadastrais nesta triagem.</p>"}<p><strong>Modelos operacionais:</strong> permanecem desabilitados até documentação verificável, testes independentes e validação técnica específica.</p></div>`;
+  });
   const reuse=app.querySelector("#ei-reuse");
   reuse?.addEventListener("change",()=>{const item=historico[Number(reuse.value)];if(!item)return;for(const [name,value] of Object.entries(item)){const control=form.elements.namedItem(name);if(control&&typeof value!=="object"&&value!==null)control.value=String(value);}draftData=Object.fromEntries(new FormData(form).entries());updateCosts();});
   const sourceStatus=app.querySelector("#ei-source-status");
    const sourceSummary=app.querySelector("#ei-source-summary");
-   const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
-  const aplicarCamposFonte=(item,mapeamento)=>{
-   if(!item)return;
-   for(const [destino,origem] of Object.entries(mapeamento)){
-    const value=typeof origem==="function"?origem(item):item[origem];
-    if(value===undefined||value===null||String(value).trim()==="")continue;
-    const control=form.elements.namedItem(destino);if(!control)continue;
-    const normalized=String(value);
-    if(control.tagName==="SELECT"&&!Array.from(control.options).some(option=>option.value===normalized))continue;
-    control.value=normalized;
-   }
-  };
+   const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=registrosFonte(tipo)[Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
   const textoEvidencias=(item,campos)=>campos.filter(([rotulo,chave])=>item[chave]!==undefined&&item[chave]!==null&&String(item[chave]).trim()!=="").map(([rotulo,chave])=>rotulo+": "+item[chave]).join(" · ");
   const mapasFontes={
    bancada:{bancada:item=>item.codigo||item.bancada||item.frente,projeto:"projeto",litologia:"material",maciço:"resistencia",alteracao:"grauAlteracao",agua:"agua",altura:"altura",extensao:"extensao",largura:"largura",condicaoFace:"condicaoFace",estrutura:item=>[item.fraturas,item.falhas].filter(Boolean).join(" · "),descricao:item=>[item.descricaoMaterial,item.orientacaoFraturas,item.detalheTrincas,item.detalheFalhas,item.observacoes].filter(Boolean).join(" · ")},
    perfuracao:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:"profundidade"},
-   qualidade:{bancada:"bancada",historico:item=>textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
+   qualidade:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:item=>item.profundidadeExecutada,historico:item=>textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
    posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:"fragmentacao",historico:item=>textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
    custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos].reduce((total,value)=>total+(value===""||value==null?0:Number(value)||0),0)||"",custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
    sismografia:{bancada:"bancada",historico:item=>textoEvidencias(item,[["PPV (mm/s)","ppv"],["Frequência (Hz)","frequencia"],["Distância (m)","distancia"],["Sismógrafo","sismografo"],["Número de série","numeroSerie"],["Certificado de calibração","certificadoCalibracao"],["Ponto de monitoramento","pontoMonitoramento"],["Critério de referência","criterioReferencia"],["Resultado","resultado"],["Observações","observacoes"]])}
   };
   const nomesModulosFonte={bancada:"Bancadas",perfuracao:"Perfuração",qualidade:"Controle de Qualidade da Perfuração",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};
+  const reconstruirCamposFonte=()=>{
+   const selectedRecords={};
+   for(const tipo of Object.keys(mapasFontes)){
+    const selected=app.querySelector("#ei-source-"+tipo)?.value;
+    if(selected===undefined||selected==="")continue;
+    const item=registrosFonte(tipo)[Number(selected)];
+    if(item)selectedRecords[tipo]=item;
+   }
+   const merged=mergeLinkedSourceData(selectedRecords,mapasFontes);
+   const mappedFields=new Set(Object.values(mapasFontes).flatMap(mapping=>Object.keys(mapping)));
+   for(const name of mappedFields){const control=form.elements.namedItem(name);if(control)control.value="";}
+   for(const [name,value] of Object.entries(merged.values)){
+    const control=form.elements.namedItem(name);if(!control)continue;
+    if(control.tagName==="SELECT"&&!Array.from(control.options).some(option=>option.value===value))continue;
+    control.value=value;
+   }
+   avisosIntegracaoFontes=merged.conflicts.map(item=>{
+    const modules=item.sources.map(type=>nomesModulosFonte[type]||type).join(" / ");
+    return "Divergência entre registros vinculados no campo "+item.field+" ("+modules+"). Confira a bancada e os valores de origem antes da revisão.";
+   });
+   return merged;
+  };
   const dadosFonteSelecionada=(tipo)=>{
    const selected=app.querySelector("#ei-source-"+tipo)?.value;
    if(selected===undefined||selected==="")return null;
-   const item=fontesOperacionais[tipo][Number(selected)];
+   const item=registrosFonte(tipo)[Number(selected)];
    if(!item)return null;
    const {fotos,...dados}=item;
    return {modulo:nomesModulosFonte[tipo],registroId:item._id||null,identificacao:labelFonte(item,tipo),dados:{...dados}};
@@ -235,12 +261,21 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const control=app.querySelector("#ei-source-"+tipo);
    control?.addEventListener("change",()=>{
     const index=control.value;
-    if(index===""){delete fontesSelecionadas[tipo];if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os dados deixam de ser considerados como fonte selecionada.";atualizarResumoFontes();return;}
-    const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
+    if(index===""){
+     delete fontesSelecionadas[tipo];
+     reconstruirCamposFonte();
+     draftData=Object.fromEntries(new FormData(form).entries());
+     if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os campos foram reconstruídos apenas com os registros que continuam selecionados.";
+     atualizarResumoFontes();
+     updateCosts();
+     return;
+    }
+    const item=registrosFonte(tipo)[Number(index)];if(!item)return;
     fontesSelecionadas[tipo]={id:item._id||null,modulo:nomesModulosFonte[tipo],identificacao:labelFonte(item,tipo)};
-    aplicarCamposFonte(item,mapasFontes[tipo]);
+    const merged=reconstruirCamposFonte();
     draftData=Object.fromEntries(new FormData(form).entries());
-    if(sourceStatus)sourceStatus.textContent="Dados de "+labelFonte(item,tipo)+" vinculados a "+nomesModulosFonte[tipo]+". Os parâmetros planejados, medidos e executados permanecem identificados separadamente nas evidências.";
+    if(sourceStatus)sourceStatus.textContent="Dados de "+labelFonte(item,tipo)+" vinculados a "+nomesModulosFonte[tipo]+". "+(merged.conflicts.length?"Foram identificadas divergências entre fontes; confira os alertas da pré-análise.":"Os campos foram recompostos a partir de todas as fontes atualmente selecionadas.");
+    atualizarResumoFontes();
     updateCosts();
    });
   }
@@ -302,21 +337,44 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     : result.errors.join(" ");
    return result;
   };
+  const provenienciaFontesSelecionadas=()=>{
+   const records={};
+   for(const tipo of Object.keys(mapasFontes)){
+    const selected=app.querySelector("#ei-source-"+tipo)?.value;
+    if(selected===undefined||selected==="")continue;
+    const item=registrosFonte(tipo)[Number(selected)];
+    if(item)records[tipo]=item;
+   }
+   return mergeLinkedSourceData(records,mapasFontes).provenance;
+  };
   const updateEngineeringReadiness=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
-   const linked=Object.keys(fontesSelecionadas);
-   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]).join(", "):"";
+   const fieldProvenance=provenienciaFontesSelecionadas();
+   const provenanceFor=(key,fallbackUnit=null)=>{
+    const entries=fieldProvenance[key]||[];
+    const unique=property=>[...new Set(entries.map(item=>item[property]).filter(value=>value!==undefined&&value!==null&&String(value).trim()!==""))];
+    const units=unique("unitOriginal");
+    return {
+     source:entries.map(item=>(nomesModulosFonte[item.sourceModule]||item.sourceModule)+" · "+item.sourceLabel+(item.sourceRecordId?" · ID "+item.sourceRecordId:"")).join("; "),
+     sourceType:unique("sourceModule").map(type=>nomesModulosFonte[type]||type).join(", "),
+     method:unique("method").join(", "),
+     capturedAt:unique("capturedAt").join(", "),
+     responsible:unique("responsible").join(", "),
+     unit:entries.length?(units.length===1?units[0]:(units.length===0?fallbackUnit:null)):fallbackUnit,
+     sourceRecords:entries
+    };
+   };
    const fields=[
-    {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada"])},
-    {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(["bancada"])},
-    {key:"maciço",label:"Condição do maciço",value:data.maciço,required:true,source:sourceFor(["bancada"])},
-    {key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",source:sourceFor(["perfuracao","qualidade"])},
-    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao","qualidade"])},
-    {key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada",source:sourceFor(["posDetonacao"])},
-    {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(["posDetonacao","qualidade","sismografia"])},
+    {...provenanceFor("projeto"),key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true},
+    {...provenanceFor("litologia"),key:"litologia",label:"Litologia",value:data.litologia,required:true},
+    {...provenanceFor("maciço"),key:"maciço",label:"Condição do maciço",value:data.maciço,required:true},
+    {...provenanceFor("altura","m"),key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("extensao","m"),key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("largura","m"),key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("diametro",/mm/i.test(String(data.diametro||""))&&/(pol|polegada)/i.test(String(data.diametro||""))?"pol / mm (explícita no valor)":/mm/i.test(String(data.diametro||""))?"mm":/(pol|polegada)/i.test(String(data.diametro||""))?"pol":null),key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",requiresUnit:true},
+    {...provenanceFor("profundidade","m"),key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("fragmentacao"),key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada"},
+    {...provenanceFor("historico"),key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada"},
     {key:"rqdObservado",label:"RQD observado",value:data.rqdObservado,requiresUnit:true,unit:"%",validate:value=>Number(value)>=0&&Number(value)<=100,source:data.fonteCaracterizacao},
     {key:"ucsObservada",label:"UCS observada",value:data.ucsObservada,requiresUnit:true,unit:"MPa",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
     {key:"espacamentoDescontinuidades",label:"Espaçamento de descontinuidades",value:data.espacamentoDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
@@ -330,7 +388,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"metodoCaracterizacao",label:"Método de caracterização",value:data.metodoCaracterizacao,source:data.fonteCaracterizacao},
     {key:"fonteCaracterizacao",label:"Fonte documental da caracterização",value:data.fonteCaracterizacao,source:data.fonteCaracterizacao},
     {key:"responsavel",label:"Responsável pela análise",value:data.responsavel,required:true,source:"Informado no formulário"}
-   ];
+   ];;
    const quality=assessDataQuality([{id:"Análise",fields}]);
    const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade ausente",invalid:"Valor inválido",source_unverified:"Origem documental pendente"};
    const summaryLabel=quality.readiness==="insuficiente"?"Dados insuficientes":quality.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão";
