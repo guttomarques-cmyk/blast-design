@@ -77,7 +77,8 @@ O motor atual implementa calibração, conversão de escala, diâmetro circular/
 - Foram adicionadas Pages Functions same-origin em `/api/fragmentacao/health` e `/api/fragmentacao/segment`.
 - A inferência inicial usa SAM 3 Concept Segmentation (PCS), com prompt textual configurável por `ROBOFLOW_SAM3_PROMPT` (padrão: `individual rock fragments`) e saída em polígonos.
 - A chave `ROBOFLOW_API_KEY` é lida exclusivamente no servidor; não é enviada ao navegador nem armazenada no repositório.
+- Os endpoints de saúde e inferência exigem sessão válida do Supabase e perfil administrativo ativo (`bd_profiles.role = admin`, `active = true`). A sessão de curta duração é solicitada ao aplicativo principal no momento da análise; chamadas anônimas ou de clientes são recusadas antes de consumir créditos do Roboflow.
 - O endpoint limita imagens a 20 MB e aceita JPEG, PNG e WebP. As dimensões originais são enviadas como metadados para validar as coordenadas dos polígonos.
 - O resultado é preliminar e requer revisão dos contornos. SAM 3 pré-treinado não é um modelo treinado especificamente para fragmentação de desmontes; não deve ser considerado validado para uso operacional.
-- A integração só fica operacional após configurar o segredo no ambiente Cloudflare que hospeda as Pages Functions. A ausência do segredo retorna indisponibilidade explícita (503), sem simular segmentação.
+- A integração só fica operacional após configurar o segredo no ambiente Cloudflare que hospeda as Pages Functions. Para validar uma implantação de prévia, configure `ROBOFLOW_API_KEY` também no ambiente Preview; o segredo de Production é independente. A ausência do segredo retorna indisponibilidade explícita (503), sem simular segmentação.
 - Antes de liberar uso técnico, testar com fotografias públicas e depois com imagens de campo autorizadas; medir precisão, revocação e IoU/Dice contra contornos revisados.
