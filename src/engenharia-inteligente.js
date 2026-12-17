@@ -337,21 +337,44 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     : result.errors.join(" ");
    return result;
   };
+  const provenienciaFontesSelecionadas=()=>{
+   const records={};
+   for(const tipo of Object.keys(mapasFontes)){
+    const selected=app.querySelector("#ei-source-"+tipo)?.value;
+    if(selected===undefined||selected==="")continue;
+    const item=registrosFonte(tipo)[Number(selected)];
+    if(item)records[tipo]=item;
+   }
+   return mergeLinkedSourceData(records,mapasFontes).provenance;
+  };
   const updateEngineeringReadiness=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
-   const linked=Object.keys(fontesSelecionadas);
-   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]).join(", "):"";
+   const fieldProvenance=provenienciaFontesSelecionadas();
+   const provenanceFor=(key,fallbackUnit=null)=>{
+    const entries=fieldProvenance[key]||[];
+    const unique=property=>[...new Set(entries.map(item=>item[property]).filter(value=>value!==undefined&&value!==null&&String(value).trim()!==""))];
+    const units=unique("unitOriginal");
+    return {
+     source:entries.map(item=>(nomesModulosFonte[item.sourceModule]||item.sourceModule)+" · "+item.sourceLabel+(item.sourceRecordId?" · ID "+item.sourceRecordId:"")).join("; "),
+     sourceType:unique("sourceModule").map(type=>nomesModulosFonte[type]||type).join(", "),
+     method:unique("method").join(", "),
+     capturedAt:unique("capturedAt").join(", "),
+     responsible:unique("responsible").join(", "),
+     unit:entries.length?(units.length===1?units[0]:null):fallbackUnit,
+     sourceRecords:entries
+    };
+   };
    const fields=[
-    {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada"])},
-    {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(["bancada"])},
-    {key:"maciço",label:"Condição do maciço",value:data.maciço,required:true,source:sourceFor(["bancada"])},
-    {key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",source:sourceFor(["perfuracao","qualidade"])},
-    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao","qualidade"])},
-    {key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada",source:sourceFor(["posDetonacao"])},
-    {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(["posDetonacao","qualidade","sismografia"])},
+    {...provenanceFor("projeto"),key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true},
+    {...provenanceFor("litologia"),key:"litologia",label:"Litologia",value:data.litologia,required:true},
+    {...provenanceFor("maciço"),key:"maciço",label:"Condição do maciço",value:data.maciço,required:true},
+    {...provenanceFor("altura","m"),key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("extensao","m"),key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("largura","m"),key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("diametro",null),key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",requiresUnit:true},
+    {...provenanceFor("profundidade","m"),key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,validate:value=>Number(value)>0},
+    {...provenanceFor("fragmentacao"),key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada"},
+    {...provenanceFor("historico"),key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada"},
     {key:"rqdObservado",label:"RQD observado",value:data.rqdObservado,requiresUnit:true,unit:"%",validate:value=>Number(value)>=0&&Number(value)<=100,source:data.fonteCaracterizacao},
     {key:"ucsObservada",label:"UCS observada",value:data.ucsObservada,requiresUnit:true,unit:"MPa",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
     {key:"espacamentoDescontinuidades",label:"Espaçamento de descontinuidades",value:data.espacamentoDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
@@ -365,7 +388,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"metodoCaracterizacao",label:"Método de caracterização",value:data.metodoCaracterizacao,source:data.fonteCaracterizacao},
     {key:"fonteCaracterizacao",label:"Fonte documental da caracterização",value:data.fonteCaracterizacao,source:data.fonteCaracterizacao},
     {key:"responsavel",label:"Responsável pela análise",value:data.responsavel,required:true,source:"Informado no formulário"}
-   ];
+   ];;
    const quality=assessDataQuality([{id:"Análise",fields}]);
    const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade ausente",invalid:"Valor inválido",source_unverified:"Origem documental pendente"};
    const summaryLabel=quality.readiness==="insuficiente"?"Dados insuficientes":quality.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão";
