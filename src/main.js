@@ -447,7 +447,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
@@ -533,6 +533,14 @@ function abrirModulo(name, atualizarHistorico=true){
  if(name==="Projetos")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
+ if(name==="Engenharia de Fragmentação"){
+  painel.hidden=true;
+  const projeto=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;
+  const titulo=projeto?.nome?esc(projeto.nome):"Análise independente por operação";
+  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ANÁLISE PÓS-DETONAÇÃO · VISÃO COMPUTACIONAL</span><h1>Engenharia de Fragmentação</h1><p>${titulo} · IA automática com revisão assistida.</p></div><button class="app-btn secondary" id="fragmentation-back">← ${projetoAtivoId?"Voltar ao projeto":"Painel principal"}</button></div><div class="app-panel" style="padding:0;overflow:hidden"><iframe title="Engenharia de Fragmentação" src="/fragmentacao.html" style="display:block;width:100%;height:calc(100vh - 190px);min-height:850px;border:0;background:#111518" loading="eager" referrerpolicy="same-origin"></iframe></div></section>`;
+  document.getElementById("fragmentation-back").onclick=voltar;
+  window.scrollTo(0,0);return;
+ }
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
  if(name==="Engenharia Inteligente"){painel.hidden=true;iniciarEngenharia({app,voltar,registros:ler("Engenharia Inteligente"),fontes:{bancadas:registrosDoProjeto("Bancadas"),perfuracao:registrosDoProjeto("Perfuração"),qualidade:registrosDoProjeto("Controle de Qualidade da Perfuração"),posDetonacao:registrosDoProjeto("Pós-Detonação"),custos:registrosDoProjeto("Gestão de Custos"),sismografia:registrosDoProjeto("Sismografia")},biblioteca:ler("Biblioteca Engenharia"),projectId:projetoAtivoId,salvarItemBiblioteca:salvarItemBibliotecaEngenharia,arquivarItemBiblioteca:arquivarItemBibliotecaEngenharia,salvarRegistro:async data=>{await salvarRegistroSupabase("Engenharia Inteligente",data);const items=ler("Engenharia Inteligente");items.push(data);bdStorage.setItem(key("Engenharia Inteligente"),JSON.stringify(items));atualizarStatusConexao();}});window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
@@ -650,7 +658,7 @@ function iniciarInterface(){
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
   if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
   else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
-  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Relatórios")) abrirModulo(modulo,false);
+  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Engenharia de Fragmentação" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else {projetoAtivoId=null;mostrarPainel();}
  });
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
