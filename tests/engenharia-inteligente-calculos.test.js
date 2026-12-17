@@ -77,11 +77,14 @@ test("aceita zero informado como categoria conhecida, mas não presume zero em c
   assert.equal(result.currentPerTon, 0);
 });
 
-test("rejeita entradas numéricas negativas", () => {
+test("rejeita entradas numéricas negativas antes de emitir indicadores", () => {
   const errors = validateNumericInputs({ custoPerfuracao: -1, altura: 10 });
   assert.equal(errors.length, 1);
   assert.match(errors[0], /não pode ser negativo/);
-  assert.throws(() => calculateEconomics({ custoPerfuracao: -1 }), /não pode ser negativo/);
+  const result = calculateEconomics({ custoPerfuracao: -1, producaoCusto: 100 });
+  assert.equal(result.currentTotal, null);
+  assert.equal(result.currentPerTon, null);
+  assert.deepEqual(result.currentInvalidCostFields, ["custoPerfuracao"]);
 });
 
 test("rejeita valores não finitos", () => {
