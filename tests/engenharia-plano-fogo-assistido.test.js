@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessBlastPlanReadiness } from "../src/engenharia-plano-fogo-assistido.js";
+import { assessBlastPlanReadiness, mergeLinkedSourceData } from "../src/engenharia-plano-fogo-assistido.js";
 
 const complete = {
   bancada: "B-01", litologia: "Basalto", "maciço": "Maciço",
@@ -62,4 +62,38 @@ test("origem dos dados ausente gera alerta de rastreabilidade", () => {
   delete data.fonteDados;
   const result = assessBlastPlanReadiness(data, { mode: "embocamento" });
   assert.ok(result.warnings.some(item => item.includes("origem predominante")));
+});
+
+
+test("fontes vinculadas são combinadas e divergências ficam explícitas", () => {
+  const maps = {
+    bancada: { bancada: "codigo", litologia: "material", maciço: "resistencia" },
+    perfuracao: { bancada: "bancada", diametro: "diametro", profundidade: "profundidade" },
+    qualidade: { bancada: "bancada", diametro: "diametro", profundidade: item => item.profundidadeExecutada }
+  };
+  const merged = mergeLinkedSourceData({
+    bancada: { codigo: "B-01", material: "Basalto", resistencia: "Competente" },
+    perfuracao: { bancada: "B-01", diametro: "3", profundidade: "12" },
+    qualidade: { bancada: "B-01", diametro: "3", profundidadeExecutada: "11.8" }
+  }, maps);
+
+  assert.equal(merged.values.bancada, "B-01");
+  assert.equal(merged.values.litologia, "Basalto");
+  assert.equal(merged.values.diametro, "3");
+  assert.equal(merged.values.profundidade, "12");
+  assert.ok(merged.conflicts.some(item => item.field === "profundidade"));
+});
+
+test("evidências históricas de módulos diferentes são reunidas", () => {
+  const merged = mergeLinkedSourceData({
+    qualidade: { observacao: "Profundidade medida" },
+    posDetonacao: { observacao: "Fragmentação heterogênea" }
+  }, {
+    qualidade: { historico: "observacao" },
+    posDetonacao: { historico: "observacao" }
+  });
+
+  assert.match(merged.values.historico, /qualidade: Profundidade medida/);
+  assert.match(merged.values.historico, /posDetonacao: Fragmentação heterogênea/);
+  assert.equal(merged.conflicts.length, 0);
 });
