@@ -1,0 +1,93 @@
+import { normalizeSam3Response } from "../../_lib/roboflow-sam3.js";
+import { requireFragmentationAdmin } from "../../_lib/fragmentation-auth.js";
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  });
+}
+
+function toBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export async function onRequestPost({ request, env }) {
+  const authorization = await requireFragmentationAdmin(request);
+  if (!authorization.ok) return authorization.response;
+
+  if (!env.ROBOFLOW_API_KEY) {
+    return json({ error: "O serviço de IA ainda não foi configurado no servidor." }, 503);
+  }
+
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
+    return json({ error: "Envie a imagem usando multipart/form-data." }, 415);
+  }
+
+  let form;
+  try { form = await request.formData(); }
+  catch { return json({ error: "Não foi possível ler o arquivo enviado." }, 400); }
+
+  const image = form.get("image");
+  if (!(image instanceof File)) return json({ error: "Arquivo de imagem não encontrado." }, 400);
+  if (!ALLOWED_TYPES.has(image.type)) return json({ error: "Formato não suportado. Use JPG, PNG ou WebP." }, 415);
+  if (image.size < 20_000) return json({ error: "A imagem é pequena demais para análise." }, 400);
+  if (image.size > MAX_IMAGE_BYTES) return json({ error: "A imagem excede o limite de 20 MB do serviço." }, 413);
+
+  let metadata = {};
+  try {
+    metadata = JSON.parse(String(form.get("metadata") || "{}"));
+  } catch {
+    return json({ error: "Metadados da imagem inválidos." }, 400);
+  }
+  const width = Number(metadata.imageWidth);
+  const height = Number(metadata.imageHeight);
+  if (!(width >= 640 && height >= 640 && width <= 30000 && height <= 30000)) {
+    return json({ error: "Dimensões da imagem ausentes ou fora dos limites aceitos." }, 400);
+  }
+
+  let upstream;
+  try {
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    upstream = await fetch("https://serverless.roboflow.com/sam3/concept_segment", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.ROBOFLOW_API_KEY}`,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        image: { type: "base64", value: toBase64(bytes) },
+        prompts: [{ type: "text", text: env.ROBOFLOW_SAM3_PROMPT || "individual rock fragments" }],
+        format: "polygon",
+        output_prob_thresh: 0.35
+      })
+    });
+  } catch {
+    return json({ error: "Não foi possível conectar ao serviço de inferência." }, 502);
+  }
+
+  if (!upstream.ok) {
+    // Do not forward upstream response bodies: they may contain operational details.
+    return json({ error: `O Roboflow recusou a inferência (HTTP ${upstream.status}).` }, 502);
+  }
+
+  let payload;
+  try { payload = await upstream.json(); }
+  catch { return json({ error: "O serviço retornou uma resposta inválida." }, 502); }
+
+  try {
+    return json(normalizeSam3Response(payload, width, height));
+  } catch {
+    return json({ error: "O formato de segmentação retornado pelo SAM 3 ainda não é compatível." }, 502);
+  }
+}
