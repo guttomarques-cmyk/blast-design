@@ -447,6 +447,14 @@ function iniciarPonteEngenhariaFragmentacao(){
   const message=event.data;
   if(!message||typeof message!=="object")return;
   const reply=(payload)=>{try{event.source.postMessage({type:"fragmentation:response",requestId:message.requestId||null,...payload},location.origin);}catch(error){console.warn("BLAST DESIGN: não foi possível responder ao módulo de fragmentação.",error);}};
+  if(message.type==="fragmentation:auth"){
+   try{
+    const {data:{session},error}=await supabase.auth.getSession();
+    if(error||!session?.access_token)reply({ok:false,error:"Sessão administrativa não encontrada. Entre novamente no BLAST DESIGN."});
+    else reply({ok:true,accessToken:session.access_token});
+   }catch{reply({ok:false,error:"Não foi possível validar a sessão do BLAST DESIGN."});}
+   return;
+  }
   if(message.type==="fragmentation:ready"||message.type==="fragmentation:list"){
    const project=projetoAtivoId?ler("Projetos").find(item=>item._id===projetoAtivoId):null;
    const records=ler("Engenharia de Fragmentação").filter(item=>!projetoAtivoId||item._projectId===projetoAtivoId);
