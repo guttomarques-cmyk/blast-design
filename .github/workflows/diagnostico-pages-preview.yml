@@ -1,0 +1,51 @@
+name: Diagnosticar segredo Cloudflare Pages (prévia)
+on:
+  push:
+    branches: [feature/fragmentacao-roboflow-validacao]
+    paths: ['.github/workflows/diagnostico-pages-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    if: github.ref == 'refs/heads/feature/fragmentacao-roboflow-validacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verificar presença do segredo, sem ler ou exibir valores
+        env:
+          CF_TOKEN: ${{ secrets.CF_PAGES_VALIDACAO_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          token = os.environ.get('CF_TOKEN', '').strip()
+          if not token:
+              print('::notice::Token de diagnóstico ainda não configurado. Nenhuma consulta ou alteração foi realizada.')
+              raise SystemExit(0)
+          url = 'https://api.cloudflare.com/client/v4/accounts/d66cecc7dbd02bd913c8081e71cbac04/pages/projects/blast-design'
+          request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token})
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  data = json.load(response)
+          except urllib.error.HTTPError as error:
+              print(f'::error::API Cloudflare retornou HTTP {error.code}.')
+              raise SystemExit(1)
+          except Exception:
+              print('::error::Falha na consulta segura à API Cloudflare.')
+              raise SystemExit(1)
+          if not data.get('success'):
+              print('::error::Consulta Cloudflare não autorizada ou malsucedida.')
+              raise SystemExit(1)
+          configs = (data.get('result') or {}).get('deployment_configs') or {}
+          for environment in ('preview', 'production'):
+              variables = (configs.get(environment) or {}).get('env_vars') or {}
+              info = variables.get('ROBOFLOW_API_KEY')
+              if info is None:
+                  status = 'AUSENTE'
+              elif isinstance(info, dict) and info.get('type') == 'secret_text':
+                  status = 'PRESENTE COMO SEGREDO'
+              else:
+                  status = 'PRESENTE COM TIPO DIFERENTE DE SEGREDO'
+              print(f'{environment}: {status}')
+          print('Diagnóstico somente leitura. Nenhuma configuração alterada.')
+          PY
