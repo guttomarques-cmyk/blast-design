@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111518">
+<title>Engenharia de Fragmentação | BLAST DESIGN</title>
+<style>
+:root{color-scheme:dark;--bg:#111518;--panel:#1b2327;--line:#354149;--text:#edf1f3;--muted:#9eabb2;--yellow:#f2c400}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px Inter,Arial,sans-serif}.wrap{max-width:1440px;margin:auto;padding:22px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}.brand{font-weight:900;letter-spacing:2px}.brand span{color:var(--yellow)}.kicker{color:var(--yellow);font-size:10px;letter-spacing:1.8px;font-weight:900;margin-top:16px}.intro h1{font-size:28px;margin:7px 0}.intro p{color:var(--muted);max-width:900px;line-height:1.6}.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,.75fr);gap:16px;margin-top:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}.panel h2{font-size:15px;color:var(--yellow);margin:0 0 14px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:flex;flex-direction:column;gap:6px;color:#c5cdd1;font-size:11px}.field input,.field select,.field textarea{background:#11181c;color:#fff;border:1px solid #3b474e;border-radius:7px;padding:10px;min-width:0;width:100%}.wide{grid-column:1/-1}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.btn{background:var(--yellow);color:#15191b;border:0;border-radius:7px;padding:10px 14px;font-weight:850;cursor:pointer}.btn.secondary{background:#303a40;color:#edf1f3;border:1px solid #48545c}.btn:disabled{opacity:.45;cursor:not-allowed}.hint,.notice{font-size:11px;color:var(--muted);line-height:1.6}.notice{border-left:3px solid var(--yellow);background:#29271c;padding:11px 13px;border-radius:5px;margin-top:12px}.canvas-wrap{overflow:auto;background:#0b1013;border:1px solid #46515a;border-radius:8px;min-height:230px;display:grid;place-items:center}.canvas-wrap canvas{max-width:100%;height:auto;cursor:crosshair;touch-action:pan-y}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.metric{background:#11191d;border:1px solid var(--line);padding:12px;border-radius:8px}.metric small{color:var(--muted);font-size:10px}.metric strong{display:block;font-size:19px;margin-top:7px}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.list{max-height:230px;overflow:auto}.item{display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid #303a40;font-size:11px}.status{color:#f4d34d;font-size:11px;min-height:18px}.footer{color:#748087;font-size:10px;text-align:center;margin:24px}.ai-mode{border:1px solid #536047;background:#202a24;border-radius:9px;padding:13px;margin-bottom:13px}.ai-mode strong{color:#a8e4ae}.ai-status{font-size:11px;color:#c3cdd1;line-height:1.6;margin-top:8px}@media(max-width:900px){.grid{grid-template-columns:1fr}}@media(max-width:560px){.wrap{padding:13px}.fields{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.intro h1{font-size:23px}}
+@media print{body{background:#fff;color:#111}.panel{background:#fff;color:#111;border-color:#aaa;break-inside:avoid}.btn,.actions,.top a{display:none!important}.intro p,.hint,.notice{color:#333}.grid{display:block}.canvas-wrap{background:#fff}.metric{background:#fff;color:#111;border-color:#aaa}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div class="brand">BLAST <span>DESIGN</span></div><a class="btn secondary" href="/">Voltar ao aplicativo</a></header>
+<section class="intro"><div class="kicker">ANÁLISE PÓS-DETONAÇÃO · VISÃO COMPUTACIONAL</div><h1>Engenharia de Fragmentação</h1><p>Análise automática por IA como modo principal, com revisão técnica assistida. A IA só será considerada ativa quando um modelo real estiver conectado e identificado; esta etapa mantém a medição manual disponível.</p></section>
+<div class="grid"><section>
+<div class="panel"><h2>1. Identificação da operação</h2><div class="fields">
+<label class="field">Cliente / projeto<input id="project" placeholder="Cliente ou projeto"></label>
+<label class="field">Pedreira / bancada<input id="bench" placeholder="Unidade, bancada ou frente"></label>
+<label class="field">Data da detonação<input id="date" type="date"></label>
+<label class="field">Litologia<select id="lithology"><option>Basalto</option><option>Granito</option><option>Arenito</option><option>Calcário</option><option>Gnaisse</option><option>Quartzito</option><option>Minério</option><option>Material misto</option><option>Outro / não identificado</option></select></label>
+<label class="field">Britador / equipamento<input id="crusher" placeholder="Modelo ou tipo"></label>
+<label class="field">Abertura de alimentação (cm)<input id="feed" type="number" min="0" step="any" placeholder="Informar abertura"></label>
+<label class="field">Limite superior desejado (cm)<input id="green" type="number" min="0.1" step="any" value="40"></label>
+<label class="field">Limite de atenção (cm)<input id="yellow" type="number" min="0.1" step="any" value="80"></label>
+<label class="field wide">Observações<textarea id="notes" rows="2" placeholder="Condição da pilha, umidade, ângulo das fotos, representatividade..."></textarea></label>
+</div></div>
+<div class="panel"><h2>2. Fotografias e análise</h2>
+<div class="ai-mode"><strong>IA automática · modo principal</strong><p class="hint">Detecta e segmenta cada fragmento quando o serviço de inferência estiver disponível. Resultados automáticos sempre exigem revisão técnica.</p><div class="actions"><button class="btn" id="runAI">Verificar IA e analisar fotografia</button></div><p id="aiStatus" class="ai-status" role="status">Verificando disponibilidade do modelo ao solicitar análise. A medição assistida permanece disponível.</p></div>
+<label class="field">Selecionar fotografia da pilha<input id="image" type="file" accept="image/*"></label>
+<p class="hint">Prefira imagens nítidas, com esfera no mesmo plano aproximado dos fragmentos. Evite perspectiva muito oblíqua, sombra forte e sobreposição excessiva.</p>
+<div class="canvas-wrap"><canvas id="canvas" width="900" height="500" aria-label="Imagem da pilha para medição e revisão"></canvas></div>
+<div class="actions"><button class="btn secondary" id="sphere">Medir esfera de referência</button><button class="btn secondary" id="fragment">Medição assistida</button><button class="btn secondary" id="undo">Desfazer última medição</button><button class="btn secondary" id="clear">Limpar medições</button></div>
+<p id="mode" class="status">Carregue uma imagem e escolha a análise automática ou assistida.</p>
+<div class="notice">Na medição assistida, selecione o modo e clique em duas extremidades do diâmetro aparente da esfera ou do fragmento. A IA, quando conectada, fornecerá contornos individuais para revisão.</div>
+</div>
+<div class="panel"><h2>3. Calibração</h2><div class="fields">
+<label class="field">Diâmetro real da esfera (cm)<input id="sphereCm" type="number" min="0.1" step="any" value="20"></label>
+<label class="field">Diâmetro medido na imagem (px)<input id="spherePx" type="number" min="0" step="any" placeholder="Preenchido ao medir a esfera"></label>
+</div><p id="calibration" class="hint">Aguardando medição da esfera.</p></div>
+</section>
+<aside>
+<div class="panel"><h2>4. Resultado granulométrico preliminar</h2><div class="metrics" id="metrics">
+<div class="metric"><small>Fragmentos medidos</small><strong>0</strong></div><div class="metric"><small>P50 aparente</small><strong>—</strong></div><div class="metric"><small>P80 aparente</small><strong>—</strong></div><div class="metric"><small>P90 aparente</small><strong>—</strong></div><div class="metric"><small>Xmáx observado</small><strong>—</strong></div><div class="metric"><small>Escala</small><strong>—</strong></div></div>
+<div class="legend"><span><i class="dot" style="background:#35c46a"></i>Faixa desejada</span><span><i class="dot" style="background:#f0c541"></i>Atenção</span><span><i class="dot" style="background:#f05b5b"></i>Acima do limite</span></div>
+<div class="notice">P50/P80/P90 nesta versão são percentis ponderados por área projetada aparente. Não são P80 mássicos nem resultados certificados.</div>
+</div>
+<div class="panel"><h2>5. Fragmentos identificados</h2><div id="annotations" class="list"><p class="hint">Nenhuma medição registrada.</p></div></div>
+<div class="panel"><h2>6. Salvar, exportar e emitir relatório</h2><div class="actions"><button class="btn" id="saveAnalysis">Salvar análise no projeto</button><button class="btn secondary" id="export">Exportar análise (JSON)</button><button class="btn secondary" id="print">Imprimir / salvar PDF</button></div><p class="hint">O salvamento registra calibração, parâmetros, medições e resultados no histórico do projeto. Nesta etapa, a fotografia original permanece no aparelho e deve ser preservada separadamente.</p><p id="feedback" class="status" role="status"></p></div><div class="panel"><h2>7. Histórico de análises</h2><p class="hint">Análises salvas neste projeto ou no ambiente independente.</p><div id="historyList" class="list"><p class="hint">Carregando histórico...</p></div></div>
+</aside></div>
+<div class="panel"><h2>Limitações e validação</h2><p class="hint">Fotografias representam projeções 2D e não revelam espessura, massa, fragmentos ocultos ou blocos sobrepostos. A ponderação por área não equivale à massa. Oversize depende da abertura do britador e da especificação do processo. Os limites de cor são configuráveis e não universais. A segmentação automática só será liberada após validação com imagens reais e método de referência.</p></div>
+<footer class="footer">BLAST DESIGN · Engenharia de Fragmentação · Motor independente · Versão experimental 0.2.0</footer>
+</main><script type="module" src="/src/engenharia-fragmentacao-ui.js"></script></body></html>

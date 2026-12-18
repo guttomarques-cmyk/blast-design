@@ -250,7 +250,7 @@ function marcarNavegacao(name){
  document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>b.classList.toggle("active",name?(b.dataset.module===name):b.hasAttribute("data-home")));
  const crumb=document.getElementById("breadcrumb-current");if(crumb)crumb.textContent=name||"Dashboard";
 }
-function mostrarPainel(){app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
+function mostrarPainel(){fragmentationFrame=null;app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
 function voltar(){if(projetoAtivoId){abrirAreaProjeto(projetoAtivoId);return;}if(location.hash.startsWith("#modulo=")){history.back();}else{mostrarPainel();}}
 function campo([id,label,type="text",options=[]]){
  if(type==="photos")return `<label class="app-field app-field-upload"><span>${label}</span><input name="fotos" type="file" accept="image/*" multiple><small>Até 4 fotos por cadastro. As imagens são reduzidas antes de serem armazenadas.</small></label>`;
@@ -288,7 +288,7 @@ async function carregarRegistrosSupabase(){
  const podeMigrarLegado=!legacyOwner||legacyOwner===usuarioAtual.id;
  let legadoMigradoIntegralmente=true;
 
- for(const name of [...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente"]){
+ for(const name of [...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente","Engenharia de Fragmentação"]){
   const scopedKey=key(name);
   const legacyKey="blast-design-registros-"+name;
   let localItems=[];
@@ -436,6 +436,52 @@ function ler(name){
   return items;
  }catch{return []}
 }
+
+let fragmentationFrame=null;
+let fragmentationBridgeStarted=false;
+function iniciarPonteEngenhariaFragmentacao(){
+ if(fragmentationBridgeStarted)return;
+ fragmentationBridgeStarted=true;
+ window.addEventListener("message",async event=>{
+  if(event.origin!==location.origin||!fragmentationFrame||event.source!==fragmentationFrame.contentWindow)return;
+  const message=event.data;
+  if(!message||typeof message!=="object")return;
+  const reply=(payload)=>{try{event.source.postMessage({type:"fragmentation:response",requestId:message.requestId||null,...payload},location.origin);}catch(error){console.warn("BLAST DESIGN: não foi possível responder ao módulo de fragmentação.",error);}};
+  if(message.type==="fragmentation:auth"){
+   try{
+    const {data:{session},error}=await supabase.auth.getSession();
+    if(error||!session?.access_token)reply({ok:false,error:"Sessão administrativa não encontrada. Entre novamente no BLAST DESIGN."});
+    else reply({ok:true,accessToken:session.access_token});
+   }catch{reply({ok:false,error:"Não foi possível validar a sessão do BLAST DESIGN."});}
+   return;
+  }
+  if(message.type==="fragmentation:ready"||message.type==="fragmentation:list"){
+   const project=projetoAtivoId?ler("Projetos").find(item=>item._id===projetoAtivoId):null;
+   const records=ler("Engenharia de Fragmentação").filter(item=>!projetoAtivoId||item._projectId===projetoAtivoId);
+   reply({type:"fragmentation:init",projectId:projetoAtivoId,projectName:project?.nome||"",records});
+   return;
+  }
+  if(message.type==="fragmentation:save"){
+   const incoming=message.record;
+   if(!incoming||typeof incoming!=="object"||!incoming.calibration||!incoming.analysis){reply({ok:false,error:"Registro de fragmentação incompleto."});return;}
+   try{
+    const record={...incoming,_id:incoming._id||"frag-"+Date.now()+"-"+Math.random().toString(36).slice(2)};
+    if(projetoAtivoId)record._projectId=projetoAtivoId;else delete record._projectId;
+    await salvarRegistroSupabase("Engenharia de Fragmentação",record);
+    const records=ler("Engenharia de Fragmentação");
+    const index=records.findIndex(item=>String(item._id)===String(record._id));
+    if(index>=0)records[index]=record;else records.unshift(record);
+    bdStorage.setItem(key("Engenharia de Fragmentação"),JSON.stringify(records));
+    atualizarStatusConexao("análise de fragmentação salva");
+    const syncQueued=lerFilaOffline().some(item=>item.ownerId===usuarioAtual?.id&&item.id===record._id&&item.name==="Engenharia de Fragmentação");
+    reply({ok:true,record,syncQueued,localOnly:DEMO_MODE});
+   }catch(error){
+    console.error("BLAST DESIGN: falha ao salvar análise de fragmentação.",error);
+    reply({ok:false,error:"Não foi possível salvar a análise: "+String(error?.message||error)});
+   }
+  }
+ });
+}
 function renderLista(name,items){
  const target=document.getElementById("registros");if(!target)return;
  target.innerHTML=items.length?`<div class="app-table-wrap"><table class="app-table app-record-table" aria-label="Registros de ${esc(name)}"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id"&&k!=="_projectId");return `<tr ${name==="Projetos"?`data-open-project="${esc(x._id)}" class="bd-project-row"`:""}><td data-label="Registro"><span class="app-record-index">${String(i+1).padStart(2,"0")}</span></td><td data-label="Resumo"><strong>${esc(fields.slice(0,3).map(([k,v])=>typeof v==="object"?"":v).filter(Boolean).join(" • ")||"Registro sem resumo")}</strong></td><td data-label="Ação"><button class="app-btn secondary" data-delete="${esc(x._id||i)}">Excluir</button></td></tr>`}).join("")}</tbody></table></div>`:`<div class="app-empty"><strong>Nenhum registro cadastrado</strong><span>Os itens adicionados neste módulo aparecerão aqui.</span></div>`;
@@ -443,11 +489,12 @@ function renderLista(name,items){
  target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=async()=>{b.disabled=true;try{await excluirRegistroSupabase(b.dataset.delete,name);const data=ler(name);const idx=data.findIndex(x=>x._id===b.dataset.delete);if(idx>=0)data.splice(idx,1);bdStorage.setItem(key(name),JSON.stringify(data));renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();}catch(err){alert("Não foi possível excluir no Supabase: "+err.message);b.disabled=false;}};});
 }
 function abrirAreaProjeto(id,atualizarHistorico=true){
+ fragmentationFrame=null;
  const p=ler("Projetos").find(x=>x._id===id);if(!p){alert("Projeto não encontrado.");return;}
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
@@ -528,11 +575,21 @@ async function gerarRelatorioTecnicoCompleto(config={}){
 }
 
 function abrirModulo(name, atualizarHistorico=true){
+ fragmentationFrame=null;
  if(name==="Carregamento")name="Croqui de Perfuração";
  if(name==="Perfuração"){voltar();return;}
  if(name==="Projetos")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
   marcarNavegacao(name);
+ if(name==="Engenharia de Fragmentação"){
+  painel.hidden=true;
+  const projeto=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;
+  const titulo=projeto?.nome?esc(projeto.nome):"Análise independente por operação";
+  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ANÁLISE PÓS-DETONAÇÃO · VISÃO COMPUTACIONAL</span><h1>Engenharia de Fragmentação</h1><p>${titulo} · IA automática com revisão assistida.</p></div><button class="app-btn secondary" id="fragmentation-back">← ${projetoAtivoId?"Voltar ao projeto":"Painel principal"}</button></div><div class="app-panel" style="padding:0;overflow:hidden"><iframe id="fragmentation-frame" title="Engenharia de Fragmentação" src="/fragmentacao.html" style="display:block;width:100%;height:calc(100vh - 190px);min-height:850px;border:0;background:#111518" loading="eager" referrerpolicy="same-origin"></iframe></div></section>`;
+  document.getElementById("fragmentation-back").onclick=voltar;
+  fragmentationFrame=app.querySelector("#fragmentation-frame");
+  window.scrollTo(0,0);return;
+ }
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
  if(name==="Engenharia Inteligente"){painel.hidden=true;iniciarEngenharia({app,voltar,registros:ler("Engenharia Inteligente"),fontes:{bancadas:registrosDoProjeto("Bancadas"),perfuracao:registrosDoProjeto("Perfuração"),qualidade:registrosDoProjeto("Controle de Qualidade da Perfuração"),posDetonacao:registrosDoProjeto("Pós-Detonação"),custos:registrosDoProjeto("Gestão de Custos"),sismografia:registrosDoProjeto("Sismografia")},biblioteca:ler("Biblioteca Engenharia"),projectId:projetoAtivoId,salvarItemBiblioteca:salvarItemBibliotecaEngenharia,arquivarItemBiblioteca:arquivarItemBibliotecaEngenharia,salvarRegistro:async data=>{await salvarRegistroSupabase("Engenharia Inteligente",data);const items=ler("Engenharia Inteligente");items.push(data);bdStorage.setItem(key("Engenharia Inteligente"),JSON.stringify(items));atualizarStatusConexao();}});window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
@@ -625,6 +682,7 @@ function iniciarInterface(){
  adicionarControleSessao();
  if(interfaceIniciada)return;
  interfaceIniciada=true;
+ iniciarPonteEngenhariaFragmentacao();
  if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
  window.addEventListener("online",()=>{atualizarStatusConexao();sincronizarFilaOffline();});
  window.addEventListener("offline",()=>atualizarStatusConexao());
@@ -650,13 +708,13 @@ function iniciarInterface(){
   const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
   if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
   else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
-  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Relatórios")) abrirModulo(modulo,false);
+  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Engenharia de Fragmentação" || modulo==="Relatórios")) abrirModulo(modulo,false);
   else {projetoAtivoId=null;mostrarPainel();}
  });
  const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
- else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Engenharia Inteligente" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+ else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Engenharia Inteligente" || moduloInicial==="Engenharia de Fragmentação" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
 }
 function mostrarPortalCliente(){
  document.body.classList.add("bd-client-only");
