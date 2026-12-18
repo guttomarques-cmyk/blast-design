@@ -1,4 +1,4 @@
-const CACHE_NAME = "blast-design-pwa-v3";
+const CACHE_NAME = "blast-design-pwa-v4";
 const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -40,6 +40,10 @@ self.addEventListener("fetch", event => {
       const cached = await cache.match(request);
       if (cached) return cached;
       if (request.mode === "navigate") {
+        // Nunca renderizar o shell autenticado do aplicativo dentro de um iframe.
+        if (request.destination === "iframe") {
+          return new Response("Módulo indisponível offline. Reconecte-se à internet e tente novamente.", {status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+        }
         return (await cache.match("/")) || new Response("BLAST DESIGN indisponível offline. Conecte-se à internet para continuar.", {status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
       }
       throw error;
