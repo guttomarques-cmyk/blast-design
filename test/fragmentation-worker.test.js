@@ -56,7 +56,7 @@ test("segment sends private key only to fixed SAM3 endpoint and parses real API 
   const upstream=calls[2];
   assert.equal(upstream.url,"https://serverless.roboflow.com/sam3/concept_segment");
   assert.equal(upstream.options.headers.Authorization,"Bearer fixture-key");
-  assert.equal(upstream.options.redirect,"error");
+  assert.equal(upstream.options.redirect,"manual");
   const body=JSON.parse(upstream.options.body);
   assert.equal(body.model_id,"sam3/sam3_final");
   assert.equal(body.format,"polygon");
@@ -70,5 +70,36 @@ test("missing secret blocks inference; rejected key does not leak upstream body"
   assert.equal(response.status,502);
   const data=await response.json();
   assert.match(data.error,/401/);
+  assert.equal(JSON.stringify(data).includes("fixture-key"),false);
+});
+
+
+test("Roboflow redirects are rejected without forwarding credentials or exposing location", async t => {
+  const calls = mockFetch(t,()=>new Response(null,{status:307,headers:{location:"https://unexpected.example/fixture-key"}}));
+  const response=await worker.fetch(photoRequest(),{ROBOFLOW_API_KEY:"fixture-key"});
+  assert.equal(response.status,502);
+  const data=await response.json();
+  assert.equal(data.code,"UPSTREAM_REDIRECT");
+  assert.equal(calls.length,3);
+  assert.equal(calls[2].options.redirect,"manual");
+  assert.equal(JSON.stringify(data).includes("fixture-key"),false);
+  assert.equal(JSON.stringify(data).includes("unexpected.example"),false);
+});
+
+test("Roboflow network failure is sanitized", async t => {
+  mockFetch(t,()=>{throw new TypeError("fixture-key");});
+  const response=await worker.fetch(photoRequest(),{ROBOFLOW_API_KEY:"fixture-key"});
+  assert.equal(response.status,502);
+  const data=await response.json();
+  assert.equal(data.code,"UPSTREAM_CONNECTION");
+  assert.equal(JSON.stringify(data).includes("fixture-key"),false);
+});
+
+test("Roboflow timeout is reported separately", async t => {
+  mockFetch(t,()=>{throw new DOMException("fixture-key","TimeoutError");});
+  const response=await worker.fetch(photoRequest(),{ROBOFLOW_API_KEY:"fixture-key"});
+  assert.equal(response.status,504);
+  const data=await response.json();
+  assert.equal(data.code,"UPSTREAM_TIMEOUT");
   assert.equal(JSON.stringify(data).includes("fixture-key"),false);
 });
