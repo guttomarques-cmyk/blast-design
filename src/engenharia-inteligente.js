@@ -1,3 +1,4 @@
+import { fragmentationEvidence, recordedAnalyses, selectRecordedAnalyses } from "./engenharia-integracao.js";
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
 import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
@@ -74,6 +75,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={};
  let biblioteca=Array.isArray(bibliotecaInicial)?bibliotecaInicial:[];
  const historico=Array.isArray(registros)?registros:[];
+ const evidenciasFragmentacao=fragmentationEvidence(fontes.fragmentacao,projectId);
+ const analisesRegistradas=recordedAnalyses(historico,projectId);
  const fontesOperacionais={
   bancadas:Array.isArray(fontes.bancadas)?fontes.bancadas:[],
   perfuracao:Array.isArray(fontes.perfuracao)?fontes.perfuracao:[],
@@ -83,6 +86,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   sismografia:Array.isArray(fontes.sismografia)?fontes.sismografia:[]
  };
  const fontesSelecionadas={};
+ const indicesFontes={};
  const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||""].filter(Boolean).join(" · ");
  const opcoesFonte=(tipo)=>fontesOperacionais[tipo].map((item,index)=>'<option value="'+index+'">'+esc(labelFonte(item,tipo))+'</option>').join("");
  const itensBiblioteca=()=>visibleLibraryEntries(biblioteca,projectId);
@@ -167,6 +171,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <section class="ei-panel"><h2>Comparação com cenário alternativo</h2><p>Preencha somente valores de uma alternativa já estudada ou orçada. Os valores do cenário atual são consultados no módulo Gestão de Custos, sem novo lançamento nesta tela.</p><div class="ei-form-grid">
      ${field("cenarioNome","Identificação do cenário alternativo")}${field("altCustoPerfuracao","Perfuração — alternativa (R$)","number")}${field("altCustoBits","Bits / ferramentas — alternativa (R$)","number")}${field("altCustoInsumos","Explosivos e outros custos diretos — alternativa (R$)","number")}${field("altCustoCarregamento","Carregamento — alternativa (R$)","number")}${field("altCustoTransporte","Transporte — alternativa (R$)","number")}${field("altCustoBritagem","Britagem / processamento — alternativa (R$)","number")}${field("altCustoRetrabalho","Matacões / retrabalho — alternativa (R$)","number")}${field("altOutrosCustos","Outros custos — alternativa (R$)","number")}${field("altProducao","Toneladas correspondentes (t)","number")}
     </div><div id="ei-cost-preview" class="ei-result-grid"></div><div id="ei-scenario-preview" class="ei-result-grid"></div></section>
+    <section class="ei-panel"><h2>Registros técnicos comparados</h2><p>Selecione análises já cadastradas da bancada em operação. Os valores são históricos, não constituem recomendação nem comparação de segurança. Custos incompletos não são exibidos como custo total.</p><div class="ei-form-grid">
+     ${[1,2,3].map(i=>`<label class="ei-field"><span>Registro ${i}</span><select name="comparacaoRegistro${i}"><option value="">Não selecionar</option>${analisesRegistradas.map(r=>`<option value="${esc(r.id)}">${esc([r.bench,r.label,r.date].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`).join("")}
+    </div><div id="ei-comparacao-registros" aria-live="polite"></div></section>
+    <section class="ei-panel"><h2>Evidência fotográfica de fragmentação</h2><p>Vincule uma fotografia analisada no projeto. Os percentis aparentes não substituem os percentis mássicos do formulário; não há combinação automática de fotografias.</p><label class="ei-field"><span>Análise registrada</span><select name="evidenciaFragmentacao"><option value="">Sem vínculo</option>${evidenciasFragmentacao.map(r=>`<option value="${esc(r.key)}">${esc([r.bench,r.date,r.imageName||"Foto "+(r.photoIndex+1)].join(" · "))}</option>`).join("")}</select></label><div id="ei-evidencia-fragmentacao" aria-live="polite"></div></section>
     <section class="ei-panel"><h2>Memória técnica e referências</h2><p>Documente os critérios e as fontes que sustentam a avaliação.</p><div class="ei-form-grid">
      ${select("modelos","Biblioteca de modelos",["Langefors–Kihlström","Ash","Kuz-Ram","Avaliação geomecânica complementar","Comparação de modelos"])}${select("fonteDados","Origem predominante dos dados",["Medições de campo","Mapeamento geológico","Sondagens / testemunhos","Histórico operacional","Dados do cliente","Múltiplas fontes"])}${select("confianca","Qualidade dos dados",["Alta — medidos e rastreáveis","Média — parcialmente estimados","Baixa — preliminares","Ainda não avaliada"])}${area("referencias","Referências, normas e documentos aplicáveis","Informe norma, edição, documento técnico e critérios internos utilizados.")}${area("premissas","Premissas, limitações e incertezas","Registre hipóteses e informações que precisam ser verificadas.")}
     </div></section>
@@ -183,7 +191,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
   const reuse=app.querySelector("#ei-reuse");
-  reuse?.addEventListener("change",()=>{const item=historico[Number(reuse.value)];if(!item)return;for(const [name,value] of Object.entries(item)){const control=form.elements.namedItem(name);if(control&&typeof value!=="object"&&value!==null)control.value=String(value);}draftData=Object.fromEntries(new FormData(form).entries());updateCosts();});
+  reuse?.addEventListener("change",()=>{if(reuse.value==="")return;const item=historico[Number(reuse.value)];if(!item)return;for(const [name,value] of Object.entries(item)){const control=form.elements.namedItem(name);if(control&&typeof value!=="object"&&value!==null)control.value=String(value);}draftData=Object.fromEntries(new FormData(form).entries());updateCosts();});
   const sourceStatus=app.querySelector("#ei-source-status");
    const sourceSummary=app.querySelector("#ei-source-summary");
    const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
@@ -233,10 +241,12 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   };
   for(const tipo of Object.keys(mapasFontes)){
    const control=app.querySelector("#ei-source-"+tipo);
+   if(control&&indicesFontes[tipo]!==undefined)control.value=indicesFontes[tipo];
    control?.addEventListener("change",()=>{
     const index=control.value;
-    if(index===""){delete fontesSelecionadas[tipo];if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os dados deixam de ser considerados como fonte selecionada.";atualizarResumoFontes();return;}
+    if(index===""){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os dados deixam de ser considerados como fonte selecionada.";atualizarResumoFontes();return;}
     const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
+    indicesFontes[tipo]=index;
     fontesSelecionadas[tipo]={id:item._id||null,modulo:nomesModulosFonte[tipo],identificacao:labelFonte(item,tipo)};
     aplicarCamposFonte(item,mapasFontes[tipo]);
     draftData=Object.fromEntries(new FormData(form).entries());
@@ -244,6 +254,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     updateCosts();
    });
   }
+  atualizarResumoFontes();
   const libraryStatus=app.querySelector("#ei-library-status");
   const profileFieldLabels={litologia:"Tipo de rocha",maciço:"Condição predominante do maciço",alteracao:"Grau de alteração",agua:"Condição de água",estrutura:"Estruturas geológicas observadas",dureza:"Dureza estimada / classificada",descricao:"Descrição geológica e observações de campo",altura:"Altura da bancada (m)",extensao:"Extensão da frente (m)",largura:"Largura / profundidade da praça (m)",orientacaoFace:"Orientação predominante da face",condicaoFace:"Condição da face",condicaoCrista:"Condição da crista",faceLivre:"Condição da face livre",profundidade:"Profundidade média dos furos (m)",diametro:"Diâmetro de perfuração existente",malhaAtual:"Malha atual (descrição)",equipamento:"Perfuratriz / equipamento",bitAtual:"Bit atual — fabricante e modelo",metodoFuracao:"Método de perfuração",condicaoFuracao:"Condição da furação",vidaBit:"Vida útil observada do bit (m ou furos)",descontinuidades:"Descontinuidades / orientação / espaçamento",numeroFogos:"Quantidade de desmontes anteriores comparáveis",toneladas:"Produção / massa de referência (t)",matacoes:"Ocorrência de matacões / retrabalho",finos:"Ocorrência de finos excessivos",uniformidade:"Avaliação da uniformidade",origemHistorico:"Origem dos dados históricos",historico:"Histórico de resultados, medições e evidências",custoPerfuracao:"Custo de perfuração (R$)",custoBits:"Custo de bits / ferramentas (R$)",custoInsumos:"Outros custos diretos de desmonte (R$)",custoCarregamento:"Carregamento (R$)",custoTransporte:"Transporte (R$)",custoBritagem:"Britagem / processamento (R$)",custoRetrabalho:"Matacões / retrabalho (R$)",outrosCustos:"Outros custos (R$)",producaoCusto:"Toneladas correspondentes aos custos (t)",metaVariacao:"Limite de variação de custo desejado (%)",premissasCustos:"Premissas econômicas",objetivo:"Objetivo principal"};
   const profileNumericFields=new Set(["altura","extensao","largura","profundidade","vidaBit","numeroFogos","toneladas","custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos","producaoCusto","metaVariacao"]);
@@ -340,8 +351,16 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   };
   const modelStatus=app.querySelector("#ei-model-status");
   modelStatus.innerHTML=ENGINEERING_MODELS.map(model=>`<div class="ei-model-row"><span><strong>${esc(model.name)}</strong><br><small>${esc(model.domain)}</small></span><b class="ei-warn">Não implementado</b></div>`).join("");
+  const registrosComparados=data=>selectRecordedAnalyses(analisesRegistradas,[data.comparacaoRegistro1,data.comparacaoRegistro2,data.comparacaoRegistro3]);
+  const evidenciaSelecionada=data=>evidenciasFragmentacao.find(r=>r.key===data.evidenciaFragmentacao)||null;
+  const renderComparacao=rows=>rows.length?'<p>Valores individuais em ordem de seleção, sem ranking. Confira período, critérios de apuração e condições de cada registro.</p>'+rows.map(r=>`<div class="ei-quality-item"><div><strong>${esc(r.label)}</strong><br>${esc(r.bench||"Bancada não informada")} · ${esc(r.lithology||"Litologia não informada")}<br><small>ID: ${esc(r.id)} · ${esc(r.date||"Data não informada")}<br>Base de custos: ${esc(r.basis||"Não informada")}</small></div><div>${r.costPerTon===null?"R$/t indisponível":money(r.costPerTon)+"/t"}<br>${r.tons===null?"Massa pendente":number(r.tons)+" t"}</div></div>`).join(""):'<p>Nenhum registro selecionado. Cadastre e salve uma análise em Bancada em Operação com a identificação da malha no projeto atual.</p>';
+  const renderEvidencia=r=>r?`<p><strong>${esc(r.bench||"Bancada não identificada")} · ${esc(r.date||"Data não informada")}</strong> · ${esc(r.imageName||"Fotografia")} · ${r.count} fragmentos<br>ID: ${esc(r.recordId)} / foto ${r.photoIndex+1} · versão ${esc(r.engineVersion||"Não informada")}<br>${["P20","P50","P80","P90"].map((p,i)=>p+": "+number(r.percentilesCm[i])+" cm").join(" · ")}<br>${esc(r.basis)} ${esc(r.status)}. Confira se a evidência corresponde à bancada e à data da análise.</p>`:'<p>Nenhuma fotografia vinculada. Salve uma análise de fragmentação no projeto atual para disponibilizá-la aqui.</p>';
   const updateCosts=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
+   app.querySelector("#ei-comparacao-registros").innerHTML=renderComparacao(registrosComparados(data));
+   app.querySelector("#ei-evidencia-fragmentacao").innerHTML=renderEvidencia(evidenciaSelecionada(data));
+   const errors=validateNumericInputs(data);
+   if(errors.length){costArea.textContent="Revise os campos numéricos.";scenarioArea.textContent="";return;}
    const economics=calculateEconomics(data);
    const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
    updateEngineeringReadiness();
@@ -351,6 +370,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
   };
   form.querySelectorAll("input,select,textarea").forEach(el=>{el.addEventListener("input",updateCosts);el.addEventListener("change",updateCosts);});
+  form.addEventListener("reset",()=>{for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];const control=app.querySelector("#ei-source-"+tipo);if(control)control.value="";}atualizarResumoFontes();if(sourceStatus)sourceStatus.textContent="Vínculos removidos.";setTimeout(()=>{if(form.isConnected)updateCosts();},0);});
   updateCosts();
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -387,7 +407,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    ];
    const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
    const documentControl=createDocumentControl(data,new Date().toISOString());
-   const report={...data,controleDocumental:documentControl,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:documentControl.createdAt,custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
+   const report={...data,comparacaoRegistros:registrosComparados(data),evidenciaFragmentacaoVinculada:evidenciaSelecionada(data),_projectId:projectId||null,controleDocumental:documentControl,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:documentControl.createdAt,custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
    ultimoRelatorio=report;
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
@@ -432,6 +452,8 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      ${integracaoDados.historicoEconomico.comparableGroups.length?integracaoDados.historicoEconomico.comparableGroups.map(group=>'<div class="ei-quality-item"><strong>Base coincidente · '+esc(group.basis.period)+' · '+esc(group.basis.scope)+'</strong><span>'+group.records.length+' registros</span></div><ul>'+group.records.map(record=>'<li>'+esc(record.bancada||'Bancada não identificada')+': '+money(record.costPerTon)+'/t ('+number(record.tons)+' t)</li>').join('')+'</ul>').join(''):'<p>Não há dois ou mais lançamentos completos com período, projeto e critério de apuração coincidentes.</p>'}
      <p><strong>Ressalvas:</strong> ${integracaoDados.historicoEconomico.warnings.map(esc).join(' ')}</p>
 <h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
+    <h3>Registros técnicos comparados</h3>${renderComparacao(report.comparacaoRegistros)}
+    <h3>Evidência fotográfica de fragmentação</h3>${renderEvidencia(report.evidenciaFragmentacaoVinculada)}
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
     <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
    out.scrollIntoView({behavior:"smooth",block:"start"});
