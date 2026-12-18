@@ -78,7 +78,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  const evidenciasFragmentacao=fragmentationEvidence(fontes.fragmentacao,projectId);
  const analisesRegistradas=recordedAnalyses(historico,projectId);
  const fontesOperacionais={
-  bancadas:Array.isArray(fontes.bancadas)?fontes.bancadas:[],
+  bancada:Array.isArray(fontes.bancadas)?fontes.bancadas:[],
   perfuracao:Array.isArray(fontes.perfuracao)?fontes.perfuracao:[],
   qualidade:Array.isArray(fontes.qualidade)?fontes.qualidade:[],
   posDetonacao:Array.isArray(fontes.posDetonacao)?fontes.posDetonacao:[],
@@ -108,7 +108,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    </div></section>
    <div class="ei-panel ei-no-print"><h2>Cadastro inteligente</h2><p>Recupere dados de uma análise anterior para evitar digitar novamente. Os campos carregados podem ser revisados e alterados antes de gerar uma nova análise.</p><div class="ei-form-grid"><label class="ei-field ei-wide"><span>Reaproveitar dados de análise anterior</span><select id="ei-reuse"><option value="">Começar um cadastro novo</option>${historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise") } · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("")}</select></label></div></div>
    <section class="ei-panel ei-no-print"><h2>Dados já cadastrados</h2><p>Vincule os registros existentes. A Engenharia consulta esses dados como referência; a origem continua sendo o módulo responsável. Não é necessário recadastrar as mesmas informações.</p><div class="ei-form-grid">
-    <label class="ei-field"><span>Bancada caracterizada</span><select id="ei-source-bancada"><option value="">Não vincular</option>${opcoesFonte("bancadas")}</select></label>
+    <label class="ei-field"><span>Bancada caracterizada</span><select id="ei-source-bancada"><option value="">Não vincular</option>${opcoesFonte("bancada")}</select></label>
     <label class="ei-field"><span>Registro de perfuração</span><select id="ei-source-perfuracao"><option value="">Não vincular</option>${opcoesFonte("perfuracao")}</select></label>
     <label class="ei-field"><span>Inspeção de qualidade</span><select id="ei-source-qualidade"><option value="">Não vincular</option>${opcoesFonte("qualidade")}</select></label>
     <label class="ei-field"><span>Resultado pós-detonação</span><select id="ei-source-posDetonacao"><option value="">Não vincular</option>${opcoesFonte("posDetonacao")}</select></label>
@@ -236,7 +236,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao),
      historicoEconomico:summarizeEconomicHistory(fontesOperacionais.custos),
      historicoEventos:summarizeOperationalEventHistory({postDetonation:fontesOperacionais.posDetonacao,drilling:fontesOperacionais.perfuracao,drillingQuality:fontesOperacionais.qualidade,vibration:fontesOperacionais.sismografia,costs:fontesOperacionais.custos}),
-      historicoGeologico:summarizeGeologicalHistory(fontesOperacionais.bancadas)
+      historicoGeologico:summarizeGeologicalHistory(fontesOperacionais.bancada)
    };
   };
   for(const tipo of Object.keys(mapasFontes)){

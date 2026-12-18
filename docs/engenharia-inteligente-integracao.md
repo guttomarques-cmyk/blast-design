@@ -7,7 +7,7 @@ A estrutura existente já contém modos Simplificado/Avançado, Embocamento/Banc
 - Comparação documental de até três análises salvas no modo Bancada em Operação, identificadas pela referência de malha/croqui declarada, sem classificação ou recomendação. Custos individuais em R$/t só quando todas as categorias são explícitas, massa é positiva e existe uma premissa econômica; não implica comparabilidade de períodos ou custos reais confirmados.
 - Evidência fotográfica selecionável de registros de fragmentação do projeto ativo; percentis P20/P50/P80/P90 em cm por área projetada aparente e por foto, sem misturar com D10/D50/D80 mássicos nem inventar dados faltantes. Exibe identificação, data, contagem e versão.
 - Os vínculos escolhidos são incluídos como snapshots compactos no registro e no relatório existente.
-- Seleção de fontes preservada na troca de modo, correção de seleção vazia do histórico e tratamento de erros numéricos na prévia.
+- Correção da chave interna de seleção de Bancadas; seleção de fontes preservada na troca de modo, correção de seleção vazia do histórico e tratamento de erros numéricos na prévia.
 - Nenhuma mudança de esquema no Supabase, de autenticação, de interface dos outros módulos ou de configuração Cloudflare.
 
 ## Testes de aceitação manual (pendentes)
