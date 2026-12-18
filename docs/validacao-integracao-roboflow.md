@@ -16,3 +16,7 @@ Referências oficiais:
 - https://docs.roboflow.com/guides/run-model-serverless-api
 - https://developers.cloudflare.com/pages/functions/bindings/
 - https://developers.cloudflare.com/workers/static-assets/binding/
+
+## 18/12/2026 — nova validação da prévia
+
+O usuário apresentou a tela de Variáveis e segredos com valor criptografado após o cadastro no ambiente de prévia. Solicita-se nova implantação desta branch para carregar a configuração de runtime. O nome completo, o binding em execução e a inferência real ainda precisam de confirmação. Nenhuma alteração de código funcional ou publicação na main é realizada nesta revisão.
