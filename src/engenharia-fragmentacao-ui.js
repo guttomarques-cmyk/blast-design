@@ -14,6 +14,65 @@ photoInput.parentElement.firstChild.textContent = "Adicionar fotografias da pilh
 const photoControls = document.createElement("div");
 photoControls.innerHTML = '<label class="field">Fotografia em revisão<select id="photoSelect"></select></label><div class="actions"><button class="btn secondary" id="removePhoto" type="button">Remover foto selecionada</button><label class="hint"><input id="fillColors" type="checkbox" checked> Preencher contornos com cor</label></div><p class="hint" id="photoSummary" role="status"></p><label class="field">Tipo de fotografia<select id="photoKind"><option value="amostra">Amostra / detalhe</option><option value="panoramica">Panorâmica / documentação</option></select></label>';
 photoInput.parentElement.after(photoControls);
+
+/* Zoom exclusivamente visual: o canvas mantém a geometria interna e as
+ * medições continuam em coordenadas do canvas (pointFromEvent). */
+const zoomViewport = canvas.parentElement;
+const zoomToolbar = document.createElement("div");
+zoomToolbar.className = "actions";
+zoomToolbar.style.marginBottom = "9px";
+zoomToolbar.innerHTML = '<button type="button" class="btn secondary" id="zoomOut" aria-label="Diminuir zoom">−</button><button type="button" class="btn secondary" id="zoomIn" aria-label="Aumentar zoom">+ Zoom</button><button type="button" class="btn secondary" id="zoomReset">Ajustar foto</button><span class="hint" id="zoomLevel" role="status">100%</span>';
+zoomViewport.before(zoomToolbar);
+zoomToolbar.prepend($("sphere"));
+const zoomHint = document.createElement("p");
+zoomHint.className = "hint";
+zoomHint.textContent = "Amplie a foto e deslize para localizar a esfera. O zoom não altera os pixels registrados na medição.";
+zoomToolbar.after(zoomHint);
+zoomViewport.style.minWidth = "0";
+zoomViewport.style.maxWidth = "100%";
+let photoZoom = 1;
+const zoomSteps = [1, 1.5, 2, 3, 4];
+function setPhotoZoom(next, recenter = true) {
+  const oldRect = canvas.getBoundingClientRect();
+  const viewportRect = zoomViewport.getBoundingClientRect();
+  const centerX = Math.max(0, Math.min(1, (viewportRect.left + zoomViewport.clientWidth / 2 - oldRect.left) / (oldRect.width || 1)));
+  const centerY = Math.max(0, Math.min(1, (viewportRect.top + zoomViewport.clientHeight / 2 - oldRect.top) / (oldRect.height || 1)));
+  photoZoom = next;
+  if (next === 1) {
+    zoomViewport.style.display = "";
+    zoomViewport.style.maxHeight = "";
+    zoomViewport.style.minHeight = "";
+    canvas.style.width = "";
+    canvas.style.maxWidth = "";
+    canvas.style.touchAction = "";
+    zoomViewport.scrollLeft = 0;
+    zoomViewport.scrollTop = 0;
+  } else {
+    zoomViewport.style.display = "block";
+    zoomViewport.style.maxHeight = "65vh";
+    zoomViewport.style.minHeight = "0";
+    canvas.style.maxWidth = "none";
+    canvas.style.width = (next * 100) + "%";
+    canvas.style.touchAction = "pan-x pan-y";
+    if (recenter) {
+      const rect = canvas.getBoundingClientRect();
+      const anchor = firstPoint || annotations.find(item => item.kind === "sphere");
+      const x = anchor ? (anchor.x ?? anchor.midX) / canvas.width : centerX;
+      const y = anchor ? (anchor.y ?? anchor.midY) / canvas.height : centerY;
+      zoomViewport.scrollLeft = x * rect.width - zoomViewport.clientWidth / 2;
+      zoomViewport.scrollTop = y * rect.height - zoomViewport.clientHeight / 2;
+    }
+  }
+  $("zoomLevel").textContent = (next * 100) + "%";
+  $("zoomOut").disabled = !image || next === zoomSteps[0];
+  $("zoomIn").disabled = !image || next === zoomSteps[zoomSteps.length - 1];
+  $("zoomReset").disabled = !image || next === 1;
+}
+$("zoomOut").onclick = () => setPhotoZoom(zoomSteps[Math.max(0, zoomSteps.indexOf(photoZoom) - 1)]);
+$("zoomIn").onclick = () => setPhotoZoom(zoomSteps[Math.min(zoomSteps.length - 1, zoomSteps.indexOf(photoZoom) + 1)]);
+$("zoomReset").onclick = () => setPhotoZoom(1);
+setPhotoZoom(1, false);
+
 const report = document.createElement("section");
 report.id = "multiPhotoReport";
 document.body.append(report);
@@ -49,6 +108,7 @@ function activatePhoto(index) {
   $("photoKind").value = p?.kind || "amostra";
   $("aiStatus").textContent = p?.aiStatus || "Selecione uma fotografia.";
   mode = null; firstPoint = null; $("mode").textContent = "Selecione a medição ou a análise automática desta fotografia.";
+  setPhotoZoom(1, false);
   refreshPhotoControls(); update();
 }
 $("photoSelect").onchange = () => { if (busy || loadingPhotos) return; const n = Number($("photoSelect").value); snapshotPhoto(); activatePhoto(n); };
