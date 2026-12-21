@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { bindDemoInviteCreate } from "./demo-invite-create.js";
 
 const $ = (s,root=document) => root.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -59,8 +60,8 @@ function openAdminPanel(){
   <button class="bd-demo-close" type="button" aria-label="Fechar">×</button>
   <div class="bd-demo-kicker">GESTÃO DE ACESSOS</div><h2 id="bd-demo-title">Convites de demonstração</h2>
   <p>Crie um link temporário para apresentar o BLAST DESIGN sem cadastrar um cliente.</p>
-  <form id="bd-demo-create"><label>Duração do acesso<select name="duration"><option value="10">10 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option></select></label><button class="bd-demo-button" type="submit">＋ Gerar convite</button></form>
-  <div id="bd-demo-created" hidden></div>
+  <form id="bd-demo-create"><label>Duração do acesso<select name="duration"><option value="10">10 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option></select></label><button id="bd-demo-generate" class="bd-demo-button" type="button">＋ Gerar convite</button></form>
+  <div id="bd-demo-created" role="status" aria-live="polite" hidden></div>
   <div class="bd-demo-list-head"><strong>Convites recentes</strong><button type="button" id="bd-demo-refresh">Atualizar</button></div>
   <div id="bd-demo-list"><p class="muted">Carregando convites...</p></div>
   <small class="bd-demo-note">O tempo começa no primeiro acesso. Cada convite pode ser usado em uma demonstração por vez; o link é individual e pode ser cancelado.</small>
@@ -79,17 +80,38 @@ function openAdminPanel(){
   list.querySelectorAll("[data-revoke]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await supabase.rpc("bd_revoke_demo_invite",{p_invite_id:b.dataset.revoke});if(error){b.disabled=false;alert(error.message);return;}await refresh();});
  }
  $("#bd-demo-refresh",modal).onclick=refresh;
- $("#bd-demo-create",modal).onsubmit=async e=>{
-  e.preventDefault();const button=$("button[type=submit]",e.currentTarget);button.disabled=true;button.textContent="Gerando...";
-  const duration=Number(new FormData(e.currentTarget).get("duration"));
-  const {data,error}=await supabase.rpc("bd_create_demo_invite",{p_duration_minutes:duration});
-  button.disabled=false;button.textContent="＋ Gerar convite";
-  if(error){created.hidden=false;created.innerHTML='<p class="error">Não foi possível criar. Confirme se a migração foi executada e se seu perfil é administrador.</p>';return;}
-  const url=new URL(location.pathname,location.origin);url.searchParams.set("demo",data.token);
-  created.hidden=false;created.innerHTML=`<div class="bd-demo-created-card"><b>Convite criado · ${duration} minutos</b><input readonly value="${esc(url.href)}" aria-label="Link do convite"><div><button type="button" id="bd-demo-copy" class="bd-demo-button">Copiar link</button><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conheça o BLAST DESIGN por este acesso demonstrativo: "+url.href)}">Enviar pelo WhatsApp ↗</a></div></div>`;
-  $("#bd-demo-copy",created).onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$("#bd-demo-copy",created).textContent="Link copiado!";}catch{$("input",created).select();document.execCommand("copy");$("#bd-demo-copy",created).textContent="Link copiado!";}};
-  await refresh();
- };
+ const form=$("#bd-demo-create",modal),generate=$("#bd-demo-generate",modal);
+ bindDemoInviteCreate({
+  form,button:generate,
+  requestInvite:(duration,signal)=>supabase.rpc("bd_create_demo_invite",{p_duration_minutes:duration}).abortSignal(signal),
+  onPending:()=>{
+   generate.textContent="Gerando...";
+   created.hidden=false;
+   created.textContent="Gerando convite. Aguarde a confirmação do servidor...";
+  },
+  onSuccess:(data,duration)=>{
+   const url=new URL(location.pathname,location.origin);url.searchParams.set("demo",data.token);
+   created.hidden=false;
+   created.innerHTML=`<div class="bd-demo-created-card"><b>Convite criado · ${duration} minutos</b><input readonly value="${esc(url.href)}" aria-label="Link do convite"><div><button type="button" id="bd-demo-copy" class="bd-demo-button">Copiar link</button><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conheça o BLAST DESIGN por este acesso demonstrativo: "+url.href)}">Enviar pelo WhatsApp ↗</a></div></div>`;
+   generate.textContent="＋ Gerar convite";
+   $("#bd-demo-copy",created).onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$("#bd-demo-copy",created).textContent="Link copiado!";}catch{$("input",created).select();document.execCommand("copy");$("#bd-demo-copy",created).textContent="Link copiado!";}};
+   refresh().catch(()=>{list.textContent="Convite criado, mas a lista não pôde ser atualizada. Use Atualizar.";});
+  },
+  onFailure:error=>{
+   generate.textContent="＋ Gerar convite";
+   created.hidden=false;
+   const message=document.createElement("p");message.className="error";
+   const code=String(error?.code||"").replace(/[^a-zA-Z0-9_]/g,"").slice(0,40);
+   message.textContent=code==="demo_timeout"
+    ?"O servidor não confirmou a criação a tempo. Atualize os convites recentes antes de tentar novamente."
+    :code==="42501"||code==="PGRST301"
+    ?"Não foi possível autorizar a criação. Entre novamente com o perfil administrador."
+    :code==="invalid_duration"?"Selecione 10, 15 ou 30 minutos."
+    :code==="invalid_response"?"O servidor não retornou um link válido. Confira os convites recentes."
+    :"Não foi possível criar o convite. Verifique a conexão e tente novamente."+(code?" (Código "+code+")":"");
+   created.replaceChildren(message);
+  }
+ });
  refresh();
 }
 async function init(){
@@ -140,3 +162,4 @@ async function init(){
  window.addEventListener("pagehide",()=>subscription.unsubscribe(),{once:true});
 }
 init();
+
