@@ -6,7 +6,10 @@ create table if not exists public.bd_operational_records (
   owner_id uuid not null references auth.users(id) on delete cascade,
   module text not null check (module in (
     'Projetos','Bancadas','Perfuração','Carregamento','Equipe',
-    'Projeto Visual 2D e 3D','Configurações'
+    'Projeto Visual 2D e 3D','Configurações',
+    'Controle de Qualidade da Perfuração','Comparativo Planejado × Executado',
+    'Pós-Detonação','Sismografia','Gestão de Custos',
+    'Documentos','Engenharia Inteligente','Engenharia de Fragmentação'
   )),
   project_id text,
   payload jsonb not null default '{}'::jsonb,

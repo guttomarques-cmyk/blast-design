@@ -460,7 +460,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    out.querySelector("#ei-print").onclick=()=>window.print();
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
     const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
-    const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};documentControl.auditTrail.push(saveEvent);try{await salvarRegistro(report);button.textContent="Análise salva";}catch(error){documentControl.auditTrail.pop();button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
+    const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};documentControl.auditTrail.push(saveEvent);try{const result=await salvarRegistro(report);button.textContent=result?.queued?"Salva no aparelho · sincronização pendente":"Análise salva no aparelho";}catch(error){documentControl.auditTrail.pop();button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
    };
   };
   const historyEl=app.querySelector("#ei-history");

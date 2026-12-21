@@ -60,7 +60,46 @@ function storagePrefix(){
  try{if(sessionStorage.getItem("bd-demo-active")==="1")sessionId=sessionStorage.getItem(DEMO_STORAGE_SESSION_KEY)||"default";}catch{}
  return sessionId?"bd-demo:"+sessionId+":":"";
 }
+// Uma única transação para ler, modificar e gravar várias chaves.
+// Os valores são obtidos do banco (não apenas da memória desta aba).
+function atualizarItens(keys, transform){
+ const unique=[...new Set(keys.map(String))];
+ const scoped=unique.map(storageKey);
+ if(!database)return Promise.reject(new Error("Armazenamento local indisponível; tente reabrir o aplicativo."));
+ const task=writeChain.then(()=>new Promise((resolve,reject)=>{
+  const tx=database.transaction(STORE_NAME,"readwrite"),store=tx.objectStore(STORE_NAME);
+  const current={},changes={};
+  let remaining=unique.length, failure=null;
+  const abort=error=>{failure=error;try{tx.abort();}catch{}reject(error);};
+  tx.onabort=()=>reject(failure||tx.error||new Error("Gravação local cancelada."));
+  tx.onerror=()=>reject(failure||tx.error||new Error("Falha ao gravar no IndexedDB."));
+  tx.oncomplete=()=>{
+   for(const [k,v] of Object.entries(changes)){const scopedKey=scoped[unique.indexOf(k)];if(v===null)memory.delete(scopedKey);else memory.set(scopedKey,v);}
+   resolve();
+  };
+  const apply=()=>{
+   try{
+    const result=transform(current);
+    if(!result||typeof result!=="object"||typeof result.then==="function")throw new Error("Atualização local inválida.");
+    for(const [k,v] of Object.entries(result)){
+     const idx=unique.indexOf(k);if(idx<0)throw new Error("Chave fora da transação.");
+     changes[k]=v===null?null:String(v);
+     if(v===null)store.delete(scoped[idx]);else store.put({key:scoped[idx],value:changes[k]});
+    }
+   }catch(error){abort(error);}
+  };
+  if(!remaining){apply();return;}
+  unique.forEach((k,i)=>{
+   const request=store.get(scoped[i]);
+   request.onsuccess=()=>{current[k]=request.result?.value??null;if(!--remaining)apply();};
+  });
+ }));
+ // Uma falha não impede novas tentativas; quem solicitou a operação recebe o erro.
+ writeChain=task.catch(()=>{});
+ return task;
+}
 export const bdStorage={
+ updateItems:atualizarItens,
  getItem(key){key=storageKey(key);return memory.has(key)?memory.get(key):null;},
  setItem(key,value){
   key=storageKey(key);value=String(value);memory.set(key,value);

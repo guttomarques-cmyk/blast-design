@@ -208,16 +208,21 @@ function buildOperationRecord() {
     limits:getLimits(),photos:records,validationStatus:"preliminary_unvalidated",
     analysisScope:"individual_photo_only_no_combined_curve"};
 }
+let pendingSaveId = null;
 function saveAnalysis() {
   if (busy || loadingPhotos) return;
   const record=buildOperationRecord();
   if (!record?.photos.some(p=>p.analysis?.count)) { $("feedback").textContent="Calibre e registre pelo menos um fragmento em uma fotografia antes de salvar."; return; }
   const button = $("saveAnalysis");
+  // Uma resposta tardia não deve criar um segundo registro ao repetir o envio.
+  pendingSaveId ||= "frag-" + (globalThis.crypto?.randomUUID?.() || Date.now()+"-"+Math.random().toString(36).slice(2));
+  record._id = pendingSaveId;
   button.disabled = true;
   $("feedback").textContent = "Salvando análise no histórico do projeto…";
   requestParent("fragmentation:save", { record }).then(result => {
     if (!result.ok) throw new Error(result.error || "Falha ao salvar.");
     const saved = result.record;
+    pendingSaveId = null;
     const records = projectContext.records.filter(item => item._id !== saved._id);
     projectContext.records = [saved, ...records];
     renderHistory();
