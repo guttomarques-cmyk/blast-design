@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { clientProjectPermission, canDownloadProjectFile, normalizeOperationalSummary, hasConflictingOperationalLink } from "./portal-access.js";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = d => d ? new Date(d).toLocaleString("pt-BR") : "";
@@ -26,10 +27,12 @@ function renderLogin(root){
 }
 
 async function renderSession(root){
- const {data:{user}}=await supabase.auth.getUser();
+ const {data:{user},error:userError}=await supabase.auth.getUser();
+ if(userError||!user){renderLogin(root);msg("Não foi possível validar a sessão. Entre novamente.",true);return;}
  const {data:profile,error}=await supabase.from("bd_profiles").select("user_id,full_name,role,company_id,active").eq("user_id",user.id).maybeSingle();
  if(error||!profile||!profile.active){await supabase.auth.signOut();renderLogin(root);msg("Perfil não configurado ou desativado. Solicite acesso ao administrador.",true);return;}
  if(profile.role==="admin"){await renderAdmin(root,user,profile);return;}
+ if(profile.role!=="client"){await supabase.auth.signOut();renderLogin(root);msg("Perfil sem autorização para o portal.",true);return;}
  await renderClient(root,user,profile);
 }
 
@@ -55,7 +58,7 @@ async function renderAdmin(root,user,profile){
  <div class="app-panel portal-wide"><h2>3. Publicar projeto</h2><form id="project-form">
  <label class="app-field">Empresa<select name="company_id" required><option value="">Selecione</option>${companies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
  <label class="app-field">Vincular projeto operacional<select name="operational_project_id"><option value="">Não vincular agora</option>${(operationalProjects||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.payload?.nome||"Projeto sem nome")} · ${esc(p.payload?.cliente||"Sem cliente")}</option>`).join("")}</select></label>
- <small>Ao vincular, os registros operacionais desse projeto poderão ser exibidos ao cliente autorizado.</small>
+ <small>Ao vincular, somente indicadores resumidos serão apresentados ao cliente autorizado. Use o resumo e os arquivos publicados para compartilhar informações revisadas.</small>
  <label class="app-field">Nome do projeto<input name="title" required placeholder="Ex.: Desmonte — Bancada 04"></label>
  <label class="app-field">Descrição<textarea name="description" rows="2"></textarea></label>
  <label class="app-field">Informações técnicas / resumo<textarea name="payload" rows="4" placeholder="Cole aqui os dados ou resumo técnico que o cliente poderá consultar."></textarea></label>
@@ -67,11 +70,11 @@ async function renderAdmin(root,user,profile){
  <div class="portal-project-actions"><button class="app-btn secondary" data-publish="${p.id}" data-value="${!p.published}">${p.published?"Retirar publicação":"Publicar"}</button><button class="app-btn secondary" data-assign="${p.id}">Atribuir acesso</button><button class="app-btn secondary" data-upload="${p.id}">Enviar arquivo</button></div><div class="app-field"><label for="link-${p.id}">Projeto operacional vinculado</label><select id="link-${p.id}" data-operational-link><option value="">Não vinculado</option>${(operationalProjects||[]).map(op=>`<option value="${esc(op.id)}" ${p.operational_project_id===op.id?"selected":""}>${esc(op.payload?.nome||"Projeto sem nome")} · ${esc(op.payload?.cliente||"Sem cliente")}</option>`).join("")}</select><button class="app-btn secondary" data-link-project="${p.id}">Salvar vínculo</button></div><div class="portal-assignment" id="assign-${p.id}" hidden></div></article>`).join("")||"Nenhum projeto criado."}</div></div>`;
  document.getElementById("portal-logout").onclick=()=>sair(root);
  document.getElementById("company-form").onsubmit=async e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name").trim();const {error}=await supabase.from("bd_companies").insert({name});if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Empresa cadastrada.");};
- document.getElementById("profile-form").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));const {error}=await supabase.from("bd_profiles").upsert({user_id:d.user_id,full_name:d.full_name,role:"client",company_id:d.company_id,active:true});if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Perfil de cliente vinculado.");};
- document.getElementById("project-form").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));const {error}=await supabase.from("bd_portal_projects").insert({company_id:d.company_id,operational_project_id:d.operational_project_id||null,title:d.title,description:d.description||"",payload:{summary:d.payload||""},allow_downloads:e.currentTarget.allow_downloads.checked,published:e.currentTarget.published.checked});if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Projeto salvo.");};
+ document.getElementById("profile-form").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));if(profiles.some(p=>p.user_id===d.user_id&&p.role==="admin")){msg("Não é permitido converter um administrador em cliente neste formulário.",true);return;}if(!companies.some(c=>c.id===d.company_id&&c.active===true)){msg("Selecione uma empresa ativa.",true);return;}const {error}=await supabase.from("bd_profiles").upsert({user_id:d.user_id,full_name:d.full_name,role:"client",company_id:d.company_id,active:true});if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Perfil de cliente vinculado.");};
+ document.getElementById("project-form").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));if(!companies.some(c=>c.id===d.company_id&&c.active===true)){msg("Selecione uma empresa ativa.",true);return;}if(d.operational_project_id&&(!(operationalProjects||[]).some(p=>p.id===d.operational_project_id)||hasConflictingOperationalLink(projects,d.operational_project_id,d.company_id))){msg("O projeto operacional não está disponível ou já está vinculado a outra empresa.",true);return;}const {error}=await supabase.from("bd_portal_projects").insert({company_id:d.company_id,operational_project_id:d.operational_project_id||null,title:d.title,description:d.description||"",payload:{summary:d.payload||""},allow_downloads:e.currentTarget.allow_downloads.checked,published:e.currentTarget.published.checked});if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Projeto salvo.");};
  root.querySelectorAll("[data-publish]").forEach(b=>b.onclick=async()=>{const {error}=await supabase.from("bd_portal_projects").update({published:b.dataset.value==="true"}).eq("id",b.dataset.publish);if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);});
- root.querySelectorAll("[data-assign]").forEach(b=>b.onclick=async()=>{const box=document.getElementById("assign-"+b.dataset.assign);box.hidden=!box.hidden;if(!box.hidden){const p=projects.find(x=>x.id===b.dataset.assign);const candidates=profiles.filter(x=>x.role==="client"&&x.company_id===p.company_id);const {data:access}=await supabase.from("bd_project_access").select("user_id,can_view,can_download").eq("project_id",p.id);box.innerHTML=candidates.map(c=>{const a=access?.find(x=>x.user_id===c.user_id);return `<label class="portal-check"><input type="checkbox" data-user="${c.user_id}" ${a?.can_view?"checked":""}> ${esc(c.full_name||c.user_id)} <input type="checkbox" data-download="${c.user_id}" ${a?.can_download?"checked":""}> Download</label>`}).join("")||"Não há usuários desta empresa vinculados.";const save=document.createElement("button");save.className="app-btn";save.textContent="Salvar permissões";save.onclick=async()=>{for(const c of candidates){const view=box.querySelector(`[data-user="${c.user_id}"]`).checked;const dl=box.querySelector(`[data-download="${c.user_id}"]`).checked;if(view){const {error}=await supabase.from("bd_project_access").upsert({project_id:p.id,user_id:c.user_id,can_view:true,can_download:dl});if(error){msg(error.message,true);return;}}else{const {error}=await supabase.from("bd_project_access").delete().eq("project_id",p.id).eq("user_id",c.user_id);if(error){msg(error.message,true);return;}}}msg("Permissões atualizadas.");};box.append(save);}});
- root.querySelectorAll("[data-link-project]").forEach(b=>b.onclick=async()=>{const select=document.getElementById("link-"+b.dataset.linkProject);const {error}=await supabase.from("bd_portal_projects").update({operational_project_id:select.value||null}).eq("id",b.dataset.linkProject);if(error){msg(error.message,true);return;}msg("Vínculo operacional atualizado.");});
+ root.querySelectorAll("[data-assign]").forEach(b=>b.onclick=async()=>{const box=document.getElementById("assign-"+b.dataset.assign);box.hidden=!box.hidden;if(!box.hidden){const p=projects.find(x=>x.id===b.dataset.assign);const candidates=profiles.filter(x=>x.role==="client"&&x.company_id===p.company_id);const {data:access,error:accessError}=await supabase.from("bd_project_access").select("user_id,can_view,can_download").eq("project_id",p.id);if(accessError){box.textContent="Não foi possível consultar as permissões. Feche e abra novamente.";msg("Permissões não modificadas.",true);return;}box.innerHTML=candidates.map(c=>{const a=access?.find(x=>x.user_id===c.user_id);return `<label class="portal-check"><input type="checkbox" data-user="${c.user_id}" ${a?.can_view?"checked":""}> ${esc(c.full_name||c.user_id)} <input type="checkbox" data-download="${c.user_id}" ${a?.can_download?"checked":""}> Download</label>`}).join("")||"Não há usuários desta empresa vinculados.";const save=document.createElement("button");save.className="app-btn";save.textContent="Salvar permissões";save.onclick=async()=>{for(const c of candidates){const view=box.querySelector(`[data-user="${c.user_id}"]`).checked;const dl=view&&box.querySelector(`[data-download="${c.user_id}"]`).checked;if(view){const {error}=await supabase.from("bd_project_access").upsert({project_id:p.id,user_id:c.user_id,can_view:true,can_download:dl});if(error){msg(error.message,true);return;}}else{const {error}=await supabase.from("bd_project_access").delete().eq("project_id",p.id).eq("user_id",c.user_id);if(error){msg(error.message,true);return;}}}msg("Permissões atualizadas.");};box.append(save);}});
+ root.querySelectorAll("[data-link-project]").forEach(b=>b.onclick=async()=>{const select=document.getElementById("link-"+b.dataset.linkProject);const project=projects.find(p=>p.id===b.dataset.linkProject);if(!project||select.value&&(!(operationalProjects||[]).some(p=>p.id===select.value)||hasConflictingOperationalLink(projects,select.value,project.company_id,project.id))){msg("O projeto operacional não está disponível ou já está vinculado a outra empresa.",true);return;}const {error}=await supabase.from("bd_portal_projects").update({operational_project_id:select.value||null}).eq("id",b.dataset.linkProject);if(error){msg(error.message,true);return;}await renderAdmin(root,user,profile);msg("Vínculo operacional atualizado.");});
  root.querySelectorAll("[data-upload]").forEach(b=>b.onclick=()=>uploadArquivo(b.dataset.upload,root,user,profile));
 }
 
@@ -80,33 +83,70 @@ async function uploadArquivo(projectId,root,user,profile){
 }
 
 async function renderClient(root,user,profile){
- if(!profile.company_id){
-  root.innerHTML=`<div class="app-panel portal-msg error">Sua conta não está vinculada a uma empresa. Solicite a regularização ao administrador.</div>`;
-  return;
+ const unavailable = message => {
+  root.innerHTML='<div class="app-panel"><p class="portal-msg error"></p><button class="app-btn secondary" id="portal-logout">Sair</button></div>';
+  root.querySelector(".portal-msg").textContent=message;
+  root.querySelector("#portal-logout").onclick=()=>sair(root);
+ };
+ if(!profile.company_id){unavailable("Sua conta não está vinculada a uma empresa. Solicite a regularização ao administrador.");return;}
+ const [{data:company,error:companyError},{data:access,error:accessError}]=await Promise.all([
+  supabase.from("bd_companies").select("id,name,active").eq("id",profile.company_id).maybeSingle(),
+  supabase.from("bd_project_access").select("project_id,user_id,can_view,can_download").eq("user_id",user.id).eq("can_view",true)
+ ]);
+ if(!root.isConnected)return;
+ if(companyError||accessError||!company||company.active!==true){unavailable("Não foi possível confirmar a empresa e as permissões desta conta. Solicite acesso ao administrador.");return;}
+ const permittedIds=(access||[]).filter(a=>a.user_id===user.id&&a.can_view===true).map(a=>a.project_id);
+ let projects=[];
+ if(permittedIds.length){
+  const {data,error}=await supabase.from("bd_portal_projects").select("id,company_id,title,description,payload,published,allow_downloads,created_at").eq("company_id",profile.company_id).eq("published",true).in("id",permittedIds).order("created_at",{ascending:false});
+  if(!root.isConnected)return;
+  if(error){unavailable("Não foi possível consultar os projetos autorizados.");return;}
+  projects=(data||[]).filter(p=>clientProjectPermission(p,profile,access,company));
  }
- // O portal do cliente é sempre limitado à empresa vinculada ao perfil autenticado.
- const {data:projects,error}=await supabase.from("bd_portal_projects").select("*,bd_companies(name),bd_project_files(*)").eq("company_id",profile.company_id).eq("published",true).order("created_at",{ascending:false});
- if(error){root.innerHTML=`<div class="app-panel portal-msg error">${esc(error.message)}</div>`;return;}
- root.innerHTML=`<div class="portal-toolbar"><div><strong>${esc(profile.full_name||user.email)}</strong><span>Empresa: carregando...</span></div><button class="app-btn secondary" id="portal-logout">Sair</button></div><div id="portal-msg" class="portal-msg"></div><div class="portal-projects">${projects?.length?projects.map(p=>`<article class="app-panel"><div class="portal-project-title"><div><h2>${esc(p.title)}</h2><small>${esc(p.bd_companies?.name||"")}</small></div><span class="portal-status">Publicado</span></div><p>${esc(p.description)}</p>${p.payload?.summary?`<div class="portal-summary">${esc(p.payload.summary)}</div>`:""}<div class="portal-operational" id="operational-${p.id}"><small>Carregando acompanhamento operacional...</small></div><div class="portal-files" id="files-${p.id}"></div></article>`).join(""):"<div class='app-panel'>Nenhum projeto foi liberado para sua conta ainda.</div>"}</div>`;
- document.getElementById("portal-logout").onclick=()=>sair(root);
- for(const p of projects||[]){
-  const operationalBox=document.getElementById("operational-"+p.id);
+ root.innerHTML=`<div class="portal-toolbar"><div><strong>${esc(profile.full_name||user.email)}</strong><span>Empresa: ${esc(company.name)}</span></div><button class="app-btn secondary" id="portal-logout">Sair</button></div><div id="portal-msg" class="portal-msg"></div><div class="portal-projects">${projects.length?projects.map(p=>`<article class="app-panel"><div class="portal-project-title"><div><h2>${esc(p.title)}</h2><small>${esc(company.name)}</small></div><span class="portal-status">Publicado</span></div><p>${esc(p.description)}</p>${p.payload?.summary?`<div class="portal-summary">${esc(p.payload.summary)}</div>`:""}<div class="portal-operational" id="operational-${esc(p.id)}"><small>Carregando acompanhamento operacional...</small></div><div class="portal-files" id="files-${esc(p.id)}"></div></article>`).join(""):"<div class='app-panel'>Nenhum projeto foi liberado para sua conta ainda.</div>"}</div>`;
+ root.querySelector("#portal-logout").onclick=()=>sair(root);
+ for(const p of projects){
+  if(!root.isConnected)return;
+  const permission=clientProjectPermission(p,profile,access,company);
+  if(!permission)continue;
+  const operationalBox=root.querySelector("#operational-"+p.id);
+  const box=root.querySelector("#files-"+p.id);
+  // Não consultar registros ou payloads operacionais diretamente. Não há
+  // fallback para dados brutos se o serviço seguro estiver indisponível.
+  const [{data:summary,error:summaryError},{data:files,error:filesError}]=await Promise.all([
+   supabase.rpc("bd_client_operational_summary",{project_uuid:p.id}),
+   supabase.from("bd_project_files").select("id,project_id,label,storage_path,mime_type,downloadable").eq("project_id",p.id)
+  ]);
+  if(!root.isConnected)return;
   if(operationalBox){
-   if(!p.operational_project_id){operationalBox.innerHTML="<div class='portal-summary'><strong>Acompanhamento operacional</strong><br><small>Este projeto ainda não foi vinculado a um projeto operacional.</small></div>";}
-   else{
-    const [{data:baseRecords,error:baseError},{data:childRecords,error:childError}]=await Promise.all([
-     supabase.from("bd_operational_records").select("id,module,payload,created_at").eq("id",p.operational_project_id),
-     supabase.from("bd_operational_records").select("id,module,payload,created_at").eq("project_id",p.operational_project_id).order("created_at",{ascending:false})
-    ]);
-    if(baseError||childError){operationalBox.innerHTML="<small>Não foi possível carregar os registros operacionais.</small>";}
-    else{
-     const records=[...(baseRecords||[]),...(childRecords||[])].filter(r=>r.module!=="Projetos"&&r.module!=="Configurações");
-     const groups=["Bancadas","Perfuração","Carregamento","Equipe","Projeto Visual 2D e 3D"].map(module=>({module,items:records.filter(r=>r.module===module)})).filter(g=>g.items.length);
-     const fieldLabels={codigo:"Código",bancada:"Bancada",data:"Data",material:"Material",frente:"Frente",altura:"Altura",largura:"Largura",comprimento:"Comprimento",diametro:"Diâmetro",profundidade:"Profundidade",quantidade:"Quantidade",equipamento:"Equipamento",responsavel:"Responsável",produto:"Produto",nome:"Nome",funcao:"Função",observacoes:"Observações"};
-     operationalBox.innerHTML=`<div class="portal-operational-head"><strong>Acompanhamento operacional</strong><span>${records.length} registro(s)</span></div>${groups.length?groups.map(g=>`<section class="portal-operational-group"><h3>${esc(g.module)}</h3>${g.items.map(r=>{const entries=Object.entries(r.payload||{}).filter(([k,v])=>!["_id","_projectId","fotos"].includes(k)&&v!==""&&v!==null&&typeof v!=="object");const photos=Array.isArray(r.payload?.fotos)?r.payload.fotos.length:0;return `<div class="portal-operational-record"><div class="portal-operational-fields">${entries.map(([k,v])=>`<span><small>${esc(fieldLabels[k]||k)}</small><strong>${esc(v)}</strong></span>`).join("")}${photos?`<span><small>Fotos anexadas</small><strong>${photos}</strong></span>`:""}</div></div>`;}).join("")}</section>`).join(""):"<small>Nenhum registro operacional liberado para este projeto ainda.</small>"}`;
-    }
-   }
+   const groups=normalizeOperationalSummary(summary);
+   operationalBox.innerHTML=`<div class="portal-operational-head"><strong>Acompanhamento operacional</strong></div>${summaryError?"<small>Resumo indisponível no momento. Consulte os documentos publicados.</small>":groups.length?groups.map(g=>`<section class="portal-operational-group"><h3>${esc(g.module)}</h3><div class="portal-operational-record"><div class="portal-operational-fields"><span><small>Registros cadastrados</small><strong>${g.count}</strong></span>${g.lastRecordedAt?`<span><small>Último registro</small><strong>${esc(fmt(g.lastRecordedAt))}</strong></span>`:""}</div></div></section>`).join(""):"<small>Nenhum indicador operacional disponível para este projeto.</small>"}`;
   }
-  const {data:files}=await supabase.from("bd_project_files").select("*").eq("project_id",p.id);const box=document.getElementById("files-"+p.id);if(!box)continue;if(!files?.length){box.innerHTML="<small>Nenhum documento anexado.</small>";continue;}for(const f of files){const canDownload=!!p.allow_downloads&&!!f.downloadable;if(!canDownload){const item=document.createElement("span");item.className="portal-file-link";item.textContent=f.label+" · download não autorizado";box.append(item);continue;}const {data:link,error:linkErr}=await supabase.storage.from("bd-client-files").createSignedUrl(f.storage_path,600);if(linkErr)continue;const a=document.createElement("a");a.href=link.signedUrl;a.target="_blank";a.rel="noopener";a.textContent=(f.mime_type==="application/pdf"?"PDF · ":"Arquivo · ")+f.label+" · abrir/baixar";a.className="portal-file-link";box.append(a);}}
- const {data:company}=await supabase.from("bd_companies").select("name").eq("id",profile.company_id).maybeSingle();root.querySelector(".portal-toolbar span").textContent="Empresa: "+(company?.name||"");
+  if(!box)continue;
+  if(filesError){box.textContent="Não foi possível consultar os documentos autorizados.";continue;}
+  const projectFiles=(files||[]).filter(f=>f.project_id===p.id);
+  if(!projectFiles.length){box.innerHTML="<small>Nenhum documento anexado.</small>";continue;}
+  for(const f of projectFiles){
+   if(!canDownloadProjectFile(p,permission,f)){
+    const item=document.createElement("span");item.className="portal-file-link";item.textContent=f.label+" · download não autorizado";box.append(item);continue;
+   }
+   const download=document.createElement("button");
+   download.type="button";download.className="portal-file-link app-btn secondary";
+   download.textContent=(f.mime_type==="application/pdf"?"PDF · ":"Arquivo · ")+f.label+" · baixar";
+   download.onclick=async()=>{
+    download.disabled=true;
+    try{
+     // A requisição autenticada revalida a política de Storage a cada download.
+     const {data:blob,error}=await supabase.storage.from("bd-client-files").download(f.storage_path);
+     if(error||!blob){msg("Download não autorizado ou arquivo indisponível.",true);return;}
+     if(!root.isConnected)return;
+     const url=URL.createObjectURL(blob);const a=document.createElement("a");
+     a.href=url;a.download=f.label||"documento";a.rel="noopener";
+     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }catch{msg("Não foi possível baixar o arquivo.",true);}
+    finally{download.disabled=false;}
+   };
+   box.append(download);
+  }
+ }
 }
