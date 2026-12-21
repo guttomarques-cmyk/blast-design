@@ -1,3 +1,4 @@
+import { linkedFieldNames, composeLinkedFields, prepareReuseDraft, upsertAnalysisHistory } from "./engineering-record-state.js";
 import { fragmentationEvidence, recordedAnalyses, selectRecordedAnalyses } from "./engenharia-integracao.js";
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
 import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
@@ -72,11 +73,11 @@ function renderGeologicalHistory(history={}) {
 }
 export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca: bibliotecaInicial=[],projectId=null,salvarRegistro,salvarItemBiblioteca,arquivarItemBiblioteca}){
  styles();
- let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={};
+ let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={},refreshCurrentHistory=null;
  let biblioteca=Array.isArray(bibliotecaInicial)?bibliotecaInicial:[];
- const historico=Array.isArray(registros)?registros:[];
+ let historico=Array.isArray(registros)?registros.slice():[];
  const evidenciasFragmentacao=fragmentationEvidence(fontes.fragmentacao,projectId);
- const analisesRegistradas=recordedAnalyses(historico,projectId);
+ let analisesRegistradas=recordedAnalyses(historico,projectId);
  const fontesOperacionais={
   bancada:Array.isArray(fontes.bancadas)?fontes.bancadas:[],
   perfuracao:Array.isArray(fontes.perfuracao)?fontes.perfuracao:[],
@@ -92,9 +93,9 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  const itensBiblioteca=()=>visibleLibraryEntries(biblioteca,projectId);
  const opts=(category,defaults=[])=>libraryOptions(itensBiblioteca(),category,defaults);
  const escopoAtual=()=>{const value=app.querySelector("#ei-library-scope")?.value||"personal";return value==="project"&&projectId?projectId:null;};
- const render=()=>{
+ const render=(preserveDraft=true)=>{
   const previousForm=app.querySelector("#ei-form");
-  if(previousForm) draftData=Object.fromEntries(new FormData(previousForm).entries());
+  if(previousForm&&preserveDraft) draftData=Object.fromEntries(new FormData(previousForm).entries());
   app.innerHTML=`<section class="app-page ei-page">
    <div class="app-page-head"><div><span class="app-eyebrow">MÓDULO DE ENGENHARIA</span><h1>Engenharia Inteligente</h1><p>Análise integrada de bancada, perfuração, fragmentação e custos.</p></div><button class="app-btn secondary" id="ei-back">← Voltar</button></div>
    <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica.</p>
@@ -106,7 +107,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <button type="button" class="ei-choice ${modo==="embocamento"?"active":""}" data-mode="embocamento"><strong>Embocamento</strong><small>Primeira detonação, sem histórico operacional anterior disponível.</small></button>
     <button type="button" class="ei-choice ${modo==="bancada"?"active":""}" data-mode="bancada"><strong>Bancada em Operação</strong><small>Análise de uma situação existente e comparação de custos e resultados observados.</small></button>
    </div></section>
-   <div class="ei-panel ei-no-print"><h2>Cadastro inteligente</h2><p>Recupere dados de uma análise anterior para evitar digitar novamente. Os campos carregados podem ser revisados e alterados antes de gerar uma nova análise.</p><div class="ei-form-grid"><label class="ei-field ei-wide"><span>Reaproveitar dados de análise anterior</span><select id="ei-reuse"><option value="">Começar um cadastro novo</option>${historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise") } · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("")}</select></label></div></div>
+   <div class="ei-panel ei-no-print"><h2>Cadastro inteligente</h2><p>Reaproveite os campos próprios de uma análise anterior. Selecione novamente as fontes, comparações e evidências para evitar misturar dados de operações diferentes.</p><div class="ei-form-grid"><label class="ei-field ei-wide"><span>Reaproveitar dados de análise anterior</span><select id="ei-reuse"><option value="">Começar um cadastro novo</option>${historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise") } · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("")}</select></label></div></div>
    <section class="ei-panel ei-no-print"><h2>Dados já cadastrados</h2><p>Vincule os registros existentes. A Engenharia consulta esses dados como referência; a origem continua sendo o módulo responsável. Não é necessário recadastrar as mesmas informações.</p><div class="ei-form-grid">
     <label class="ei-field"><span>Bancada caracterizada</span><select id="ei-source-bancada"><option value="">Não vincular</option>${opcoesFonte("bancada")}</select></label>
     <label class="ei-field"><span>Registro de perfuração</span><select id="ei-source-perfuracao"><option value="">Não vincular</option>${opcoesFonte("perfuracao")}</select></label>
@@ -191,21 +192,21 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
   const reuse=app.querySelector("#ei-reuse");
-  reuse?.addEventListener("change",()=>{if(reuse.value==="")return;const item=historico[Number(reuse.value)];if(!item)return;for(const [name,value] of Object.entries(item)){const control=form.elements.namedItem(name);if(control&&typeof value!=="object"&&value!==null)control.value=String(value);}draftData=Object.fromEntries(new FormData(form).entries());updateCosts();});
+  reuse?.addEventListener("change",()=>{
+    const item=reuse.value===""?null:historico[Number(reuse.value)];
+    if(reuse.value!==""&&!item)return;
+    if(!confirm(item?"Carregar uma nova análise com os campos próprios deste registro? Os vínculos de fontes e a revisão anterior não serão reaproveitados.":"Começar um novo cadastro e limpar os campos atuais?")){reuse.value="";return;}
+    for(const type of Object.keys(indicesFontes)){delete indicesFontes[type];delete fontesSelecionadas[type];}
+    draftData=prepareReuseDraft(item,[...linkedFieldNames(mapasFontes),...Array.from(form.querySelectorAll('input[type="hidden"][name]'),control=>control.name)]);
+    if(item?.nivel==="simplificado"||item?.nivel==="avancado")nivel=item.nivel;
+    if(item?.modo==="embocamento"||item?.modo==="bancada")modo=item.modo;
+    ultimoRelatorio=null;render(false);
+    const status=app.querySelector("#ei-source-status");
+    if(status)status.textContent=item?"Campos próprios recuperados. Selecione as fontes e evidências desta nova análise.":"Novo cadastro iniciado.";
+   });
   const sourceStatus=app.querySelector("#ei-source-status");
    const sourceSummary=app.querySelector("#ei-source-summary");
    const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
-  const aplicarCamposFonte=(item,mapeamento)=>{
-   if(!item)return;
-   for(const [destino,origem] of Object.entries(mapeamento)){
-    const value=typeof origem==="function"?origem(item):item[origem];
-    if(value===undefined||value===null||String(value).trim()==="")continue;
-    const control=form.elements.namedItem(destino);if(!control)continue;
-    const normalized=String(value);
-    if(control.tagName==="SELECT"&&!Array.from(control.options).some(option=>option.value===normalized))continue;
-    control.value=normalized;
-   }
-  };
   const textoEvidencias=(item,campos)=>campos.filter(([rotulo,chave])=>item[chave]!==undefined&&item[chave]!==null&&String(item[chave]).trim()!=="").map(([rotulo,chave])=>rotulo+": "+item[chave]).join(" · ");
   const mapasFontes={
    bancada:{bancada:item=>item.codigo||item.bancada||item.frente,projeto:"projeto",litologia:"material",maciço:"resistencia",alteracao:"grauAlteracao",agua:"agua",altura:"altura",extensao:"extensao",largura:"largura",condicaoFace:"condicaoFace",estrutura:item=>[item.fraturas,item.falhas].filter(Boolean).join(" · "),descricao:item=>[item.descricaoMaterial,item.orientacaoFraturas,item.detalheTrincas,item.detalheFalhas,item.observacoes].filter(Boolean).join(" · ")},
@@ -214,6 +215,13 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:"fragmentacao",historico:item=>textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
    custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos].reduce((total,value)=>total+(value===""||value==null?0:Number(value)||0),0)||"",custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
    sismografia:{bancada:"bancada",historico:item=>textoEvidencias(item,[["PPV (mm/s)","ppv"],["Frequência (Hz)","frequencia"],["Distância (m)","distancia"],["Sismógrafo","sismografo"],["Número de série","numeroSerie"],["Certificado de calibração","certificadoCalibracao"],["Ponto de monitoramento","pontoMonitoramento"],["Critério de referência","criterioReferencia"],["Resultado","resultado"],["Observações","observacoes"]])}
+  };
+  const atualizarCamposVinculados=()=>{
+    const values=composeLinkedFields(mapasFontes,fontesOperacionais,indicesFontes);
+    for(const [name,value] of Object.entries(values)){
+      const control=form.elements.namedItem(name);
+      if(control)control.value=value;
+    }
   };
   const nomesModulosFonte={bancada:"Bancadas",perfuracao:"Perfuração",qualidade:"Controle de Qualidade da Perfuração",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};
   const dadosFonteSelecionada=(tipo)=>{
@@ -244,11 +252,12 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    if(control&&indicesFontes[tipo]!==undefined)control.value=indicesFontes[tipo];
    control?.addEventListener("change",()=>{
     const index=control.value;
-    if(index===""){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];if(sourceStatus)sourceStatus.textContent="Vínculo removido. Os dados deixam de ser considerados como fonte selecionada.";atualizarResumoFontes();return;}
+    if(index===""){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];atualizarCamposVinculados();draftData=Object.fromEntries(new FormData(form).entries());if(sourceStatus)sourceStatus.textContent="Vínculo removido e dados derivados atualizados conforme as fontes restantes.";atualizarResumoFontes();updateCosts();return;}
     const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
     indicesFontes[tipo]=index;
     fontesSelecionadas[tipo]={id:item._id||null,modulo:nomesModulosFonte[tipo],identificacao:labelFonte(item,tipo)};
-    aplicarCamposFonte(item,mapasFontes[tipo]);
+    atualizarCamposVinculados();
+     atualizarResumoFontes();
     draftData=Object.fromEntries(new FormData(form).entries());
     if(sourceStatus)sourceStatus.textContent="Dados de "+labelFonte(item,tipo)+" vinculados a "+nomesModulosFonte[tipo]+". Os parâmetros planejados, medidos e executados permanecem identificados separadamente nas evidências.";
     updateCosts();
@@ -370,7 +379,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
   };
   form.querySelectorAll("input,select,textarea").forEach(el=>{el.addEventListener("input",updateCosts);el.addEventListener("change",updateCosts);});
-  form.addEventListener("reset",()=>{for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];const control=app.querySelector("#ei-source-"+tipo);if(control)control.value="";}atualizarResumoFontes();if(sourceStatus)sourceStatus.textContent="Vínculos removidos.";setTimeout(()=>{if(form.isConnected)updateCosts();},0);});
+  form.addEventListener("reset",()=>{for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];const control=app.querySelector("#ei-source-"+tipo);if(control)control.value="";}ultimoRelatorio=null;const out=app.querySelector("#ei-output");out?.replaceChildren();out?.classList.add("ei-hidden");out?.classList.remove("ei-report");atualizarResumoFontes();if(sourceStatus)sourceStatus.textContent="Vínculos removidos.";setTimeout(()=>{if(form.isConnected){draftData=Object.fromEntries(new FormData(form).entries());updateCosts();}},0);});
   updateCosts();
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -460,11 +469,34 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    out.querySelector("#ei-print").onclick=()=>window.print();
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
     const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
-    const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};documentControl.auditTrail.push(saveEvent);try{const result=await salvarRegistro(report);button.textContent=result?.queued?"Salva no aparelho · sincronização pendente":"Análise salva no aparelho";}catch(error){documentControl.auditTrail.pop();button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);}
+    const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};
+     documentControl.auditTrail.push(saveEvent);
+     let result;
+     try{result=await salvarRegistro(report);}
+     catch(error){documentControl.auditTrail.pop();button.disabled=false;button.textContent="Tentar salvar novamente";alert("Não foi possível salvar a análise: "+error.message);return;}
+     historico=upsertAnalysisHistory(historico,report);
+     analisesRegistradas=recordedAnalyses(historico,projectId);
+     button.textContent=result?.queued?"Salva no aparelho · sincronização pendente":"Análise salva no aparelho";
+     refreshCurrentHistory?.();
    };
   };
-  const historyEl=app.querySelector("#ei-history");
-  historyEl.innerHTML=historico.length?historico.slice().reverse().map(item=>`<div class="ei-history-item"><span><strong>${esc(item.bancada||item.projeto||"Análise sem nome")}</strong><br><small>${esc(item.modo||"")} · ${esc(item.nivel||"")} · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleString("pt-BR"):""}</small></span><b>${item.completude??0}%</b></div>`).join(""):'<p class="app-empty">Nenhuma análise salva ainda.</p>';
+  const refreshHistory=()=>{
+   if(!form.isConnected)return;
+   const historyEl=app.querySelector("#ei-history");
+   if(!historyEl)return;
+   const currentReuse=reuse.value;
+   reuse.innerHTML='<option value="">Começar um cadastro novo</option>'+historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise")} · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("");
+   reuse.value=currentReuse;
+   for(let i=1;i<=3;i++){
+    const select=form.elements.namedItem("comparacaoRegistro"+i);if(!select)continue;
+    const current=select.value;
+    select.innerHTML='<option value="">Não selecionar</option>'+analisesRegistradas.map(r=>`<option value="${esc(r.id)}">${esc([r.bench,r.label,r.date].filter(Boolean).join(" · "))}</option>`).join("");
+    select.value=analisesRegistradas.some(r=>r.id===current)?current:"";
+   }
+   historyEl.innerHTML=historico.length?historico.slice().reverse().map(item=>`<div class="ei-history-item"><span><strong>${esc(item.bancada||item.projeto||"Análise sem nome")}</strong><br><small>${esc(item.modo||"")} · ${esc(item.nivel||"")} · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleString("pt-BR"):""}</small></span><b>${item.completude??0}%</b></div>`).join(""):'<p class="app-empty">Nenhuma análise salva ainda.</p>';
+  };
+  refreshCurrentHistory=refreshHistory;
+  refreshHistory();
  };
  render();
 }
