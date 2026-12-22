@@ -1,6 +1,8 @@
 import { validateCalibration, analyzeFragments, classifyFragment, equivalentDiameterCm, FRAGMENTATION_ENGINE_VERSION } from "./engenharia-fragmentacao-engine.js";
 import { preparePhotoEvidence, storedPhotoEvidence, loadPhotoImage } from "./fragmentation-photo-evidence.js";
 import { assessImageForInference, checkFragmentationAI, segmentRockFragments, FragmentationAIUnavailableError } from "./fragmentation-ai-provider.js";
+import { evaluatePhotoValidation, storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
+import { mountFragmentationValidation } from "./fragmentation-validation-ui.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
@@ -21,12 +23,13 @@ document.body.append(report);
 const printStyle = document.createElement("style");
 printStyle.textContent = '#multiPhotoReport{display:none} @media print{body.multi-report main.wrap{display:none!important}body.multi-report #multiPhotoReport{display:block;color:#111;background:white;padding:12px;font:12px Arial,sans-serif}#multiPhotoReport article{margin-top:12px;break-inside:auto}#multiPhotoReport article + article{break-before:page;page-break-before:always}#multiPhotoReport h2,#multiPhotoReport h3{break-after:avoid;page-break-after:avoid}#multiPhotoReport img{display:block;max-width:100%;max-height:95mm;object-fit:contain;margin:5px auto}#multiPhotoReport h2{font-size:16px}#multiPhotoReport p{line-height:1.5;overflow-wrap:anywhere}}';
 document.head.append(printStyle);
+let validationPanel = null;
 function snapshotPhoto() {
   if (activePhoto < 0 || !photos[activePhoto]) return;
   Object.assign(photos[activePhoto], { image, imageFile, imageName, originalWidth, originalHeight, scaleFactor,
     width: canvas.width, height: canvas.height, annotations, spherePixels,
     sphereCm: $("sphereCm").value, spherePx: $("spherePx").value, aiStatus: $("aiStatus").textContent,
-    kind: $("photoKind").value });
+    kind: $("photoKind").value, validationDraft: validationPanel?.read(), validationReview: validationPanel?.getReview() });
 }
 function refreshPhotoControls() {
   const select = $("photoSelect");
@@ -53,12 +56,12 @@ function activatePhoto(index) {
   $("photoKind").value = p?.kind || "amostra";
   $("aiStatus").textContent = p?.aiStatus || "Selecione uma fotografia.";
   mode = null; firstPoint = null; $("mode").textContent = "Selecione a medição ou a análise automática desta fotografia.";
-  refreshPhotoControls(); update();
+  refreshPhotoControls(); validationPanel?.load(p?.validationDraft,p?.validationReview); update();
 }
 $("photoSelect").onchange = () => { if (busy || loadingPhotos) return; const n = Number($("photoSelect").value); snapshotPhoto(); activatePhoto(n); };
 $("removePhoto").onclick = () => { if (busy || loadingPhotos || activePhoto < 0) return; if (!confirm("Remover esta fotografia e suas medições da operação atual?")) return; photos.splice(activePhoto,1); activatePhoto(Math.min(activePhoto, photos.length-1)); };
 $("fillColors").onchange = () => draw();
-$("photoKind").onchange = snapshotPhoto;
+$("photoKind").onchange = () => { snapshotPhoto(); validationPanel?.refresh(); };
 
 let projectContext = { projectId: null, projectName: "", records: [] };
 const pendingParentRequests = new Map();
@@ -121,7 +124,7 @@ function update() {
     return `<div class="item"><span>Fragmento ${i + 1}<br><small>${source}${item.reviewRequired ? " · revisar" : ""}</small></span><b>${cm == null ? "Aguardando escala" : fmt(cm)}</b></div>`;
   }).join("") : '<p class="hint">Nenhuma medição registrada.</p>';
   $("feedback").textContent = analysis ? `${analysis.count} fragmento(s) analisado(s). Motor ${FRAGMENTATION_ENGINE_VERSION}. Base estatística: área projetada aparente.` : "Conclua a calibração para visualizar os indicadores.";
-  draw();
+  draw(); validationPanel?.refresh();
 }
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
@@ -135,7 +138,9 @@ function renderHistory() {
     const project = record.metadata?.project || projectContext.projectName || "Análise independente";
     const bench = record.metadata?.bench || "Bancada não informada";
     const p80 = record.analysis?.percentilesAreaProxy?.P80;
-    return `<div class="item"><span><strong>${escapeHtml(project)} · ${escapeHtml(bench)}</strong><br><small>${escapeHtml(date)} · ${Array.isArray(record.photos) ? record.photos.length+" fotografias · resultados individuais" : (Number(record.analysis?.count)||0)+" fragmentos · P80 aparente: "+(p80 == null ? "—" : Number(p80).toFixed(1)+" cm")}</small></span><button class="btn secondary" type="button" data-open-record="${index}">Abrir</button></div>`;
+    const measured=(Array.isArray(record.photos)?record.photos:[record]).filter(p=>p.analysis?.count);
+    const reviewed=measured.filter(p=>storedPhotoValidation(p,record)?.status==="documentary_reviewed").length;
+    return `<div class="item"><span><strong>${escapeHtml(project)} · ${escapeHtml(bench)}</strong><br><small>${escapeHtml(record.metadata?.lithology||"Litologia não informada")} · ${reviewed}/${measured.length} foto(s) medidas com revisão documental<br>${escapeHtml(date)} · ${Array.isArray(record.photos) ? record.photos.length+" fotografias · resultados individuais" : (Number(record.analysis?.count)||0)+" fragmentos · P80 aparente: "+(p80 == null ? "—" : Number(p80).toFixed(1)+" cm")}</small></span><button class="btn secondary" type="button" data-open-record="${index}">Abrir</button></div>`;
   }).join("") : '<p class="hint">Nenhuma análise salva neste escopo.</p>';
   target.querySelectorAll("[data-open-record]").forEach(button => button.addEventListener("click", () => loadSavedRecord(records[Number(button.dataset.openRecord)])));
 }
@@ -159,7 +164,7 @@ async function loadSavedRecord(record) {
       }
       if (!restoredImage) missing++;
       return {
-        ...evidence,image:restoredImage,imageName:p.imageName || "Fotografia sem nome",
+        ...evidence,image:restoredImage,imageName:p.imageName || "Fotografia sem nome",originalImageSha256:p.originalImageSha256||"",providerQualityFlags:p.providerQualityFlags||[],validationDraft:p.validation?.draft,validationReview:p.validation?.review,
         originalWidth:p.imageDimensions?.width || 0, originalHeight:p.imageDimensions?.height || 0,
         width:p.canvasDimensions?.width || 900,height:p.canvasDimensions?.height || 500,
         annotations:[...(p.referenceAnnotation?.kind==="sphere"?[p.referenceAnnotation]:[]),...(Array.isArray(p.annotations)?p.annotations:[])],
@@ -193,7 +198,7 @@ window.addEventListener("message", event => {
       $("project").value = projectContext.projectName;
       $("project").readOnly = true;
     }
-    renderHistory();
+    renderHistory(); validationPanel?.refresh();
     return;
   }
   if (message.type === "fragmentation:response" && message.requestId && pendingParentRequests.has(message.requestId)) {
@@ -203,16 +208,31 @@ window.addEventListener("message", event => {
   }
 });
 window.parent.postMessage({ type: "fragmentation:ready" }, location.origin);
+function validationContext() {
+  return Object.fromEntries(["project","bench","date","lithology"].map(key=>[key,$(key).value]));
+}
+function photoRecord(p,limits=getLimits()) {
+  const calibration=validateCalibration({sphereDiameterCm:p.sphereCm,sphereDiameterPx:p.spherePx});
+  const fragments=(p.annotations||[]).filter(x=>x.kind==="fragment");
+  return {imageName:p.imageName,kind:p.kind,...storedPhotoEvidence(p),originalImageSha256:p.originalImageSha256||"",providerQualityFlags:p.providerQualityFlags||[],
+    referenceAnnotation:(p.annotations||[]).find(x=>x.kind==="sphere")||null,
+    imageDimensions:{width:p.originalWidth,height:p.originalHeight},canvasDimensions:{width:p.width,height:p.height},
+    calibration:{sphereDiameterCm:Number(p.sphereCm),sphereDiameterPx:Number(p.spherePx),pixelsPerCm:calibration.pixelsPerCm},
+    annotations:fragments,analysis:calibration.valid&&fragments.length?analyzeFragments(fragments,calibration.pixelsPerCm,limits):null};
+}
+function currentValidationInput() {
+  const p=photos[activePhoto];
+  if(!p)return null;
+  const current={...p,imageName,originalWidth,originalHeight,width:canvas.width,height:canvas.height,annotations,
+    sphereCm:$("sphereCm").value,spherePx:$("spherePx").value,kind:$("photoKind").value};
+  return {photo:photoRecord(current),limits:getLimits(),context:validationContext()};
+}
 function buildPhotoRecords() {
   snapshotPhoto();
-  const limits = getLimits();
-  return photos.map(p => {
-    const calibration = validateCalibration({sphereDiameterCm:p.sphereCm,sphereDiameterPx:p.spherePx});
-    const fragments = p.annotations.filter(x=>x.kind==="fragment");
-    return {imageName:p.imageName,kind:p.kind,...storedPhotoEvidence(p),referenceAnnotation:p.annotations.find(x=>x.kind==="sphere")||null,
-      imageDimensions:{width:p.originalWidth,height:p.originalHeight},canvasDimensions:{width:p.width,height:p.height},
-      calibration:{sphereDiameterCm:Number(p.sphereCm),sphereDiameterPx:Number(p.spherePx),pixelsPerCm:calibration.pixelsPerCm},
-      annotations:fragments,analysis:calibration.valid && fragments.length ? analyzeFragments(fragments,calibration.pixelsPerCm,limits) : null};
+  const limits=getLimits(), context=validationContext();
+  return photos.map(p=>{
+    const photo=photoRecord(p,limits);
+    return {...photo,validation:evaluatePhotoValidation({photo,limits,context,draft:p.validationDraft,review:p.validationReview})};
   });
 }
 function buildOperationRecord() {
@@ -223,6 +243,7 @@ function buildOperationRecord() {
   return {...primary,createdAt:new Date().toISOString(),engineVersion:FRAGMENTATION_ENGINE_VERSION,
     metadata:{project:$("project").value,bench:$("bench").value,date:$("date").value,lithology:$("lithology").value,crusher:$("crusher").value,feed:$("feed").value,notes:$("notes").value},
     limits:getLimits(),photos:records,validationStatus:"preliminary_unvalidated",
+    documentaryReviewStatus:records.filter(p=>p.analysis?.count).length && records.filter(p=>p.analysis?.count).every(p=>p.validation.status==="documentary_reviewed")?"documentary_reviewed":"preliminary_unvalidated",
     analysisScope:"individual_photo_only_no_combined_curve"};
 }
 let pendingSaveId = null;
@@ -268,11 +289,13 @@ photoInput.addEventListener("change", async event => {
         try { img=await loadPhotoImage(url); }
         catch { img=await loadPhotoImage(await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.onabort=()=>reject(new Error("Leitura cancelada."));reader.readAsDataURL(file);})); }
         const imageData=preparePhotoEvidence(img);
+        let originalImageSha256="";
+        if(globalThis.crypto?.subtle && file.size<=20*1024*1024) try{originalImageSha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join("");}catch{/* original continua disponível no aparelho */}
         const w = img.naturalWidth, h = img.naturalHeight;
         const factor = Math.min(1,1200/w,900/h);
-        photos.push({image:img,imageData,imageFile:file,imageName:file.name,originalWidth:w,originalHeight:h,scaleFactor:factor,
+        photos.push({image:img,imageData,imageFile:file,imageName:file.name,originalImageSha256,originalWidth:w,originalHeight:h,scaleFactor:factor,
           width:Math.max(1,Math.round(w*factor)),height:Math.max(1,Math.round(h*factor)),annotations:[],sphereCm:"20",spherePx:"",
-          kind:"amostra",aiStatus:"Imagem carregada: "+w+" × "+h+" px. Calibre a esfera antes de analisar."});
+          kind:"amostra",validationDraft:{source:"unknown",sourceRef:file.name},aiStatus:"Imagem carregada: "+w+" × "+h+" px. Calibre a esfera antes de analisar."});
       } catch { errors.push(file.name + ": não foi possível abrir."); } finally { URL.revokeObjectURL(url); }
     }
   } finally {
@@ -314,6 +337,7 @@ $("runAI").onclick = async () => {
       const midY = polygonCanvas.reduce((s,p)=>s+p.y,0)/polygonCanvas.length;
       return { kind:"fragment", polygonCanvas, areaPx2, midX, midY, source:"ai_instance_segmentation", modelName:result.modelName, modelVersion:result.modelVersion, inferenceId:result.inferenceId, confidence:instance.confidence, reviewRequired:instance.reviewRequired, category:"unclassified" };
     });
+    photos[activePhoto].providerQualityFlags=result.imageQuality.flags.slice(0,12).map(flag=>String(flag).slice(0,200));
     annotations = annotations.filter(x => x.kind === "sphere").concat(mapped);
     update();
     $("aiStatus").textContent = `Análise preliminar concluída com ${result.modelName} v${result.modelVersion}: ${result.summary.detectedCount} fragmentos identificados; ${result.summary.reviewCount} precisam de revisão. ${result.imageQuality.flags.join(" ")}`;
@@ -390,6 +414,9 @@ $("print").onclick = async () => {
       reportText(section,"p","Fragmentos medidos: "+p.analysis.count+" | P20: "+fmt(q.P20)+" | P50: "+fmt(q.P50)+" | P80: "+fmt(q.P80)+" | P90: "+fmt(q.P90)+" | Máximo: "+fmt(p.analysis.xMaxObservedCm));
       reportText(section,"p",p.analysis.byClass.map(c=>({target:"Verde",near_limit:"Amarelo",oversize:"Vermelho"}[c.category])+": "+c.count+" fragmentos; "+(c.areaProxyPercent==null?"—":c.areaProxyPercent.toFixed(1)+"%")+" da área aparente").join(" | "));
     } else reportText(section,"p","Sem medição quantitativa validamente calibrada. Registro fotográfico.");
+    reportText(section,"h3","Validação documental por fotografia");
+    if(p.originalImageSha256) reportText(section,"p","SHA-256 do arquivo original: "+p.originalImageSha256+" (identificação do arquivo, não certificação).");
+    for(const line of validationReportLines(p.validation)) reportText(section,"p",line);
   });
   activatePhoto(old);
   await Promise.all(pendingImages);
@@ -401,4 +428,6 @@ $("print").onclick = async () => {
   } finally { busy=false;refreshPhotoControls(); }
 };
 window.addEventListener("afterprint",()=>{document.body.classList.remove("multi-report");report.replaceChildren();});
+validationPanel=mountFragmentationValidation($("fragmentation-validation"),{getInput:currentValidationInput});
+["project","bench","date","lithology"].forEach(id=>$(id).addEventListener("input",()=>validationPanel?.refresh()));
 refreshPhotoControls();draw();update();
