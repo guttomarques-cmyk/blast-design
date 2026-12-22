@@ -1,3 +1,4 @@
+import { storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
 // Apresentação e escopo documental: não altera dados de origem ou cálculos técnicos.
 export function reportScopeRecords(items, project, projects, module) {
   const records = Array.isArray(items) ? items : [];
@@ -17,6 +18,26 @@ export function reportPhotos(list, title, escape) {
     escape(photo.nome || title + " " + (i + 1)) + '</figcaption></figure>').join("") + '</div>' : "";
   const missing = list.length - valid.length;
   return gallery + (missing ? '<p class="empty">' + missing + ' anexo(s) não disponível(is) para impressão.</p>' : "");
+}
+
+// Registros de fragmentação contêm imagens e máscaras; nunca despejar JSON/base64 na tabela.
+export function reportFragmentationRecord(record,escape) {
+  const m=record?.metadata||{};
+  const photos=Array.isArray(record?.photos)&&record.photos.length?record.photos:[record];
+  const safe=v=>escape(String(v??"—"));
+  const fmt=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("pt-BR",{maximumFractionDigits:2})+" cm":"—";
+  const metadata='<p>Projeto: '+safe(m.project)+' · Bancada: '+safe(m.bench)+' · Data: '+safe(m.date)+' · Litologia: '+safe(m.lithology)+'</p><p>Equipamento: '+safe(m.crusher)+' · Abertura registrada (cm): '+safe(m.feed)+' · Observações: '+safe(m.notes)+'</p>'+
+    '<p>Resultados por fotografia, ponderados por área aparente. Não constituem distribuição mássica, certificação de precisão ou liberação operacional.</p>';
+  return metadata+photos.map((p,i)=>{
+    const q=p?.analysis?.percentilesAreaProxy||{};
+    const metrics=p?.analysis?.count?'<p>Fragmentos medidos: '+safe(p.analysis.count)+' · '+["P20","P50","P80","P90"].map(k=>k+": "+fmt(q[k])).join(" · ")+'</p>':'<p>Sem medição quantitativa registrada.</p>';
+    const validation=storedPhotoValidation(p,record);
+    const evidence=p?.imageData?reportPhotos([{nome:p.imageName||"Fotografia",data:p.imageData}],"Fragmentação",escape):'<p class="empty">Cópia da fotografia não disponível.</p>';
+    const provenance='<p>Escala registrada: '+safe(p?.calibration?.sphereDiameterCm)+' cm / '+safe(p?.calibration?.sphereDiameterPx)+' px · Dimensões originais: '+safe(p?.imageDimensions?.width)+' × '+safe(p?.imageDimensions?.height)+' px · Máximo observado: '+fmt(p?.analysis?.xMaxObservedCm)+'</p>'+
+      (/^[a-f0-9]{64}$/i.test(p?.originalImageSha256||"")?'<p>SHA-256 do arquivo original: '+safe(p.originalImageSha256)+'</p>':'');
+    return '<h3>Fotografia '+(i+1)+' · '+safe(p?.imageName)+'</h3>'+metrics+provenance+evidence+
+      validationReportLines(validation).map(line=>'<p>'+safe(line)+'</p>').join("");
+  }).join("");
 }
 
 export function hasCroquiEvidence(croqui) {

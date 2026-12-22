@@ -1,4 +1,5 @@
 import { COST_FIELDS } from "./engenharia-inteligente-calculos.js";
+import { storedPhotoValidation, validationStatusLabel } from "./fragmentation-validation.js";
 
 const str = value => typeof value === "string" ? value.trim() : "";
 const numeric = value => (typeof value === "number" || str(value)) && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -24,7 +25,7 @@ export function fragmentationEvidence(records = [], projectId = null) {
         projectId, bench:str(record.metadata?.bench), date:str(record.metadata?.date),
         imageName:str(photo.imageName), count, percentilesCm:percentiles,
         basis:"Área projetada aparente, por fotografia; não equivale a distribuição mássica.",
-        status:"Preliminar — requer revisão técnica", engineVersion:str(a.engineVersion || record.engineVersion)
+        status:photo.validation ? validationStatusLabel(storedPhotoValidation(photo,record)) : "Preliminar — requer revisão técnica", engineVersion:str(a.engineVersion || record.engineVersion)
       });
     });
   }

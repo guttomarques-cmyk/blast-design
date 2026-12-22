@@ -1,3 +1,4 @@
+import { validDate } from "./fragmentation-validation.js";
 /**
  * Núcleo de governança e qualidade da Engenharia Inteligente.
  * Não calcula nem recomenda parâmetros operacionais de desmonte.
@@ -241,6 +242,12 @@ export function validateVibrationMeasurement(record = {}) {
   if (hasMeasurement && !hasValue(record.numeroSerie)) warnings.push("Número de série do sismógrafo não informado.");
   if (hasMeasurement && !hasValue(record.certificadoCalibracao)) warnings.push("Certificado de calibração/rastreabilidade não informado.");
   if (hasMeasurement && !hasValue(record.validadeCalibracao)) warnings.push("Validade da calibração não informada.");
+  if (hasMeasurement && hasValue(record.validadeCalibracao)) {
+    const expiry=String(record.validadeCalibracao), measured=String(record.data||"");
+    if(!validDate(expiry)) warnings.push("Data de validade da calibração inválida; confira o certificado original.");
+    else if(!validDate(measured)) warnings.push("Data da medição ausente ou inválida; não foi possível comparar com a validade declarada.");
+    else if(expiry<measured) warnings.push("A validade de calibração declarada é anterior à data da medição; requer revisão documental.");
+  }
   if (hasMeasurement && !hasValue(record.pontoMonitoramento)) warnings.push("Ponto de monitoramento não identificado.");
   if (hasMeasurement && !hasValue(record.criterioReferencia)) warnings.push("Critério de referência não informado; não é possível concluir conformidade.");
   return { hasMeasurement, valid: errors.length === 0, errors, warnings };
