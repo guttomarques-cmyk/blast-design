@@ -101,3 +101,75 @@
  .bd-project-shortcut{font-size:9px;padding:7px 8px}
  .bd-top-actions #open-client-portal{font-size:9px;padding:7px 8px}
 }
+
+/* Página inicial compacta — alterações restritas ao Dashboard. */
+#painel-original .bd-home-hero {
+ min-height:clamp(210px,28vw,290px);
+ padding:clamp(24px,4vw,48px);
+ background-position:center 53%;
+}
+#painel-original .bd-home-hero:before {
+ background:linear-gradient(90deg,rgba(10,15,19,.96) 0%,rgba(10,15,19,.88) 34%,rgba(10,15,19,.43) 70%,rgba(10,15,19,.19) 100%),
+ linear-gradient(0deg,rgba(8,12,15,.30),transparent 55%);
+}
+#painel-original .bd-home-hero h1 {
+ max-width:520px;
+ font-size:clamp(29px,4vw,44px);
+ line-height:1.14;
+ letter-spacing:-.04em;
+ margin:0 0 10px;
+ font-weight:780;
+ color:#f4f6f7;
+}
+#painel-original .bd-home-hero p{font-size:14px;line-height:1.45;max-width:360px;color:#d9e0e3}
+#painel-original .bd-home-hero .bd-hero-actions{margin-top:20px}
+#painel-original .bd-home-hero .bd-hero-primary{min-height:44px;padding:0 16px;font-size:13px}
+#painel-original .bd-home-overview,
+#painel-original .bd-shortcuts-section{margin-top:23px}
+#painel-original .bd-dashboard-section-head{margin-bottom:10px}
+#painel-original .bd-dashboard-section-head h2{font-size:17px;margin:0}
+#painel-original .bd-home-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#painel-original .bd-home-kpis .bd-kpi-card{min-height:105px;padding:16px 18px}
+#painel-original .bd-home-kpis .bd-kpi-label{font-size:12px;line-height:1.4;color:#bec8cd}
+#painel-original .bd-home-kpis .bd-kpi-card strong{font-size:30px;margin:12px 0 0}
+#painel-original .bd-home-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#painel-original .bd-home-shortcuts .bd-shortcut-card{min-height:78px}
+#painel-original .bd-home-shortcuts .bd-shortcut-card strong{font-size:13px;line-height:1.35;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+#painel-original .bd-home-shortcuts .bd-shortcut-icon{flex-shrink:0}
+#painel-original .bd-dashboard-details{margin-top:22px;border-top:1px solid #354047;padding:0 0 8px}
+#painel-original .bd-dashboard-details summary{min-height:48px;padding:15px 2px;cursor:pointer;font-size:13px;color:#b9c5ca;font-weight:650}
+#painel-original .bd-dashboard-details summary::marker{color:#d9b83e}
+#painel-original .bd-dashboard-details summary:hover{color:#e6c34e}
+#painel-original .bd-dashboard-details[open] .bd-dashboard-detail-body{padding-bottom:12px}
+#painel-original .bd-dashboard-detail-body>.bd-dashboard-section:first-child{margin-top:8px}
+#painel-original .bd-dashboard-details summary:focus-visible,
+#painel-original .bd-home-shortcuts button:focus-visible,
+#painel-original .bd-home-hero button:focus-visible{outline:2px solid #e6c34e;outline-offset:3px}
+@media(max-width:1100px){
+ #painel-original .bd-home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ #painel-original .bd-home-hero{min-height:208px;padding:23px 20px;background-position:65% center}
+ #painel-original .bd-home-hero:before{background:linear-gradient(90deg,rgba(10,15,19,.93) 0%,rgba(10,15,19,.72) 62%,rgba(10,15,19,.35) 100%)}
+ #painel-original .bd-home-hero h1{font-size:29px;max-width:320px}
+ #painel-original .bd-home-hero p{font-size:13px;max-width:250px}
+ #painel-original .bd-home-hero .bd-hero-actions{margin-top:17px}
+ #painel-original .bd-home-overview,#painel-original .bd-shortcuts-section{margin-top:19px}
+ #painel-original .bd-home-kpis{gap:8px}
+ #painel-original .bd-home-kpis .bd-kpi-card{min-height:105px;padding:11px 10px}
+ #painel-original .bd-home-kpis .bd-kpi-label{min-height:36px;gap:3px;font-size:11px;align-items:flex-start}
+ #painel-original .bd-home-kpis .bd-kpi-symbol{display:none}
+ #painel-original .bd-home-kpis .bd-kpi-card strong{font-size:25px;margin:7px 0 0}
+ #painel-original .bd-home-shortcuts{gap:8px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-card{min-height:66px;gap:8px;padding:9px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-card strong{font-size:12px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-icon{width:30px;height:30px;flex-basis:30px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-card>b{display:none}
+ #painel-original .bd-dashboard-details{margin-top:17px}
+}
+@media(max-width:360px){
+ #painel-original .bd-home-hero h1{font-size:25px}
+ #painel-original .bd-home-kpis .bd-kpi-card{padding:10px 8px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-card{gap:6px}
+ #painel-original .bd-home-shortcuts .bd-shortcut-icon{width:26px;height:26px;flex-basis:26px}
+}
