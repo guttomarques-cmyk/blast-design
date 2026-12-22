@@ -1,3 +1,4 @@
+import { mountEngineeringReview } from "./engineering-ai-review.js";
 import { linkedFieldNames, composeLinkedFields, prepareReuseDraft, upsertAnalysisHistory } from "./engineering-record-state.js";
 import { fragmentationEvidence, recordedAnalyses, selectRecordedAnalyses } from "./engenharia-integracao.js";
 import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
@@ -99,7 +100,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   if(previousForm&&preserveDraft) draftData=Object.fromEntries(new FormData(previousForm).entries());
   app.innerHTML=`<section class="app-page ei-page">
    <div class="app-page-head"><div><span class="app-eyebrow">MÓDULO DE ENGENHARIA</span><h1>Engenharia Inteligente</h1><p>Análise integrada de bancada, perfuração, fragmentação e custos.</p></div><button class="app-btn secondary" id="ei-back">← Voltar</button></div>
-   <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica.</p>
+   <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica. Após gerar a análise, é possível solicitar revisão documental por IA.</p>
    <div class="ei-selector-grid">
     <button type="button" class="ei-choice ${nivel==="simplificado"?"active":""}" data-level="simplificado"><strong>01 · Modo Simplificado</strong><small>Campos básicos à vista; seções complementares disponíveis ao tocar.</small></button>
     <button type="button" class="ei-choice ${nivel==="avancado"?"active":""}" data-level="avancado"><strong>02 · Modo Avançado</strong><small>Memória técnica, referências, premissas, incertezas e histórico de revisão.</small></button>
@@ -473,6 +474,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
     <div class="ei-actions ei-no-print"><button type="button" class="ei-btn" id="ei-print">Imprimir / salvar PDF</button><button type="button" class="ei-btn secondary" id="ei-save">Salvar análise</button></div>`;
    if(nivel==="simplificado"){const actions=out.querySelector(".ei-actions");const heading=out.querySelector(".app-section-heading");if(actions&&heading){actions.classList.add("ei-quick-report-actions");heading.after(actions);}}
+   mountEngineeringReview(out,report,historico);
    out.scrollIntoView({behavior:"smooth",block:"start"});
    out.querySelector("#ei-print").onclick=()=>window.print();
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
