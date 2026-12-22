@@ -39,3 +39,15 @@ export function loadPhotoImage(source, {createImage = () => new Image(), timeout
     try{img.src=source;}catch(error){finish(error);}
   });
 }
+
+// Uma fotografia indisponível não torna as demais evidências ou medições inutilizáveis.
+// O relatório deve exibir explicitamente a falta de imagem, não imprimi-la em branco.
+export async function resolveReportPhoto(source, load=loadPhotoImage) {
+  if (!source) return {image:null,available:false};
+  try {
+    const image=await load(source);
+    return image?.naturalWidth && image?.naturalHeight ? {image,available:true} : {image:null,available:false};
+  } catch {
+    return {image:null,available:false};
+  }
+}
