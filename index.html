@@ -179,57 +179,61 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
  <header class="bd-topbar"><div class="bd-breadcrumb"><span class="bd-topbar-context">ÁREA DE TRABALHO</span><strong id="breadcrumb-current">Dashboard</strong></div><div class="bd-top-actions"><button class="bd-project-shortcut" id="open-projects" type="button"><span aria-hidden="true">▦</span> Meus projetos</button><button class="app-btn secondary" id="open-client-portal" type="button">Portal do cliente</button><span class="bd-status-pill">● Ambiente autenticado</span><div class="bd-user" aria-label="Perfil do usuário">BD</div></div></header>
  <div class="bd-content">
   <div id="painel-original" class="bd-dashboard">
-   <section class="bd-dashboard-intro">
-    <div><span class="bd-dashboard-eyebrow">CENTRAL DE OPERAÇÕES</span><h1>Painel operacional</h1><p>Acompanhamento técnico dos projetos, bancadas e atividades de desmonte.</p></div>
-    <div class="bd-dashboard-date"><span class="bd-live-dot"></span> Ambiente de gestão técnica</div>
-   </section>
-   <section class="bd-dashboard-hero" aria-label="Gestão técnica de mineração e desmonte">
+   <section class="bd-dashboard-hero bd-home-hero" aria-labelledby="bd-home-title">
     <div class="bd-dashboard-hero-copy">
-     <span class="bd-hero-kicker">ENGENHARIA · MINERAÇÃO · DESMONTE DE ROCHAS</span>
-     <h2>Precisão técnica em cada etapa da operação.</h2>
-     <p>Planejamento, acompanhamento e organização dos registros operacionais em um único ambiente.</p>
-     <div class="bd-hero-actions"><button class="bd-hero-primary" data-module="Projetos" type="button">Acessar projetos <span aria-hidden="true">→</span></button><button class="bd-hero-secondary" data-module="Relatórios" type="button">Consultar relatórios</button></div>
-    </div>
-    <div class="bd-hero-caption"><span>OPERAÇÃO A CÉU ABERTO</span><i></i><span>CONTROLE TÉCNICO</span></div>
-   </section>
-   <section class="bd-dashboard-section" aria-labelledby="bd-kpi-title">
-    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">VISÃO GERAL</span><h2 id="bd-kpi-title">Resumo operacional</h2></div><span class="bd-section-note">Indicadores dos registros cadastrados</span></div>
-    <div class="bd-kpi-grid">
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Projetos cadastrados</span><span class="bd-kpi-symbol">▦</span></div><strong id="metric-projetos">0</strong><small>Empreendimentos registrados</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Bancadas registradas</span><span class="bd-kpi-symbol">▤</span></div><strong id="metric-bancadas">0</strong><small>Frentes cadastradas</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Registros de perfuração</span><span class="bd-kpi-symbol">⌁</span></div><strong id="metric-furos">0</strong><small>Atividades de perfuração</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Histórico de carregamento</span><span class="bd-kpi-symbol">◈</span></div><strong id="metric-relatorios">0</strong><small>Registros antigos preservados</small></article>
+     <h1 id="bd-home-title">Central de operações</h1>
+     <p>Projetos, bancadas e registros operacionais.</p>
+     <div class="bd-hero-actions"><button class="bd-hero-primary" data-module="Projetos" type="button">Acessar projetos <span aria-hidden="true">→</span></button></div>
     </div>
    </section>
-   <section class="bd-dashboard-section" aria-labelledby="bd-tech-title">
-    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">ACOMPANHAMENTO</span><h2 id="bd-tech-title">Informações técnicas</h2></div><span class="bd-section-note">Conforme os dados disponíveis no sistema</span></div>
-    <div class="bd-tech-grid">
-     <article class="bd-tech-card"><span class="bd-tech-label">Último registro histórico de carregamento</span><strong id="metric-ultima-operacao">Sem registros</strong><small>Data de um registro anterior à integração no Croqui</small></article>
-     <article class="bd-tech-card"><span class="bd-tech-label">Consumo de explosivos</span><strong>Não informado</strong><small>O cadastro atual não registra massa consumida.</small></article>
-     <article class="bd-tech-card"><span class="bd-tech-label">Fator de carga</span><strong>Não calculado</strong><small>Requer consumo de explosivos e volume desmontado.</small></article>
-     <article class="bd-tech-card bd-tech-card-status"><span class="bd-tech-label">Conformidade e segurança</span><strong><span class="bd-status-neutral-dot"></span>Verificação técnica</strong><small>Não há checklist automático de conformidade cadastrado.</small></article>
+   <section class="bd-dashboard-section bd-home-overview" aria-labelledby="bd-kpi-title">
+    <div class="bd-dashboard-section-head"><h2 id="bd-kpi-title">Visão geral</h2></div>
+    <div class="bd-kpi-grid bd-home-kpis">
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Projetos</span><span class="bd-kpi-symbol" aria-hidden="true">▦</span></div><strong id="metric-projetos">0</strong></article>
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Bancadas</span><span class="bd-kpi-symbol" aria-hidden="true">▤</span></div><strong id="metric-bancadas">0</strong></article>
+     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Registros de perfuração</span><span class="bd-kpi-symbol" aria-hidden="true">⌁</span></div><strong id="metric-furos">0</strong></article>
     </div>
-   </section>
-   <section class="bd-dashboard-section" aria-labelledby="bd-management-title">
-    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">GESTÃO GERENCIAL</span><h2 id="bd-management-title">Indicadores de acompanhamento</h2></div><span class="bd-section-note">Contagens e resultados dos registros cadastrados</span></div>
-    <div class="bd-kpi-grid">
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Inspeções de perfuração</span><span class="bd-kpi-symbol">✓</span></div><strong id="metric-qualidade">0</strong><small>Registros de controle de qualidade</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Inspeções conformes</span><span class="bd-kpi-symbol">◆</span></div><strong id="metric-conformativos">0</strong><small>Classificadas como “Conforme”</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Taxa de conformidade</span><span class="bd-kpi-symbol">%</span></div><strong id="metric-taxa-conformidade">—</strong><small><span id="metric-inspecoes-avaliadas">0</span> inspeções com resultado definido</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Comparativos</span><span class="bd-kpi-symbol">⇄</span></div><strong id="metric-comparativos">0</strong><small>Planejado × executado cadastrados</small></article>
-     <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Pós-detonação</span><span class="bd-kpi-symbol">◈</span></div><strong id="metric-posdetonacao">0</strong><small>Avaliações técnicas registradas</small></article>
-    </div>
-    <p class="bd-section-note">A taxa considera somente inspeções classificadas como “Conforme”, “Conforme com ressalvas” ou “Não conforme”. Registros aguardando medição ou sem resultado são excluídos do cálculo.</p>
    </section>
    <section class="bd-dashboard-section bd-shortcuts-section" aria-labelledby="bd-shortcuts-title">
-    <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">ACESSO DIRETO</span><h2 id="bd-shortcuts-title">Atalhos operacionais</h2></div></div>
-    <div class="bd-shortcut-grid">
-     <button class="bd-shortcut-card" data-module="Projetos" type="button"><span class="bd-shortcut-icon">＋</span><span><strong>Novo projeto</strong><small>Iniciar um novo empreendimento</small></span><b aria-hidden="true">→</b></button>
-     <button class="bd-shortcut-card" data-module="Croqui de Perfuração" type="button"><span class="bd-shortcut-icon">▧</span><span><strong>Abrir croqui</strong><small>Visualizar projeto 2D e 3D</small></span><b aria-hidden="true">→</b></button>
-     <button class="bd-shortcut-card" data-module="Relatórios" type="button"><span class="bd-shortcut-icon">▥</span><span><strong>Relatórios técnicos</strong><small>Consultar registros e documentos</small></span><b aria-hidden="true">→</b></button>
+    <div class="bd-dashboard-section-head"><h2 id="bd-shortcuts-title">Acesso rápido</h2></div>
+    <div class="bd-shortcut-grid bd-home-shortcuts">
+     <button class="bd-shortcut-card" data-module="Croqui de Perfuração" type="button"><span class="bd-shortcut-icon" aria-hidden="true">▧</span><span><strong>Croqui de Perfuração</strong></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Engenharia Inteligente" type="button"><span class="bd-shortcut-icon" aria-hidden="true">✦</span><span><strong>Engenharia Inteligente</strong></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Engenharia de Fragmentação" type="button"><span class="bd-shortcut-icon" aria-hidden="true">◉</span><span><strong>Engenharia de Fragmentação</strong></span><b aria-hidden="true">→</b></button>
+     <button class="bd-shortcut-card" data-module="Relatórios" type="button"><span class="bd-shortcut-icon" aria-hidden="true">▥</span><span><strong>Relatórios</strong></span><b aria-hidden="true">→</b></button>
     </div>
    </section>
-   <footer class="bd-dashboard-footer">BLAST DESIGN <span>·</span> Gestão técnica de mineração e desmonte</footer>
+   <details class="bd-dashboard-details">
+    <summary>Indicadores detalhados</summary>
+    <div class="bd-dashboard-detail-body">
+     <section class="bd-dashboard-section" aria-labelledby="bd-history-title">
+      <div class="bd-dashboard-section-head"><h2 id="bd-history-title">Histórico operacional</h2></div>
+      <div class="bd-kpi-grid">
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Histórico de carregamento</span><span class="bd-kpi-symbol" aria-hidden="true">◈</span></div><strong id="metric-relatorios">0</strong><small>Registros antigos preservados</small></article>
+      </div>
+     </section>
+     <section class="bd-dashboard-section" aria-labelledby="bd-tech-title">
+      <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">ACOMPANHAMENTO</span><h2 id="bd-tech-title">Informações técnicas</h2></div><span class="bd-section-note">Conforme os dados disponíveis no sistema</span></div>
+      <div class="bd-tech-grid">
+       <article class="bd-tech-card"><span class="bd-tech-label">Último registro histórico de carregamento</span><strong id="metric-ultima-operacao">Sem registros</strong><small>Data de um registro anterior à integração no Croqui</small></article>
+       <article class="bd-tech-card"><span class="bd-tech-label">Consumo de explosivos</span><strong>Não informado</strong><small>O cadastro atual não registra massa consumida.</small></article>
+       <article class="bd-tech-card"><span class="bd-tech-label">Fator de carga</span><strong>Não calculado</strong><small>Requer consumo de explosivos e volume desmontado.</small></article>
+       <article class="bd-tech-card bd-tech-card-status"><span class="bd-tech-label">Conformidade e segurança</span><strong><span class="bd-status-neutral-dot"></span>Verificação técnica</strong><small>Não há checklist automático de conformidade cadastrado.</small></article>
+      </div>
+     </section>
+     <section class="bd-dashboard-section" aria-labelledby="bd-management-title">
+      <div class="bd-dashboard-section-head"><div><span class="bd-section-kicker">GESTÃO GERENCIAL</span><h2 id="bd-management-title">Indicadores de acompanhamento</h2></div><span class="bd-section-note">Contagens e resultados dos registros cadastrados</span></div>
+      <div class="bd-kpi-grid">
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Inspeções de perfuração</span><span class="bd-kpi-symbol">✓</span></div><strong id="metric-qualidade">0</strong><small>Registros de controle de qualidade</small></article>
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Inspeções conformes</span><span class="bd-kpi-symbol">◆</span></div><strong id="metric-conformativos">0</strong><small>Classificadas como “Conforme”</small></article>
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Taxa de conformidade</span><span class="bd-kpi-symbol">%</span></div><strong id="metric-taxa-conformidade">—</strong><small><span id="metric-inspecoes-avaliadas">0</span> inspeções com resultado definido</small></article>
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Comparativos</span><span class="bd-kpi-symbol">⇄</span></div><strong id="metric-comparativos">0</strong><small>Planejado × executado cadastrados</small></article>
+       <article class="bd-kpi-card"><div class="bd-kpi-label"><span>Pós-detonação</span><span class="bd-kpi-symbol">◈</span></div><strong id="metric-posdetonacao">0</strong><small>Avaliações técnicas registradas</small></article>
+      </div>
+      <p class="bd-section-note">A taxa considera somente inspeções classificadas como “Conforme”, “Conforme com ressalvas” ou “Não conforme”. Registros aguardando medição ou sem resultado são excluídos do cálculo.</p>
+     </section>
+    </div>
+   </details>
   </div>
   <div id="app"></div>
  </div>
