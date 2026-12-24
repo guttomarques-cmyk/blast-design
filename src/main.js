@@ -28,6 +28,7 @@ import { supabase } from "./supabase.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
+import {prepareReportAssets} from "./report-readiness.js";
 import {bindPhotoPicker, appendPhotoAttachments} from "./photo-attachments.js";
 import { OFFLINE_QUEUE_KEY, parseRecordList, persistOperationalChange, enqueuePendingOperation, updatePendingQueue, acknowledgeOperation, markOperationFailed, createQueueSynchronizer, mergeOperationalRecords } from "./record-integrity.js";
 
@@ -587,17 +588,18 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  w.document.close();
  const prepararImpressao=async()=>{
   try{
-   const imagens=Array.from(w.document.images);
-   await Promise.all(imagens.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));
-   for(const img of imagens){if(!img.naturalWidth){const aviso=w.document.createElement("p");aviso.className="empty";aviso.textContent="Fotografia indisponível para impressão.";img.replaceWith(aviso);}}
-   if(w.document.fonts?.ready)await w.document.fonts.ready;
+   const missing=await prepareReportAssets(w.document);
+   if(w.closed)return;
+   for(const img of missing){const aviso=w.document.createElement("p");aviso.className="empty";aviso.textContent="Fotografia indisponível para impressão. Confira o registro original.";img.replaceWith(aviso);}
   }catch(error){console.warn("Alguns elementos do relatório podem não ter terminado de carregar.",error);}
+  if(w.closed)return;
   w.document.title=nome;
   w.focus();
   w.print();
  };
- if(w.document.readyState==="complete")prepararImpressao();
- else w.addEventListener("load",prepararImpressao,{once:true});
+ // The written document already contains the images. Don't wait indefinitely
+ // for the popup load event: the bounded asset preparation handles failures.
+ void prepararImpressao();
 }
 
 function abrirModulo(name, atualizarHistorico=true){
