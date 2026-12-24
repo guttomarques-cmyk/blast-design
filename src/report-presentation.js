@@ -1,12 +1,8 @@
+import { scopedRecords } from "./workspace-navigation.js";
 import { storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
 // Apresentação e escopo documental: não altera dados de origem ou cálculos técnicos.
 export function reportScopeRecords(items, project, projects, module) {
-  const records = Array.isArray(items) ? items : [];
-  if (!project) return records;
-  const uniqueLegacyName = project.nome && (projects || []).filter(p => p.nome === project.nome).length === 1;
-  return records.filter(record =>
-    record && (record._projectId === project._id ||
-      (module === "Bancadas" && uniqueLegacyName && !record._projectId && record.projeto === project.nome)));
+  return scopedRecords(items,project?._id||null,projects,module);
 }
 
 export function reportPhotos(list, title, escape) {
