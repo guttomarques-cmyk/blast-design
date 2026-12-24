@@ -141,7 +141,7 @@ create policy bd_storage_client_read
       join public.bd_profiles p on p.user_id = a.user_id
       join public.bd_companies c on c.id = pr.company_id
       where f.storage_path = storage.objects.name
-        and f.project_id::text = (storage.foldername(storage.objects.name))[1]
+        and f.project_id::text = lower((storage.foldername(storage.objects.name))[1])
         and f.downloadable = true
         and pr.allow_downloads = true
         and pr.published = true
