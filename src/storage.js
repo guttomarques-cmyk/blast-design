@@ -10,6 +10,22 @@ function storageKey(key){
 }
 let database=null;
 let writeChain=Promise.resolve();
+let initialization=null;
+
+// Only BLAST DESIGN record keys belong to this migration. Auth and other
+// applications retain their own browser storage. Never restore old auth tokens.
+export function planLegacyMigration(local, existing){
+ const records=[];const redundant=[];
+ for(let i=0;i<local.length;i++){
+  const key=local.key(i);
+  if(typeof key!=="string"||!key.startsWith("blast-design-"))continue;
+  const value=local.getItem(key);
+  if(value===null)continue;
+  if(!existing.has(key))records.push({key,value});
+  else if(existing.get(key)===value)redundant.push({key,value});
+ }
+ return {records,redundant};
+}
 
 function abrirBanco(){
  return new Promise((resolve,reject)=>{
@@ -32,7 +48,11 @@ function transacao(mode,acao){
  });
 }
 export async function inicializarArmazenamento(){
- if(database)return;
+ if(initialization)return initialization;
+ initialization=initialize().catch(error=>{database?.close();database=null;memory.clear();initialization=null;throw error;});
+ return initialization;
+}
+async function initialize(){
  if(!("indexedDB" in globalThis))throw new Error("Este navegador não oferece IndexedDB. Atualize o navegador para usar o BLAST DESIGN.");
  database=await abrirBanco();
  const existentes=await new Promise((resolve,reject)=>{
@@ -41,18 +61,14 @@ export async function inicializarArmazenamento(){
   request.onerror=()=>reject(request.error);
  });
  for(const item of existentes)memory.set(item.key,item.value);
- // Migra todos os dados legados antes de removê-los do LocalStorage.
- const legado=[];
- const chavesLegadas=[];
- for(let i=0;i<localStorage.length;i++){
-  const key=localStorage.key(i);
-  if(key!==null){chavesLegadas.push(key);if(!memory.has(key)){const value=localStorage.getItem(key);legado.push({key,value});}}
+ // Never remove a divergent or concurrently changed local copy.
+ const {records,redundant}=planLegacyMigration(localStorage,memory);
+ if(records.length){
+  await transacao("readwrite",store=>{for(const item of records)store.put(item);});
+  for(const item of records)memory.set(item.key,item.value);
  }
- if(legado.length){
-  await transacao("readwrite",store=>{for(const item of legado)store.put(item);});
-  for(const item of legado)memory.set(item.key,item.value);
-  // Remove cópias antigas somente depois de confirmar a gravação no IndexedDB.
-  for(const key of chavesLegadas)localStorage.removeItem(key);
+ for(const {key,value} of [...records,...redundant]){
+  if(localStorage.getItem(key)===value)localStorage.removeItem(key);
  }
 }
 function storagePrefix(){
