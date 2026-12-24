@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+import {planLegacyMigration} from "../src/storage.js";
+
+const source = readFileSync(new URL("../public/sw.js",import.meta.url),"utf8");
+function setup() {
+  const handlers = {}, deleted = [], puts = [];
+  const entries = new Map();
+  const cache = {addAll:async paths=>{for(const path of paths)entries.set(path,new Response("cached"));},
+    match:async request=>entries.get(new URL(request.url).pathname),
+    put:async (request,response)=>{puts.push(request.url);entries.set(new URL(request.url).pathname,response);}};
+  const self={location:{origin:"https://example.test"},addEventListener:(name,listener)=>{handlers[name]=listener;},clients:{claim:async()=>{}}};
+  const caches={open:async()=>cache,keys:async()=>["blast-design-pwa-v3","other-app","blast-design-pwa-dev"],delete:async key=>deleted.push(key)};
+  vm.runInNewContext(source,{self,caches,URL,Response,fetch:async()=>{throw new Error("offline");}});
+  const lifecycle=async event=>{let pending;handlers[event]({waitUntil:p=>{pending=p;}});await pending;};
+  function request(path,{method="GET",headers={},mode="navigate"}={}) {
+    let result; handlers.fetch({request:{url:new URL(path,self.location.origin).href,method,headers:new Headers(headers),mode},respondWith:p=>{result=p;}});
+    return result;
+  }
+  return {lifecycle,request,deleted,puts};
+}
+test("both service worker sources stay identical",()=>{
+  assert.equal(source,readFileSync(new URL("../sw.js",import.meta.url),"utf8"));
+});
+test("offline shell loads after installation; unknown routes and API bypass cache",async()=>{
+  const sw=setup();await sw.lifecycle("install");
+  assert.equal(await (await sw.request("/")).text(),"cached");
+  assert.equal(sw.request("/api/private"),undefined);
+  assert.equal(sw.request("/unknown.html"),undefined);
+  assert.equal(sw.request("/?invite=example"),undefined);
+  assert.equal(sw.request("/",{headers:{Authorization:"test"}}),undefined);
+  assert.equal(sw.request("/",{headers:{Range:"bytes=0-5"}}),undefined);
+  assert.equal(sw.request("/",{method:"POST"}),undefined);
+  assert.equal(sw.request("https://other.test/"),undefined);
+});
+test("activation removes only prior application caches",async()=>{
+  const sw=setup();await sw.lifecycle("activate");assert.deepEqual(sw.deleted,["blast-design-pwa-v3"]);
+});
+test("legacy migration excludes session tokens, unrelated storage and conflicting record copies",()=>{
+  const map=new Map([["sb-project-auth-token","session"],["other-app","other"],["blast-design-new","new"],["blast-design-same","same"],["blast-design-conflict","local"]]);
+  const local={length:map.size,key:i=>[...map.keys()][i],getItem:key=>map.get(key)??null};
+  assert.deepEqual(planLegacyMigration(local,new Map([["blast-design-same","same"],["blast-design-conflict","server"]])),{
+    records:[{key:"blast-design-new",value:"new"}],redundant:[{key:"blast-design-same",value:"same"}]
+  });
+  assert.equal(map.get("sb-project-auth-token"),"session");
+  assert.equal(map.get("blast-design-conflict"),"local");
+});

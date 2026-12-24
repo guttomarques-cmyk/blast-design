@@ -555,3 +555,9 @@ button { -webkit-tap-highlight-color: transparent; }
   .bd-brand .bd-logo { font-size: 27px; }
   .bd-brand small { font-size: 8px; letter-spacing: .85px; }
 }
+
+.bd-record-tools{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:end;margin-bottom:12px}
+.bd-record-tools input,.bd-record-tools select{width:100%;min-width:0}
+.bd-record-pages{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
+.bd-record-actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:560px){.bd-record-tools{grid-template-columns:minmax(0,1fr)}.bd-record-pages{font-size:12px}.bd-record-actions .app-btn{min-height:44px}}

@@ -1,3 +1,4 @@
+import {createEngineeringDraft,collectEditableDraftFields} from "./engineering-draft.js";
 import { mountEngineeringReview } from "./engineering-ai-review.js";
 import { linkedFieldNames, composeLinkedFields, prepareReuseDraft, upsertAnalysisHistory } from "./engineering-record-state.js";
 import { fragmentationEvidence, recordedAnalyses, selectRecordedAnalyses } from "./engenharia-integracao.js";
@@ -73,9 +74,10 @@ function renderGeologicalHistory(history={}) {
  }).join('');
  return '<h3>Histórico geológico por bancada</h3><p>'+(history.totalRecords||0)+' caracterização(ões) consultada(s) · '+(history.recordsWithCharacterization||0)+' com dados geológicos · '+groups.length+' bancada(s) agrupada(s) · '+ungrouped.length+' sem identificação de bancada.</p>'+(groupHtml||'<p>Nenhuma caracterização geológica com dados disponíveis.</p>')+'<p><strong>Ressalvas:</strong> '+(history.warnings||[]).map(esc).join(' ')+'</p><p>As fichas são contexto histórico da bancada. Não são automaticamente vinculadas a uma detonação específica e não demonstram equivalência das condições do maciço entre datas.</p>';
 }
-export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca: bibliotecaInicial=[],projectId=null,salvarRegistro,salvarItemBiblioteca,arquivarItemBiblioteca}){
+export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca: bibliotecaInicial=[],projectId=null,salvarRegistro,salvarItemBiblioteca,arquivarItemBiblioteca,rascunhoInicial=null,salvarRascunho,excluirRascunho}){
  styles();
  let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={},refreshCurrentHistory=null;
+ let savedDraft=rascunhoInicial,draftBusy=false,draftMessage="",refreshDraftUi=null;
  let biblioteca=Array.isArray(bibliotecaInicial)?bibliotecaInicial:[];
  let historico=Array.isArray(registros)?registros.slice():[];
  const evidenciasFragmentacao=fragmentationEvidence(fontes.fragmentacao,projectId);
@@ -186,6 +188,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <div class="ei-hidden" aria-hidden="true">${["projeto","bancada","litologia","maciço","alteracao","agua","estrutura","dureza","descricao","altura","extensao","largura","orientacaoFace","condicaoFace","condicaoCrista","profundidade","diametro","equipamento","descontinuidades","faceLivre","fragmentacao","toneladas","matacoes","finos","uniformidade","origemHistorico","historico","custoPerfuracao","custoBits","custoInsumos","custoCarregamento","custoTransporte","custoBritagem","custoRetrabalho","outrosCustos","producaoCusto","premissasCustos"].map(name=>`<input type="hidden" name="${name}">`).join("")}</div>
     <details class="ei-panel ei-collapsible" id="ei-readiness-panel" ${nivel==="avancado"?"open":""}><summary><h2>Diagnóstico de qualidade dos dados</h2></summary><p>Esta verificação acompanha o preenchimento e diferencia campos ausentes, unidades não informadas e dados que ainda precisam de origem documental. A prontidão não é aprovação de projeto.</p><div id="ei-readiness-summary" class="ei-result-grid" aria-live="polite"></div><div id="ei-readiness-items" class="ei-quality-list"></div><h2 style="margin-top:20px">Estado dos modelos técnicos</h2><p>Os modelos abaixo estão catalogados, mas não executam cálculos nesta versão. Serão habilitados individualmente somente após implementação documentada, testes independentes e validação técnica.</p><div id="ei-model-status" class="ei-model-status"></div></details>
     <div id="ei-validation-errors" aria-live="assertive"></div><div class="ei-actions ei-no-print"><button class="ei-btn" type="submit">Gerar análise e relatório</button><button class="ei-btn secondary" type="reset">Limpar formulário</button></div>
+    <div class="ei-actions ei-no-print" id="ei-draft-actions"><button class="ei-btn secondary" type="button" id="ei-draft-save">Salvar rascunho neste aparelho</button><button class="ei-btn secondary" type="button" id="ei-draft-restore">Retomar rascunho</button><button class="ei-btn secondary" type="button" id="ei-draft-delete">Descartar rascunho</button></div><p class="ei-library-status" id="ei-draft-status" role="status"></p>
    </form>
    <section id="ei-output" class="ei-panel ei-hidden"></section>
    <section class="ei-panel ei-no-print"><h2>Histórico de análises</h2><p>Registros salvos neste ambiente.</p><div id="ei-history"></div></section>
@@ -195,6 +198,43 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
+  const draftStatus=app.querySelector("#ei-draft-status");
+  const saveDraftButton=app.querySelector("#ei-draft-save"),restoreDraftButton=app.querySelector("#ei-draft-restore"),deleteDraftButton=app.querySelector("#ei-draft-delete");
+  const renderDraftStatus=()=>{
+   if(!draftStatus?.isConnected)return;
+   saveDraftButton.disabled=draftBusy||typeof salvarRascunho!=="function";
+   restoreDraftButton.disabled=draftBusy||!savedDraft;
+   deleteDraftButton.disabled=draftBusy||!savedDraft||typeof excluirRascunho!=="function";
+   const info=savedDraft?"Rascunho local de "+new Date(savedDraft.savedAt).toLocaleString("pt-BR")+". Não é uma análise emitida. Vínculos de origem e evidências devem ser selecionados novamente.":"Nenhum rascunho local neste projeto.";
+   draftStatus.textContent=draftMessage?draftMessage+" "+info:info;
+  };
+  saveDraftButton.onclick=async()=>{
+   if(draftBusy)return;
+   const fields=collectEditableDraftFields(form);
+   const activeMappings=Object.fromEntries(Object.entries(mapasFontes).filter(([tipo])=>indicesFontes[tipo]!==undefined&&indicesFontes[tipo]!==""));
+   for(const name of linkedFieldNames(activeMappings))delete fields[name];
+   const draft=createEngineeringDraft({level:nivel,mode:modo,fields});
+   if(!Object.keys(draft.fields).length){draftMessage="Preencha pelo menos um campo editável.";renderDraftStatus();return;}
+   draftBusy=true;draftMessage="Confirmando gravação local…";renderDraftStatus();
+   try{await salvarRascunho(draft);savedDraft=draft;draftMessage="Rascunho salvo neste aparelho.";}
+   catch(error){draftMessage="Não foi possível salvar o rascunho: "+error.message;}
+   finally{draftBusy=false;refreshDraftUi?.();}
+  };
+  restoreDraftButton.onclick=()=>{
+   if(!savedDraft||draftBusy)return;
+   if(Object.keys(collectEditableDraftFields(form)).some(key=>String(form.elements.namedItem(key)?.value||"").trim())&&!window.confirm("Substituir o preenchimento atual pelo rascunho salvo?"))return;
+   for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];}
+   nivel=savedDraft.level;modo=savedDraft.mode;draftData={...savedDraft.fields};ultimoRelatorio=null;
+   draftMessage="Rascunho retomado. Confira os dados e restabeleça os vínculos antes de emitir.";render(false);
+  };
+  deleteDraftButton.onclick=async()=>{
+   if(!savedDraft||draftBusy||!window.confirm("Descartar somente o rascunho local? Análises emitidas não serão alteradas."))return;
+   draftBusy=true;renderDraftStatus();
+   try{await excluirRascunho();savedDraft=null;draftMessage="Rascunho local descartado.";}
+   catch(error){draftMessage="Não foi possível descartar o rascunho: "+error.message;}
+   finally{draftBusy=false;refreshDraftUi?.();}
+  };
+  refreshDraftUi=renderDraftStatus;renderDraftStatus();
   app.querySelector("#ei-history-shortcut")?.addEventListener("click",()=>app.querySelector("#ei-history")?.scrollIntoView({behavior:"smooth",block:"center"}));
   // A seção não precisa estar aberta para seus valores integrarem o formulário.
   // Se a validação nativa encontrar um campo inválido, revele-o antes do foco.

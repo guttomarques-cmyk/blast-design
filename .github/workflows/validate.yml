@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feature/**'
+      - main
 
 jobs:
   build:
@@ -15,10 +16,14 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Run automated tests
         run: npm test
       - name: Build application
         run: npm run build
+      - name: Install Chromium for browser smoke test
+        run: npx playwright install --with-deps chromium
+      - name: Check first install and offline reload in Chromium
+        run: npm run test:browser

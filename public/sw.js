@@ -1,47 +1,40 @@
-const CACHE_NAME = "blast-design-pwa-v3";
-const CORE_ASSETS = [
-  "/",
-  "/manifest.webmanifest",
-  "/icons/icon-192.svg",
-  "/icons/icon-512.svg"
-];
-
+// The build replaces these two literals using the complete static asset inventory.
+const CACHE_NAME = "blast-design-pwa-dev";
+const CORE_ASSETS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const STATIC_PATHS = new Set(CORE_ASSETS);
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(CORE_ASSETS))
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS)));
 });
-
 self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key.startsWith("blast-design-pwa-") && key !== CACHE_NAME).map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
-
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
+  // Only public build assets are eligible; API, requests with credentials in
+  // query strings, and unrelated paths are never cached or redirected.
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.search ||
+      !STATIC_PATHS.has(url.pathname) || request.headers.has("Authorization") ||
+      request.headers.has("Range")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    // Fingerprinted build assets are immutable and remain consistent with the
+    // active service worker's app shell. The next build installs separately.
+    const cached = await cache.match(request);
+    if (cached) return cached;
     try {
       const response = await fetch(request);
-      if (response && response.ok && (request.mode === "navigate" || url.pathname.startsWith("/src/") || url.pathname.startsWith("/assets/") || url.pathname === "/" || url.pathname.endsWith(".css") || url.pathname.endsWith(".js") || url.pathname.endsWith(".svg") || url.pathname.endsWith(".webmanifest"))) {
-        cache.put(request, response.clone());
+      if (response.ok && response.type !== "opaque" && !response.redirected &&
+          !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "")) {
+        try { await cache.put(request, response.clone()); } catch {}
       }
       return response;
     } catch (error) {
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      if (request.mode === "navigate") {
-        return (await cache.match("/")) || new Response("BLAST DESIGN indisponível offline. Conecte-se à internet para continuar.", {status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
-      }
+      if (request.mode === "navigate") return new Response(
+        "BLAST DESIGN indisponível offline. Conecte-se à internet para continuar.",
+        {status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
       throw error;
     }
   })());
