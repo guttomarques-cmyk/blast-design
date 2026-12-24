@@ -23,3 +23,7 @@ jobs:
         run: npm test
       - name: Build application
         run: npm run build
+      - name: Install Chromium for browser smoke test
+        run: npx playwright install --with-deps chromium
+      - name: Check first install and offline reload in Chromium
+        run: npm run test:browser
