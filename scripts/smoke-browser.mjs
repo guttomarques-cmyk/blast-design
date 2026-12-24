@@ -98,6 +98,45 @@ try{
  dp.once("dialog",dialog=>dialog.accept());
  await dp.locator("#ei-draft-restore").click();
  await dp.waitForFunction(()=>document.querySelector('#ei-form [name="responsavel"]')?.value==="Responsável sintético");
+
+ // Real Chromium PDF rendering using two purely synthetic image fixtures.
+ // The mobile-size demonstration has no access to any production service.
+ await dp.locator("#ei-back").click();
+ const fixtureFiles=await dp.evaluate(()=>{
+  return ["#24547a","#a15a22"].map((color,i)=>{
+   const canvas=document.createElement("canvas");canvas.width=128;canvas.height=96;
+   const c=canvas.getContext("2d");c.fillStyle=color;c.fillRect(0,0,128,96);
+   c.fillStyle="#fff";c.fillRect(8+i*12,10,48,24);
+   c.fillStyle="#131313";c.fillRect(20,54+i*5,80,20);
+   return canvas.toDataURL("image/png").split(",")[1];
+  });
+ });
+ await dp.locator('#project-photo-form input[name="fotos"]').setInputFiles(fixtureFiles.map((data,i)=>({name:`anexo-sintetico-${i+1}.png`,mimeType:"image/png",buffer:Buffer.from(data,"base64")})));
+ await dp.locator("#project-photo-form [data-photo-list] img").nth(1).waitFor();
+ await dp.locator('#project-photo-form button[type="submit"]').click();
+ await dp.locator("#project-photo-gallery img").nth(1).waitFor();
+ await dp.waitForFunction(()=>Array.from(document.querySelectorAll("#project-photo-gallery img")).every(img=>img.complete&&img.naturalWidth>0));
+ await dp.locator('[data-workspace-module="Relatórios"]').click();
+ await dp.locator('#form-pdf [name="titulo"]').fill("RELATORIO HOMOLOGACAO SINTETICA");
+ await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
+ const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
+ await reportPage.locator("#report-print-action").waitFor({timeout:25000});
+ await reportPage.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));
+ await reportPage.getByText("RELATORIO HOMOLOGACAO SINTETICA",{exact:true}).waitFor();
+ const reportImages=await reportPage.locator(".photos img").evaluateAll(images=>images.map(img=>({ready:img.complete&&img.naturalWidth>0,src:img.getAttribute("src")?.startsWith("data:image/jpeg;base64,")})));
+ assert.equal(reportImages.length,2);
+ assert(reportImages.every(img=>img.ready&&img.src));
+ assert.equal(await reportPage.getByText("anexo-sintetico-1.png",{exact:true}).count(),1);
+ assert.equal(await reportPage.getByText("anexo-sintetico-2.png",{exact:true}).count(),1);
+ assert.equal(await reportPage.getByText("Fotografia indisponível para impressão",{exact:false}).count(),0);
+ await reportPage.emulateMedia({media:"print"});
+ assert.equal(await reportPage.locator(".report-print-toolbar").isVisible(),false);
+ const pdf=await reportPage.pdf({preferCSSPageSize:true,printBackground:true});
+ assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
+ assert((pdf.toString("latin1").match(/\/Subtype\s*\/Image\b/g)||[]).length>=2,"PDF must contain two embedded image objects");
+ assert(pdf.length>5000,"PDF should not be an empty or placeholder file");
+ await reportPage.close();
+ console.log("Browser smoke: PDF real A4 com dois anexos sintéticos incorporados, controles ocultos na impressão e escopo documental aprovados.");
  await demo.close();
  console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
 

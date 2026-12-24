@@ -27,3 +27,39 @@ export async function prepareReportAssets(doc, {timeoutMs=10000}={}) {
   }
   return images.filter(img=>!img.complete||!img.naturalWidth);
 }
+
+// Keep an explicit print action available when the mobile browser ignores
+// automatic printing after asynchronous image preparation. Screen-only UI.
+export function installReportPrintControls(doc, print) {
+  const toolbar=doc.createElement("div");
+  toolbar.className="report-print-toolbar";
+  const status=doc.createElement("p");
+  status.id="report-print-status";
+  status.setAttribute("role","status");
+  status.setAttribute("aria-live","polite");
+  status.textContent="Preparando fotografias e fontes do documento…";
+  const button=doc.createElement("button");
+  button.id="report-print-action";
+  button.type="button";
+  button.textContent="Imprimir / salvar PDF";
+  button.disabled=true;
+  const invoke=()=>{
+    if(button.disabled)return false;
+    try{print();return true;}
+    catch{status.textContent="Não foi possível abrir a impressão automaticamente. Tente o botão novamente ou use a opção de impressão do navegador.";return false;}
+  };
+  button.addEventListener("click",invoke);
+  toolbar.append(status,button);
+  doc.body.prepend(toolbar);
+  return {
+    ready(missingCount){
+      status.textContent=missingCount===null
+        ?"Documento preparado com ressalvas. Confira os anexos antes de imprimir."
+        :missingCount>0
+          ?`Documento preparado. ${missingCount} fotografia(s) indisponível(is); confira os avisos no relatório.`
+          :"Documento preparado. Confira as páginas e use o botão para imprimir ou salvar em PDF.";
+      button.disabled=false;
+    },
+    print:invoke
+  };
+}
