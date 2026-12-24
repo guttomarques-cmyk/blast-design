@@ -1,5 +1,5 @@
 import { validateCalibration, analyzeFragments, classifyFragment, equivalentDiameterCm, FRAGMENTATION_ENGINE_VERSION } from "./engenharia-fragmentacao-engine.js";
-import { preparePhotoEvidence, storedPhotoEvidence, loadPhotoImage } from "./fragmentation-photo-evidence.js";
+import { preparePhotoEvidence, storedPhotoEvidence, loadPhotoImage, resolveReportPhoto } from "./fragmentation-photo-evidence.js";
 import { assessImageForInference, checkFragmentationAI, segmentRockFragments, FragmentationAIUnavailableError } from "./fragmentation-ai-provider.js";
 import { evaluatePhotoValidation, storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
 import { mountFragmentationValidation } from "./fragmentation-validation-ui.js";
@@ -21,7 +21,7 @@ const report = document.createElement("section");
 report.id = "multiPhotoReport";
 document.body.append(report);
 const printStyle = document.createElement("style");
-printStyle.textContent = '#multiPhotoReport{display:none} @media print{body.multi-report main.wrap{display:none!important}body.multi-report #multiPhotoReport{display:block;color:#111;background:white;padding:12px;font:12px Arial,sans-serif}#multiPhotoReport article{margin-top:12px;break-inside:auto}#multiPhotoReport article + article{break-before:page;page-break-before:always}#multiPhotoReport h2,#multiPhotoReport h3{break-after:avoid;page-break-after:avoid}#multiPhotoReport img{display:block;max-width:100%;max-height:95mm;object-fit:contain;margin:5px auto}#multiPhotoReport h2{font-size:16px}#multiPhotoReport p{line-height:1.5;overflow-wrap:anywhere}}';
+printStyle.textContent = '#multiPhotoReport{display:none} @page{size:A4;margin:12mm} @media print{html:has(body.multi-report){color-scheme:light;background:white}body.multi-report{background:white;color:#111}body.multi-report main.wrap{display:none!important}body.multi-report #multiPhotoReport{display:block;color:#111;background:white;padding:0;font:12px Arial,sans-serif}#multiPhotoReport article{margin-top:12px;break-inside:auto}#multiPhotoReport article + article{break-before:page;page-break-before:always}#multiPhotoReport h2,#multiPhotoReport h3{break-after:avoid;page-break-after:avoid}#multiPhotoReport img{display:block;max-width:100%;max-height:95mm;object-fit:contain;margin:5px auto;break-inside:avoid}#multiPhotoReport h2{font-size:16px}#multiPhotoReport p{line-height:1.5;overflow-wrap:anywhere}}';
 document.head.append(printStyle);
 let validationPanel = null;
 function snapshotPhoto() {
@@ -207,7 +207,8 @@ window.addEventListener("message", event => {
     resolve(message);
   }
 });
-window.parent.postMessage({ type: "fragmentation:ready" }, location.origin);
+if (window.parent !== window) window.parent.postMessage({ type: "fragmentation:ready" }, location.origin);
+else $("historyList").textContent="Abra este módulo por dentro do BLAST DESIGN para consultar e salvar o histórico. É possível analisar, exportar e imprimir nesta página.";
 function validationContext() {
   return Object.fromEntries(["project","bench","date","lithology"].map(key=>[key,$(key).value]));
 }
@@ -311,6 +312,7 @@ $("runAI").onclick = async () => {
   if (!calibration.valid) { $("aiStatus").textContent = "Calibre primeiro a esfera de referência para converter pixels em centímetros."; return; }
   const quality = assessImageForInference({ type: imageFile.type, size: imageFile.size, width: originalWidth, height: originalHeight });
   if (!quality.eligible) { $("aiStatus").textContent = quality.errors.join(" "); return; }
+  if (annotations.some(item=>item.kind==="fragment") && !confirm("Uma nova análise automática substituirá as medições e contornos desta fotografia somente se retornar fragmentos válidos. Exporte ou salve a análise atual antes de continuar. Substituir medições?")) return;
   const currentFile = imageFile;
   const dimensions = { imageWidth: originalWidth, imageHeight: originalHeight };
   busy = true; refreshPhotoControls();
@@ -403,10 +405,15 @@ $("print").onclick = async () => {
     reportText(section,"h2","Fotografia "+(i+1)+" · "+p.imageName+" · "+(p.kind==="panoramica"?"Panorâmica":"Amostra / detalhe"));
     if (photos[i].image) {
       activatePhoto(i);
-      for(const [label,src] of [["Fotografia de referência (cópia reduzida)",p.imageData],["Segmentada / medições",canvas.toDataURL("image/jpeg",0.85)]]) {
+      let overlay=null;
+      try { overlay=canvas.toDataURL("image/jpeg",0.85); } catch { /* indica indisponibilidade somente deste anexo */ }
+      for(const [label,src] of [["Fotografia de referência (cópia reduzida)",p.imageData],["Segmentada / medições",overlay]]) {
         reportText(section,"h3",label);
         const slot=document.createElement("div");section.append(slot);
-        pendingImages.push(loadPhotoImage(src).then(img=>{img.alt=label;slot.append(img);}));
+        pendingImages.push(resolveReportPhoto(src).then(({image,available})=>{
+          if(available){image.alt=label;slot.append(image);}
+          else reportText(slot,"p","Imagem indisponível para impressão. As medições e os demais anexos foram preservados.");
+        }));
       }
     } else reportText(section,"p","Fotografia indisponível no histórico; as medições registradas foram preservadas.");
     if (p.analysis?.count) {
