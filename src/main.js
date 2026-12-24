@@ -28,7 +28,7 @@ import { supabase } from "./supabase.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
-import {prepareReportAssets} from "./report-readiness.js";
+import {prepareReportAssets, installReportPrintControls} from "./report-readiness.js";
 import {moduleHash,workspaceRoute,scopedRecords} from "./workspace-navigation.js";
 import {recordSummary,recordPage} from "./record-list.js";
 import {COST_FIELDS,summarizeCosts,costRecordsCsv} from "./cost-record-summary.js";
@@ -626,16 +626,19 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const nome=("BLAST-DESIGN-"+tituloDocumento+"-"+(projeto?.nome||"GERAL")+"-REV-"+revisao).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"-");
  w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(nome)+'</title><style>'+REPORT_PRINT_CSS+'</style></head><body><header><div class="brand">BLAST DESIGN · MINING & BLASTING MANAGEMENT</div><h1>'+esc(tituloDocumento)+'</h1><b>'+esc(projeto?.nome||"Relatório geral de operações")+'</b><p>Documento: '+esc(nome)+' · Revisão: '+esc(revisao)+'</p><p>Cliente: '+esc(projeto?.cliente||"—")+' · Unidade: '+esc(projeto?.unidade||"—")+'</p><p>Responsável técnico: '+esc(responsavelDocumento)+' · Data de emissão: '+esc(dataEmissao.split("-").reverse().join("/"))+'</p><p>Data de referência: '+esc(projeto?.data||"—")+'</p></header>'+resumoGerencialHtml+(projeto?'<section><h2>IDENTIFICAÇÃO DO PROJETO</h2>'+tabela(projeto)+fotosProjeto+'</section>':'')+todosRegistrosHtml+(incluirCroqui&&hasCroquiEvidence(croqui)?'<section><h2>CROQUI, PERFURAÇÃO E CARREGAMENTO</h2>'+tabela(croquiResumo)+(produtos.length?'<h3>Produtos e quantidades registrados</h3>'+produtosHtml:'')+(desenho?'<h3>Representação 2D do croqui</h3>'+desenho:'')+(desenho3d?'<h3>Representação 3D esquemática</h3>'+desenho3d:'')+(croqui.fotoBancada?'<h3>Registro fotográfico da bancada</h3>'+fotos([{nome:"Foto de referência da bancada",data:croqui.fotoBancada}],"Bancada"):'')+(croqui.fotosCarregamento?.length?'<h3>Fotografias do carregamento</h3>'+fotos(croqui.fotosCarregamento,"Carregamento"):'')+(furos.length?'<h3>Conferência individual dos furos</h3>'+furosHtml:'')+'</section>':'')+'<section><h2>CONCLUSÃO E PARECER TÉCNICO</h2><div class="conclusion">'+(conclusao?esc(conclusao).replace(/\n/g,"<br>"):"Conclusão não informada.")+'</div><h2>HISTÓRICO DE REVISÕES</h2>'+historicoHtml+'<div class="signature"><strong>Responsável técnico: '+esc(responsavelDocumento)+'</strong><p>Assinatura: __________________________________________</p></div></section><div class="footer">Documento gerado pelo BLAST DESIGN · Conferir dados, anexos e responsabilidade técnica antes da assinatura e emissão oficial.</div></body></html>');
  w.document.close();
+ const printControls=installReportPrintControls(w.document,()=>{if(w.closed)return;w.focus();w.print();});
  const prepararImpressao=async()=>{
+  let missingCount=null;
   try{
    const missing=await prepareReportAssets(w.document);
    if(w.closed)return;
+   missingCount=missing.length;
    for(const img of missing){const aviso=w.document.createElement("p");aviso.className="empty";aviso.textContent="Fotografia indisponível para impressão. Confira o registro original.";img.replaceWith(aviso);}
   }catch(error){console.warn("Alguns elementos do relatório podem não ter terminado de carregar.",error);}
   if(w.closed)return;
   w.document.title=nome;
-  w.focus();
-  w.print();
+  printControls.ready(missingCount);
+  printControls.print();
  };
  // The written document already contains the images. Don't wait indefinitely
  // for the popup load event: the bounded asset preparation handles failures.
