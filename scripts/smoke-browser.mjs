@@ -85,6 +85,19 @@ try{
  assert.equal(download.suggestedFilename(),"blast-design-custos.csv");
  await dp.goBack();
  await dp.locator('[data-workspace-module="Sismografia"]').waitFor();
+ await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
+ const responsible=dp.locator('#ei-form [name="responsavel"]');
+ // The field may belong to a collapsible section in simplified mode.
+ await responsible.evaluate(el=>{for(let parent=el.parentElement;parent;parent=parent.parentElement){if(parent.tagName==="DETAILS")parent.open=true;}});
+ await responsible.fill("Responsável sintético");
+ await dp.locator("#ei-draft-save").click();
+ await dp.waitForFunction(()=>document.querySelector("#ei-draft-status")?.textContent.includes("Rascunho salvo neste aparelho."));
+ await dp.locator("#ei-back").click();
+ await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
+ await dp.locator("#ei-draft-restore").waitFor();
+ dp.once("dialog",dialog=>dialog.accept());
+ await dp.locator("#ei-draft-restore").click();
+ await dp.waitForFunction(()=>document.querySelector('#ei-form [name="responsavel"]')?.value==="Responsável sintético");
  await demo.close();
  console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
 
