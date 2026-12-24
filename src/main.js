@@ -29,6 +29,10 @@ import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
 import {prepareReportAssets} from "./report-readiness.js";
+import {moduleHash,workspaceRoute,scopedRecords} from "./workspace-navigation.js";
+import {recordSummary,recordPage} from "./record-list.js";
+import {COST_FIELDS,summarizeCosts,costRecordsCsv} from "./cost-record-summary.js";
+import {engineeringDraftKey,parseEngineeringDraft} from "./engineering-draft.js";
 import {bindPhotoPicker, appendPhotoAttachments} from "./photo-attachments.js";
 import { OFFLINE_QUEUE_KEY, parseRecordList, persistOperationalChange, enqueuePendingOperation, updatePendingQueue, acknowledgeOperation, markOperationFailed, createQueueSynchronizer, mergeOperationalRecords } from "./record-integrity.js";
 
@@ -37,6 +41,7 @@ const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
 let interfaceIniciada = false;
+let workspaceAuthorized = false;
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
 function falhaDeConexao(error){
@@ -218,7 +223,7 @@ const GRUPOS_FORMULARIO = {
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
 let projetoAtivoId=null;
-function registrosDoProjeto(name){const p=ler("Projetos").find(x=>x._id===projetoAtivoId);if(!p)return ler(name);return ler(name).filter(x=>x._projectId===p._id||(name==="Bancadas"&&x.projeto===p.nome));}
+function registrosDoProjeto(name){return scopedRecords(ler(name),projetoAtivoId,ler("Projetos"),name);}
 function atualizarDashboard(){
  const valores={"metric-projetos":"Projetos","metric-bancadas":"Bancadas","metric-furos":"Perfuração","metric-relatorios":"Carregamento"};
  Object.entries(valores).forEach(([id,nome])=>{const el=document.getElementById(id);if(el)el.textContent=ler(nome).length;});
@@ -242,7 +247,7 @@ function marcarNavegacao(name){
  document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>b.classList.toggle("active",name?(b.dataset.module===name):b.hasAttribute("data-home")));
  const crumb=document.getElementById("breadcrumb-current");if(crumb)crumb.textContent=name||"Dashboard";
 }
-function mostrarPainel(){fragmentationFrame=null;app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
+function mostrarPainel(){projetoAtivoId=null;fragmentationFrame=null;app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
 function voltar(){if(projetoAtivoId){abrirAreaProjeto(projetoAtivoId);return;}if(location.hash.startsWith("#modulo=")){history.back();}else{mostrarPainel();}}
 function campo([id,label,type="text",options=[]]){
  if(type==="photos")return `<div class="app-field app-field-upload" data-photo-picker><label><span>${label}</span><input name="fotos" type="file" accept="image/*" multiple></label><small>Escolha as fotos e aguarde a confirmação de que estão prontas. Você pode adicionar outras até o limite de 4.</small><p role="status" data-photo-status></p><div data-photo-list></div></div>`;
@@ -482,17 +487,52 @@ function iniciarPonteEngenhariaFragmentacao(){
 }
 function renderLista(name,items){
  const target=document.getElementById("registros");if(!target)return;
- target.innerHTML=items.length?`<div class="app-table-wrap"><table class="app-table app-record-table" aria-label="Registros de ${esc(name)}"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${items.map((x,i)=>{const fields=Object.entries(x).filter(([k])=>k!=="_id"&&k!=="_projectId");return `<tr ${name==="Projetos"?`data-open-project="${esc(x._id)}" class="bd-project-row"`:""}><td data-label="Registro"><span class="app-record-index">${String(i+1).padStart(2,"0")}</span></td><td data-label="Resumo"><strong>${esc(fields.slice(0,3).map(([k,v])=>typeof v==="object"?"":v).filter(Boolean).join(" • ")||"Registro sem resumo")}</strong>${Array.isArray(x.fotos)?`<small style="display:block;margin-top:5px;color:#aeb8bd">${x.fotos.length} fotografia(s) cadastrada(s)</small>`:""}</td><td data-label="Ação"><button class="app-btn secondary" data-delete="${esc(x._id||i)}">Excluir</button></td></tr>`}).join("")}</tbody></table></div>`:`<div class="app-empty"><strong>Nenhum registro cadastrado</strong><span>Os itens adicionados neste módulo aparecerão aqui.</span></div>`;
- if(name==="Projetos")target.querySelectorAll("[data-open-project]").forEach(row=>{row.style.cursor="pointer";row.title="Clique para abrir este projeto";row.onclick=e=>{if(e.target.closest("button"))return;abrirAreaProjeto(row.dataset.openProject);};});
- target.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=async()=>{b.disabled=true;try{await excluirRegistroSupabase(b.dataset.delete,name);const data=ler(name);renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):data);atualizarDashboard();}catch(err){alert("Não foi possível excluir no Supabase: "+err.message);b.disabled=false;}};});
+ const old=target.querySelector("[data-record-query]");
+ const query=old?.value||"";
+ const order=target.querySelector("[data-record-order]")?.value||"recent";
+ const scopeAtOpen=projetoAtivoId,ownerAtOpen=usuarioAtual?.id;
+ target.innerHTML=`<div class="bd-record-tools"><label class="app-field"><span>Pesquisar registros</span><input data-record-query type="search" placeholder="Nome, cliente, data, responsável…"></label><label class="app-field"><span>Ordenar</span><select data-record-order><option value="recent">Mais recentes</option><option value="oldest">Mais antigos</option><option value="name">Nome / identificação</option></select></label></div><p data-record-count role="status"></p><div data-record-results></div>${name==="Gestão de Custos"?'<button type="button" class="app-btn secondary" data-cost-export>Exportar custos filtrados (CSV)</button>':""}<div class="bd-record-pages"><button type="button" class="app-btn secondary" data-record-prev>Anterior</button><span data-record-page></span><button type="button" class="app-btn secondary" data-record-next>Próxima</button></div>`;
+ const input=target.querySelector("[data-record-query]"),sort=target.querySelector("[data-record-order]"),results=target.querySelector("[data-record-results]");
+ input.value=query;sort.value=order;
+ let page=1;
+ const draw=()=>{
+  const part=recordPage(items,{query:input.value,order:sort.value,page});page=part.page;
+  target.querySelector("[data-record-count]").textContent=part.count+" de "+part.total+" registro(s)";
+  target.querySelector("[data-record-page]").textContent="Página "+part.page+" de "+part.pageCount;
+  target.querySelector("[data-record-prev]").disabled=page<=1;target.querySelector("[data-record-next]").disabled=page>=part.pageCount;
+  results.innerHTML=part.items.length?`<div class="app-table-wrap"><table class="app-table app-record-table" aria-label="Registros de ${esc(name)}"><thead><tr><th>Registro</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${part.items.map((x,i)=>`<tr><td data-label="Registro"><span class="app-record-index">${String((page-1)*part.pageSize+i+1).padStart(2,"0")}</span></td><td data-label="Resumo"><strong>${esc(recordSummary(x))}</strong>${Array.isArray(x.fotos)?`<small style="display:block;margin-top:5px;color:#aeb8bd">${x.fotos.length} fotografia(s) cadastrada(s)</small>`:""}</td><td data-label="Ação"><div class="bd-record-actions">${name==="Projetos"?`<button class="app-btn secondary" data-open-project="${esc(x._id)}">Abrir</button>`:""}${x._id?`<button class="app-btn secondary" data-delete="${esc(x._id)}">Excluir</button>`:""}</div></td></tr>`).join("")}</tbody></table></div>`:`<div class="app-empty"><strong>${part.total?"Nenhum registro encontrado":"Nenhum registro cadastrado"}</strong><span>${part.total?"Tente alterar os filtros.":"Os itens adicionados neste módulo aparecerão aqui."}</span></div>`;
+  results.querySelectorAll("[data-open-project]").forEach(button=>button.onclick=()=>abrirAreaProjeto(button.dataset.openProject));
+  results.querySelectorAll("[data-delete]").forEach(b=>{b.onclick=async()=>{
+   const record=items.find(item=>String(item._id)===b.dataset.delete);if(!record)return;
+   if(!window.confirm("Excluir este registro de "+name+"? Esta ação será sincronizada quando houver conexão."))return;
+   if(usuarioAtual?.id!==ownerAtOpen||projetoAtivoId!==scopeAtOpen)return;
+   b.disabled=true;
+   try{await excluirRegistroSupabase(b.dataset.delete,name);if(usuarioAtual?.id!==ownerAtOpen||projetoAtivoId!==scopeAtOpen||!target.isConnected)return;renderLista(name,scopeAtOpen&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();}
+   catch(err){alert("Não foi possível excluir: "+err.message);b.disabled=false;}
+  };});
+ };
+ input.addEventListener("input",()=>{page=1;draw();});sort.addEventListener("change",()=>{page=1;draw();});
+ const exportButton=target.querySelector("[data-cost-export]");
+ if(exportButton)exportButton.onclick=()=>{
+  if(usuarioAtual?.id!==ownerAtOpen||projetoAtivoId!==scopeAtOpen)return;
+  // Collect all filtered pages, not just the currently visible page.
+  const first=recordPage(items,{query:input.value,order:sort.value,page:1,pageSize:100});
+  const filtered=[...first.items];
+  for(let p=2;p<=first.pageCount;p++)filtered.push(...recordPage(items,{query:input.value,order:sort.value,page:p,pageSize:100}).items);
+  const url=URL.createObjectURL(new Blob([costRecordsCsv(filtered)],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="blast-design-custos.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+ target.querySelector("[data-record-prev]").onclick=()=>{page--;draw();};target.querySelector("[data-record-next]").onclick=()=>{page++;draw();};
+ draw();
 }
 function abrirAreaProjeto(id,atualizarHistorico=true){
+ if(!workspaceAuthorized)return;
  fragmentationFrame=null;
  const p=ler("Projetos").find(x=>x._id===id);if(!p){alert("Projeto não encontrado.");return;}
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],["Engenharia Inteligente","▣"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div class="app-panel app-project-summary"><div><span class="app-meta-label">RESPONSÁVEL TÉCNICO</span><strong>${esc(p.responsavel||"Não informado")}</strong></div><div><span class="app-meta-label">DATA DE REFERÊNCIA</span><strong>${esc(p.data||"Não informada")}</strong></div><div class="app-project-description">${esc(p.descricao||"Sem descrição adicional.")}</div></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  const anexos=Array.isArray(p.fotos)?p.fotos:[];
@@ -603,11 +643,12 @@ async function gerarRelatorioTecnicoCompleto(config={}){
 }
 
 function abrirModulo(name, atualizarHistorico=true){
+ if(!workspaceAuthorized)return;
  fragmentationFrame=null;
  if(name==="Carregamento")name="Croqui de Perfuração";
  if(name==="Perfuração"){voltar();return;}
  if(name==="Projetos")projetoAtivoId=null;
- if(atualizarHistorico){history.pushState({modulo:name},"","#modulo="+encodeURIComponent(name));} 
+ if(atualizarHistorico){history.pushState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));} 
   marcarNavegacao(name);
  if(name==="Engenharia de Fragmentação"){
   painel.hidden=true;
@@ -619,7 +660,7 @@ function abrirModulo(name, atualizarHistorico=true){
   window.scrollTo(0,0);return;
  }
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
- if(name==="Engenharia Inteligente"){painel.hidden=true;const projectAtOpen=projetoAtivoId||null,ownerAtOpen=usuarioAtual?.id;iniciarEngenharia({app,voltar,registros:registrosDoProjeto("Engenharia Inteligente"),fontes:{fragmentacao:registrosDoProjeto("Engenharia de Fragmentação"),bancadas:registrosDoProjeto("Bancadas"),perfuracao:registrosDoProjeto("Perfuração"),qualidade:registrosDoProjeto("Controle de Qualidade da Perfuração"),posDetonacao:registrosDoProjeto("Pós-Detonação"),custos:registrosDoProjeto("Gestão de Custos"),sismografia:registrosDoProjeto("Sismografia")},biblioteca:ler("Biblioteca Engenharia"),projectId:projetoAtivoId,salvarItemBiblioteca:salvarItemBibliotecaEngenharia,arquivarItemBiblioteca:arquivarItemBibliotecaEngenharia,salvarRegistro:async data=>{if((projetoAtivoId||null)!==projectAtOpen||usuarioAtual?.id!==ownerAtOpen)throw new Error("A conta ou o projeto mudou. Reabra o módulo antes de salvar.");data._projectId=projectAtOpen;return await salvarRegistroSupabase("Engenharia Inteligente",data);}});window.scrollTo(0,0);return;}
+ if(name==="Engenharia Inteligente"){painel.hidden=true;const projectAtOpen=projetoAtivoId||null,ownerAtOpen=usuarioAtual?.id;const draftKey=engineeringDraftKey(ownerAtOpen,projectAtOpen);const assertDraftScope=()=>{if(!workspaceAuthorized||usuarioAtual?.id!==ownerAtOpen||(projetoAtivoId||null)!==projectAtOpen)throw new Error("A conta ou o projeto mudou. Reabra o módulo.");};iniciarEngenharia({app,voltar,rascunhoInicial:parseEngineeringDraft(bdStorage.getItem(draftKey)),salvarRascunho:async draft=>{assertDraftScope();await bdStorage.updateItems([draftKey],()=>({[draftKey]:JSON.stringify(draft)}));},excluirRascunho:async()=>{assertDraftScope();await bdStorage.updateItems([draftKey],()=>({[draftKey]:null}));},registros:registrosDoProjeto("Engenharia Inteligente"),fontes:{fragmentacao:registrosDoProjeto("Engenharia de Fragmentação"),bancadas:registrosDoProjeto("Bancadas"),perfuracao:registrosDoProjeto("Perfuração"),qualidade:registrosDoProjeto("Controle de Qualidade da Perfuração"),posDetonacao:registrosDoProjeto("Pós-Detonação"),custos:registrosDoProjeto("Gestão de Custos"),sismografia:registrosDoProjeto("Sismografia")},biblioteca:ler("Biblioteca Engenharia"),projectId:projetoAtivoId,salvarItemBiblioteca:salvarItemBibliotecaEngenharia,arquivarItemBiblioteca:arquivarItemBibliotecaEngenharia,salvarRegistro:async data=>{if((projetoAtivoId||null)!==projectAtOpen||usuarioAtual?.id!==ownerAtOpen)throw new Error("A conta ou o projeto mudou. Reabra o módulo antes de salvar.");data._projectId=projectAtOpen;return await salvarRegistroSupabase("Engenharia Inteligente",data);}});window.scrollTo(0,0);return;}
  if(name==="Relatórios"){
   painel.hidden=true;
   const names=[...new Set([...(projetoAtivoId?Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações","Perfuração","Carregamento"].includes(n)):Object.keys(CAMPOS).filter(n=>!["Perfuração","Carregamento"].includes(n))),"Engenharia de Fragmentação"])];
@@ -631,7 +672,7 @@ function abrirModulo(name, atualizarHistorico=true){
   scopeBox.innerHTML='<label class="app-field app-field-wide"><span>Escopo do relatório</span><select id="pdf-scope"><option value="geral">Relatório geral (todos os registros)</option>'+projetosDoc.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+'</option>').join("")+'</select></label><p class="app-empty">'+(projetoDoc?"Somente registros vinculados e fotos deste projeto.":"Relatório geral: pode incluir registros de vários projetos. Selecione um projeto para emitir um documento individual.")+'</p>';
   app.querySelector(".app-report-grid").before(scopeBox);
   const selectScope=scopeBox.querySelector("#pdf-scope");selectScope.value=projetoDoc?projetoDoc._id:"geral";
-  selectScope.onchange=()=>{projetoAtivoId=selectScope.value==="geral"?null:selectScope.value;abrirModulo("Relatórios",false);};
+  selectScope.onchange=()=>{projetoAtivoId=selectScope.value==="geral"?null:selectScope.value;abrirModulo("Relatórios",true);};
 const histKey="blast-design-document-history-"+(usuarioAtual?.id||"local")+"-"+(projetoAtivoId||"geral");
 let hist=[];try{hist=JSON.parse(bdStorage.getItem(histKey)||"[]");if(!Array.isArray(hist))hist=[];}catch{hist=[];}const histNuvem=ler("Documentos").filter(x=>x._projectId===(projetoAtivoId||null)).map(x=>({revisao:x.revisao,data:x.data,responsavel:x.responsavel,descricao:x.descricao}));hist=[...histNuvem,...hist].filter((x,i,a)=>a.findIndex(y=>[y.revisao,y.data,y.responsavel,y.descricao].join("|")===[x.revisao,x.data,x.responsavel,x.descricao].join("|"))===i);
 const box=document.createElement("div");box.className="app-panel";
@@ -653,7 +694,7 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  }
  const fields=CAMPOS[name]||[];painel.hidden=true;const projetoAtual=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;
  const perfisBibliotecaProjeto=name==="Projetos"?ler("Biblioteca Engenharia").filter(item=>item&&item.entry_type==="profile"&&item.is_active!==false&&(!item.project_id||item.project_id===null)):[];
- app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">MÓDULO OPERACIONAL</span><h1>${esc(name)}</h1><p>${esc(DESCRICOES_MODULO[name]||"Cadastro e acompanhamento técnico.")}${projetoAtivoId&&projetoAtual?` · Projeto: <strong>${esc(projetoAtual.nome)}</strong>`:""}</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">CADASTRO</span><h2>Novo registro</h2><p>Preencha as etapas abaixo. Os campos existentes foram preservados.</p></div></div><form id="form-registro">${name==="Pós-Detonação"?`<section class="app-form-section"><div class="app-form-section-head"><span>VÍNCULO DE MEDIÇÃO</span><div><h3>Monitoramento sismográfico</h3><p>A medição é registrada exclusivamente no módulo Sismografia. Vincule aqui o registro correspondente ao evento.</p></div></div><label class="app-field app-field-wide"><span>Registro de Sismografia</span><select id="pos-sismografia-select"><option value="">Sem medição vinculada</option>${registrosDoProjeto("Sismografia").map((item,index)=>`<option value="${index}">${esc(item.bancada||"Bancada")} · ${esc(item.data||"Sem data")} · PPV ${esc(item.ppv??"não informado")} mm/s</option>`).join("")}</select></label><div id="pos-sismografia-resumo" class="app-feedback" role="status">Selecione uma medição existente para vinculá-la ao registro pós-detonação.</div><input type="hidden" name="sismografiaRef"><input type="hidden" name="sismografiaIdentificacao"><input type="hidden" name="sismografiaResumo"></section>`:""}${name==="Comparativo Planejado × Executado"?`<section class="app-form-section"><div class="app-form-section-head"><span>FONTE DO PLANEJAMENTO</span><div><h3>Parâmetros planejados do Croqui</h3><p>Os valores planejados são consultados no Croqui de Perfuração; somente os valores executados são preenchidos nesta comparação.</p></div></div><div id="comparativo-croqui-origem" class="app-feedback" role="status">Os valores planejados serão recuperados do croqui salvo neste projeto.</div><input type="hidden" name="quantidadePlanejada"><input type="hidden" name="profundidadeMediaPlanejada"><input type="hidden" name="afastamentoPlanejado"><input type="hidden" name="espacamentoPlanejado"><input type="hidden" name="alturaPlanejada"></section>`:""}${name==="Projetos"?`<section class="app-form-section"><div class="app-form-section-head"><span>BIBLIOTECA TÉCNICA</span><div><h3>Incluir projeto a partir de um perfil</h3><p>Selecione um perfil salvo para criar o projeto com seus dados de referência, sem refazer o cadastro técnico.</p></div></div><label class="app-field app-field-wide"><span>Perfil da Biblioteca Técnica</span><select name="perfilBibliotecaProjeto" id="perfil-biblioteca-projeto"><option value="">Criar projeto sem usar perfil</option>${perfisBibliotecaProjeto.map(item=>`<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.category)} · rev. ${Number(item.revision)||1}</option>`).join("")}</select><small>Ao selecionar, o nome do perfil será sugerido como nome do projeto e o conteúdo técnico ficará vinculado a ele.</small></label></section>`:""}${renderCampos(name,fields)}${name==="Comparativo Planejado × Executado"?'<section class="app-form-section"><div class="app-form-section-head"><span>ANÁLISE</span><div><h3>Desvios calculados</h3><p>Diferença = executado menos planejado. Percentual calculado sobre o planejado.</p></div></div><div id="comparativo-resultados" class="app-grid"></div></section>':""}${name==="Gestão de Custos"?'<section class="app-form-section"><div class="app-form-section-head"><span>APURAÇÃO</span><div><h3>Resumo automático de custos</h3><p>O total soma os campos preenchidos. O custo unitário considera a produção informada.</p></div></div><div id="custos-resultados" class="app-grid"></div></section>':""}<div class="app-actions"><button class="app-btn" type="submit">Salvar registro</button><button class="app-btn secondary" type="reset">Limpar campos</button></div><div id="registro-feedback" class="app-feedback" role="status" aria-live="polite"></div></form></div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">HISTÓRICO</span><h2>Registros cadastrados</h2><p>Consulte os itens já registrados neste módulo.</p></div></div><div id="registros"></div></div></section>`;
+ app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">MÓDULO OPERACIONAL</span><h1>${esc(name)}</h1><p>${esc(DESCRICOES_MODULO[name]||"Cadastro e acompanhamento técnico.")}${projetoAtivoId&&projetoAtual?` · Projeto: <strong>${esc(projetoAtual.nome)}</strong>`:""}</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">CADASTRO</span><h2>Novo registro</h2><p>Preencha as etapas abaixo. Os campos existentes foram preservados.</p></div></div><form id="form-registro">${name==="Pós-Detonação"?`<section class="app-form-section"><div class="app-form-section-head"><span>VÍNCULO DE MEDIÇÃO</span><div><h3>Monitoramento sismográfico</h3><p>A medição é registrada exclusivamente no módulo Sismografia. Vincule aqui o registro correspondente ao evento.</p></div></div><label class="app-field app-field-wide"><span>Registro de Sismografia</span><select id="pos-sismografia-select"><option value="">Sem medição vinculada</option>${registrosDoProjeto("Sismografia").map((item,index)=>`<option value="${index}">${esc(item.bancada||"Bancada")} · ${esc(item.data||"Sem data")} · PPV ${esc(item.ppv??"não informado")} mm/s</option>`).join("")}</select></label><div id="pos-sismografia-resumo" class="app-feedback" role="status">Selecione uma medição existente para vinculá-la ao registro pós-detonação.</div><input type="hidden" name="sismografiaRef"><input type="hidden" name="sismografiaIdentificacao"><input type="hidden" name="sismografiaResumo"></section>`:""}${name==="Comparativo Planejado × Executado"?`<section class="app-form-section"><div class="app-form-section-head"><span>FONTE DO PLANEJAMENTO</span><div><h3>Parâmetros planejados do Croqui</h3><p>Os valores planejados são consultados no Croqui de Perfuração; somente os valores executados são preenchidos nesta comparação.</p></div></div><div id="comparativo-croqui-origem" class="app-feedback" role="status">Os valores planejados serão recuperados do croqui salvo neste projeto.</div><input type="hidden" name="quantidadePlanejada"><input type="hidden" name="profundidadeMediaPlanejada"><input type="hidden" name="afastamentoPlanejado"><input type="hidden" name="espacamentoPlanejado"><input type="hidden" name="alturaPlanejada"></section>`:""}${name==="Projetos"?`<section class="app-form-section"><div class="app-form-section-head"><span>BIBLIOTECA TÉCNICA</span><div><h3>Incluir projeto a partir de um perfil</h3><p>Selecione um perfil salvo para criar o projeto com seus dados de referência, sem refazer o cadastro técnico.</p></div></div><label class="app-field app-field-wide"><span>Perfil da Biblioteca Técnica</span><select name="perfilBibliotecaProjeto" id="perfil-biblioteca-projeto"><option value="">Criar projeto sem usar perfil</option>${perfisBibliotecaProjeto.map(item=>`<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.category)} · rev. ${Number(item.revision)||1}</option>`).join("")}</select><small>Ao selecionar, o nome do perfil será sugerido como nome do projeto e o conteúdo técnico ficará vinculado a ele.</small></label></section>`:""}${renderCampos(name,fields)}${name==="Comparativo Planejado × Executado"?'<section class="app-form-section"><div class="app-form-section-head"><span>ANÁLISE</span><div><h3>Desvios calculados</h3><p>Diferença = executado menos planejado. Percentual calculado sobre o planejado.</p></div></div><div id="comparativo-resultados" class="app-grid"></div></section>':""}${name==="Gestão de Custos"?'<section class="app-form-section"><div class="app-form-section-head"><span>APURAÇÃO</span><div><h3>Resumo automático de custos</h3><p>O subtotal considera os campos preenchidos. O custo total e unitário exigem apuração completa.</p></div></div><div id="custos-resultados" class="app-grid"></div></section>':""}<div class="app-actions"><button class="app-btn" type="submit">Salvar registro</button><button class="app-btn secondary" type="reset">Limpar campos</button></div><div id="registro-feedback" class="app-feedback" role="status" aria-live="polite"></div></form></div><div class="app-panel"><div class="app-section-heading"><div><span class="app-eyebrow">HISTÓRICO</span><h2>Registros cadastrados</h2><p>Consulte os itens já registrados neste módulo.</p></div></div><div id="registros"></div></div></section>`;
  document.getElementById("back").onclick=voltar;
  const form=document.getElementById("form-registro");
  let perfilBibliotecaProjetoSelecionado=null;
@@ -683,24 +724,31 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
   form.querySelectorAll("input").forEach(el=>el.addEventListener("input",refresh));refresh();
  }
  if(name==="Gestão de Custos"){
-  const ids=["custoPerfuracao","custoExplosivos","custoAcessorios","custoCarregamento","custoEquipamentos","custoTransporte","outrosCustos"];
   const area=document.getElementById("custos-resultados");
   const fmt=n=>Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  const refreshCustos=()=>{const total=ids.reduce((sum,id)=>sum+(Number(form.elements.namedItem(id)?.value)||0),0);const toneladas=Number(form.elements.namedItem("producaoToneladas")?.value)||0;area.innerHTML='<div class="app-panel"><strong>Custo total calculado</strong><p>'+fmt(total)+'</p></div><div class="app-panel"><strong>Custo por tonelada</strong><p>'+(toneladas>0?fmt(total/toneladas).replace("R$","R$")+' / t':"Informe a produção em toneladas.")+'</p></div>';};
+  const refreshCustos=()=>{
+   const vals=Object.fromEntries([...COST_FIELDS,"producaoToneladas"].map(id=>[id,form.elements.namedItem(id)?.value]));
+   const result=summarizeCosts(vals);
+   area.innerHTML='<div class="app-panel"><strong>'+ (result.complete?"Custo total calculado":"Subtotal informado")+'</strong><p>'+(result.partial===null?"—":fmt(result.partial))+'</p><small>'+result.count+' de '+COST_FIELDS.length+' categorias preenchidas. Informe zero quando não houver custo.</small></div><div class="app-panel"><strong>Custo por tonelada</strong><p>'+(result.perTon===null?"Preencha todas as categorias e informe produção positiva.":fmt(result.perTon)+' / t')+'</p></div>';
+   if(result.invalid.length)area.insertAdjacentHTML("beforeend",'<p class="app-feedback">Confira os valores negativos ou inválidos.</p>');
+  };
   form.querySelectorAll("input").forEach(el=>el.addEventListener("input",refreshCustos));refreshCustos();
  }
  if(name==="Configurações"){const configuracaoAtual=ler("Configurações").slice().reverse().find(x=>x.emailRelatorios);const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=configuracaoAtual?.emailRelatorios||"gutto.marques@icloud.com";}
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
- const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const ids=["custoPerfuracao","custoExplosivos","custoAcessorios","custoCarregamento","custoEquipamentos","custoTransporte","outrosCustos"];const total=ids.reduce((sum,id)=>sum+(Number(data[id])||0),0);const toneladas=Number(data.producaoToneladas)||0;data.custoTotalApurado=Number(total.toFixed(2));data.custoPorToneladaApurado=toneladas>0?Number((total/toneladas).toFixed(2)):"";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit)throw new Error("A conta mudou durante o preenchimento. Entre na conta original e tente novamente.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
+ const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
+ workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
+ if(app)app.replaceChildren();if(painel)painel.hidden=true;
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
  if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form></div>`;document.body.prepend(gate);}
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form");
+ form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
 }
 function adicionarControleSessao(){
@@ -713,8 +761,9 @@ function adicionarControleSessao(){
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 function iniciarInterface(){
+ workspaceAuthorized=true;
  adicionarControleSessao();
- if(interfaceIniciada)return;
+ if(interfaceIniciada){atualizarStatusConexao();restoreWorkspace();return;}
  interfaceIniciada=true;
  iniciarPonteEngenhariaFragmentacao();
  if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
@@ -731,26 +780,33 @@ function iniciarInterface(){
   abrirModulo("Projetos");
  },true);
  const portalBtn=document.getElementById("open-client-portal");
- const abrirPortalTela=()=>{history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
+ const abrirPortalTela=()=>{projetoAtivoId=null;history.pushState({portal:true},"","#portal");painel.hidden=true;abrirPortal(app);window.scrollTo(0,0);};
  if(portalBtn)portalBtn.onclick=abrirPortalTela; 
   document.querySelectorAll("[data-module]").forEach(card=>{
   card.setAttribute("role","button");card.setAttribute("tabindex","0");
   card.onclick=()=>{projetoAtivoId=null;abrirModulo(card.dataset.module);};
-  card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirModulo(card.dataset.module);}};
+  card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();projetoAtivoId=null;abrirModulo(card.dataset.module);}};
  });
- window.addEventListener("popstate",()=>{
-  const modulo=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
-  if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
-  else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)),false);
-  else if(modulo && (CAMPOS[modulo] || modulo==="Croqui de Perfuração" || modulo==="Engenharia Inteligente" || modulo==="Engenharia de Fragmentação" || modulo==="Relatórios")) abrirModulo(modulo,false);
-  else {projetoAtivoId=null;mostrarPainel();}
- });
- const moduloInicial=new URLSearchParams(location.hash.replace(/^#/,"")).get("modulo");
- if(location.hash==="#portal"){painel.hidden=true;abrirPortal(app);}
- else if(location.hash.startsWith("#projeto=")) abrirAreaProjeto(decodeURIComponent(location.hash.slice(9)));
- else if(moduloInicial && (CAMPOS[moduloInicial] || moduloInicial==="Croqui de Perfuração" || moduloInicial==="Engenharia Inteligente" || moduloInicial==="Engenharia de Fragmentação" || moduloInicial==="Relatórios")) abrirModulo(moduloInicial,false);
+ window.addEventListener("popstate",restoreWorkspace);restoreWorkspace();
 }
+function restoreWorkspace(){
+  if(!workspaceAuthorized)return;
+  const route=workspaceRoute(location.hash);
+  if(route.type==="portal"){projetoAtivoId=null;painel.hidden=true;abrirPortal(app);return;}
+  if(route.type==="project"){
+   if(ler("Projetos").some(p=>p._id===route.projectId))abrirAreaProjeto(route.projectId,false);
+   else mostrarPainel();
+   return;
+  }
+  if(route.type==="module"&&(CAMPOS[route.module]||["Croqui de Perfuração","Engenharia Inteligente","Engenharia de Fragmentação","Relatórios"].includes(route.module))){
+   if(route.projectId&&!ler("Projetos").some(p=>p._id===route.projectId)){mostrarPainel();return;}
+   projetoAtivoId=route.projectId;abrirModulo(route.module,false);return;
+  }
+  mostrarPainel();
+ }
+
 function mostrarPortalCliente(){
+ workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
  document.body.classList.add("bd-client-only");
  if(shell)shell.hidden=false;
  if(painel)painel.hidden=true;
@@ -758,9 +814,11 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
- const profileKey=PROFILE_CACHE_PREFIX+usuarioAtual.id;let profile=null;
+ const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
+ const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
  try{
-  const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",usuarioAtual.id).maybeSingle();
+  const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",ownerAtValidation).maybeSingle();
+  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
   if(profile){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
@@ -769,11 +827,13 @@ async function validarAcessoDaConta(){
   try{profile=JSON.parse(bdStorage.getItem(profileKey)||"null");}catch{profile=null;}
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
+ if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
  if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
  if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
  document.body.classList.remove("bd-client-only");
  await carregarRegistrosSupabase();
+ if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante o carregamento.");
  if(shell)shell.hidden=false;
  iniciarInterface();
 }
@@ -786,4 +846,4 @@ async function iniciarAutenticado(){
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
-if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});

@@ -50,6 +50,57 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ // Synthetic demonstration only. Intercept the redemption endpoint locally;
+ // never connect to the real project, user accounts or client data.
+ const demo=await browser.newContext({serviceWorkers:"allow",acceptDownloads:true,viewport:{width:412,height:915},isMobile:true,hasTouch:true});
+ await demo.route("**/*",async route=>{
+  const u=new URL(route.request().url());
+  if(u.origin===origin)return route.continue();
+  if(u.pathname==="/rest/v1/rpc/bd_redeem_demo_invite"||u.pathname==="/rest/v1/rpc/bd_check_demo_invite"){
+   return route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({valid:true,expires_at:new Date(Date.now()+20*60*1000).toISOString()})});
+  }
+  return route.abort();
+ });
+ const dp=await demo.newPage();
+ await dp.goto(origin+"/?demo=synthetic-browser-test",{waitUntil:"load"});
+ await dp.locator("#bd-demo-banner").waitFor({timeout:20000});
+ await dp.locator("#open-projects").click();
+ await dp.locator('#form-registro [name="nome"]').fill("Projeto sintético");
+ await dp.locator('#form-registro [name="cliente"]').fill("Cliente teste");
+ await dp.locator('#form-registro button[type="submit"]').click();
+ await dp.locator("#registros").getByText("Projeto sintético",{exact:false}).waitFor();
+ await dp.locator("[data-record-query]").fill("inexistente");
+ await dp.getByText("Nenhum registro encontrado",{exact:true}).waitFor();
+ await dp.locator("[data-record-query]").fill("sintetico");
+ await dp.locator("[data-open-project]").click();
+ await dp.locator('[data-workspace-module="Gestão de Custos"]').click();
+ assert(new URL(dp.url()).hash.includes("projeto="));
+ await dp.locator('#form-registro [name="custoPerfuracao"]').fill("100");
+ await dp.locator('#form-registro [name="producaoToneladas"]').fill("10");
+ await dp.locator("#custos-resultados").getByText("Subtotal informado",{exact:true}).waitFor();
+ assert((await dp.locator("#custos-resultados").innerText()).includes("Preencha todas"));
+ await dp.locator('#form-registro button[type="submit"]').click();
+ await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
+ const [download]=await Promise.all([dp.waitForEvent("download"),dp.locator("[data-cost-export]").click()]);
+ assert.equal(download.suggestedFilename(),"blast-design-custos.csv");
+ await dp.goBack();
+ await dp.locator('[data-workspace-module="Sismografia"]').waitFor();
+ await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
+ const responsible=dp.locator('#ei-form [name="responsavel"]');
+ // The field may belong to a collapsible section in simplified mode.
+ await responsible.evaluate(el=>{for(let parent=el.parentElement;parent;parent=parent.parentElement){if(parent.tagName==="DETAILS")parent.open=true;}});
+ await responsible.fill("Responsável sintético");
+ await dp.locator("#ei-draft-save").click();
+ await dp.waitForFunction(()=>document.querySelector("#ei-draft-status")?.textContent.includes("Rascunho salvo neste aparelho."));
+ await dp.locator("#ei-back").click();
+ await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
+ await dp.locator("#ei-draft-restore").waitFor();
+ dp.once("dialog",dialog=>dialog.accept());
+ await dp.locator("#ei-draft-restore").click();
+ await dp.waitForFunction(()=>document.querySelector('#ei-form [name="responsavel"]')?.value==="Responsável sintético");
+ await demo.close();
+ console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
+
 }finally{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));

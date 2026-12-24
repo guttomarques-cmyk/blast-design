@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import "./demo.css";
 import { bindDemoInviteCreate } from "./demo-invite-create.js";
 
 const $ = (s,root=document) => root.querySelector(s);
@@ -6,10 +7,7 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 const DEMO_FLAG="bd-demo-active";
 const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
 
-function addStyles(){
- if($("#bd-demo-styles"))return;
- const link=document.createElement("link");link.id="bd-demo-styles";link.rel="stylesheet";link.href="/src/demo.css?v=20261215-3";document.head.append(link);
-}
+
 function lockPage(message){
  document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
 }
@@ -25,7 +23,6 @@ function restoreLocalData(){
  sessionStorage.removeItem(DEMO_STORAGE_SESSION_KEY);
 }
 async function startDemo(token){
- addStyles();
  let result=await supabase.rpc("bd_redeem_demo_invite",{p_token:token});
  if(result.error||!result.data?.valid){restoreLocalData();lockPage("O convite é inválido, já foi cancelado ou expirou.");return;}
  isolateLocalData();
@@ -117,7 +114,6 @@ function openAdminPanel(){
 async function init(){
  const params=new URLSearchParams(location.search),token=params.get("demo");
  if(token){await startDemo(token);return;}
- addStyles();
  const button=document.createElement("button");button.type="button";button.id="open-demo-invites";button.className="app-btn secondary";button.textContent="Convites demo";
  const actions=$(".bd-top-actions");if(actions)actions.insertBefore(button,$("#open-client-portal",actions));
  button.hidden=true;
