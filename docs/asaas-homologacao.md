@@ -1,0 +1,20 @@
+# BLAST DESIGN — Asaas Sandbox: fase 1
+
+Esta fase adiciona a página de simulação de planos e diagnóstico autenticado de conexão de leitura. Não cria conta, cobrança, assinatura, webhook, permissões ou acesso aos módulos. Não publica em produção. Os preços e limites são propostas de lançamento.
+
+## Teste na prévia
+1. Usar a implantação de prévia do projeto Cloudflare Pages (ou do Worker, se for o ambiente da prévia). Confirmar que o próprio ambiente contém `ASAAS_API_KEY` (segredo da conta Sandbox) e `ASAAS_API_URL=https://api-sandbox.asaas.com/v3` (texto). Não copiar a chave para o repositório.
+2. Acessar `/planos.html`. Testar as simulações mensal/anual em tela pequena e desktop.
+3. Entrar no aplicativo com a conta de administração já existente; voltar a `/planos.html` e selecionar **Testar conexão de homologação**.
+4. O servidor valida a sessão e o perfil administrativo ativo via Supabase e realiza GET na listagem de assinaturas do Sandbox, com limite de uma entrada. A resposta do provedor é descartada e retorna apenas resultado do diagnóstico. O teste exige permissão de leitura de assinaturas. Requisições sem autorização, URLs alternativas, produção e redirecionamentos ficam bloqueados.
+5. Uma conexão confirmada prova somente a leitura autenticada; não comprova recebimento de pagamentos ou renovação.
+
+## Barreiras antes da próxima fase
+- Não conceder perfis de administrador a assinantes. O perfil atual de cliente do Portal é uma função distinta de um operador de empresa.
+- Os registros operacionais usam `owner_id` e o Portal usa `company_id`. Não habilitar contratação até modelar locatários e membros, migrar explicitamente a titularidade, revisar RLS, arquivos, dados locais, filas offline, APIs técnicas e limites por plano; executar testes adversariais entre empresas e entre papéis.
+- Usar checkout hospedado no Sandbox; não receber cartões no BLAST DESIGN. Persistir tentativas e referências próprias; preços calculados no servidor. Verificar assinatura pelos IDs vinculados ao locatário, conciliar valor e situação direto com o provedor; idempotência e tratamento de eventos fora de ordem, reembolsos e inadimplência.
+- Autenticar webhooks com segredo separado; nunca liberar acesso apenas com a resposta do navegador, com criação de assinatura ou com evento não verificado.
+- Definir regras de cancelamento, retenção/exportação, suporte, limites de IA e processo de teste de 50 usuários; revisar requisitos de cobrança da Google Play separadamente.
+- Só habilitar checkout real depois de testes reais no Sandbox, políticas e validação de isolamento. A configuração existente nunca permite conexão de produção pelo diagnóstico.
+ 
+Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.com/reference/listar-assinaturas.
