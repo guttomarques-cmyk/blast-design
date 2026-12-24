@@ -74,7 +74,7 @@ check.onclick=async()=>{
       status.textContent="Conexão autenticada confirmada. Nenhuma cobrança criada.";
       return;
     }
-    const messages={missing_secret:"A chave do Asaas não está disponível neste ambiente.",sandbox_required:"Confira a URL oficial do Sandbox.",credential_rejected:"A chave ou a permissão de consulta foi recusada.",rate_limited:"Limite de consultas atingido. Tente mais tarde.",unauthorized:"A conta não tem autorização para este diagnóstico.",timeout:"A consulta excedeu o tempo limite."};
+    const messages={missing_secret:"Segredo ASAAS_API_KEY ausente nesta implantação. Configure a chave de testes como Segredo no ambiente de Prévia do projeto Cloudflare correto e gere uma nova implantação.",sandbox_required:"Configure ASAAS_API_URL como texto no mesmo ambiente de Prévia: https://api-sandbox.asaas.com/v3.",credential_rejected:"A chave ou a permissão de consulta foi recusada.",rate_limited:"Limite de consultas atingido. Tente mais tarde.",unauthorized:"A conta não tem autorização para este diagnóstico.",timeout:"A consulta excedeu o tempo limite."};
     status.textContent=messages[result.status]||"Não foi possível confirmar a conexão. Confira a implantação e tente novamente.";
   }catch{
     if(epoch===sessionEpoch)status.textContent="Não foi possível confirmar a conexão. Confira sua sessão e a rede.";

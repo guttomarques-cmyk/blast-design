@@ -10,7 +10,7 @@ const root=resolve("dist");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
-  const file=join(root,pathname==="/"?"index.html":pathname);
+  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
   }
@@ -60,7 +60,7 @@ try{
   return u.origin===origin?route.continue():route.abort();
  });
  const cp=await commercial.newPage();
- await cp.goto(origin+"/planos.html",{waitUntil:"load"});
+ await cp.goto(origin+"/planos",{waitUntil:"load"});
  await cp.locator(".plan").first().waitFor();
  assert.equal(await cp.locator(".plan").count(),3);
  assert.equal(await cp.locator("#admin-panel").isVisible(),false);

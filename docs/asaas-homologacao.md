@@ -3,9 +3,9 @@
 Esta fase adiciona a página de simulação de planos e diagnóstico autenticado de conexão de leitura. Não cria conta, cobrança, assinatura, webhook, permissões ou acesso aos módulos. Não publica em produção. Os preços e limites são propostas de lançamento.
 
 ## Teste na prévia
-1. Usar a implantação de prévia do projeto Cloudflare Pages (ou do Worker, se for o ambiente da prévia). Confirmar que o próprio ambiente contém `ASAAS_API_KEY` (segredo da conta Sandbox) e `ASAAS_API_URL=https://api-sandbox.asaas.com/v3` (texto). Não copiar a chave para o repositório.
-2. Acessar `/planos.html`. Testar as simulações mensal/anual em tela pequena e desktop.
-3. Entrar no aplicativo com a conta de administração já existente; voltar a `/planos.html` e selecionar **Testar conexão de homologação**.
+1. Usar a implantação de prévia do projeto Cloudflare Pages (ou do Worker, se for o ambiente da prévia). Confirmar que o próprio ambiente contém `ASAAS_API_KEY` (segredo da conta Sandbox) e `ASAAS_API_URL=https://api-sandbox.asaas.com/v3` (texto). Não copiar a chave para o repositório. A configuração de Production não é automaticamente a de Preview. Uma nova implantação da prévia pode ser necessária após salvar os segredos.
+2. Acessar `/planos`. Testar as simulações mensal/anual em tela pequena e desktop.
+3. Entrar no aplicativo com a conta de administração já existente; abrir **Planos e assinaturas** no menu (rota `/planos`) e selecionar **Testar conexão de homologação**.
 4. O servidor valida a sessão e o perfil administrativo ativo via Supabase e realiza GET na listagem de assinaturas do Sandbox, com limite de uma entrada. A resposta do provedor é descartada e retorna apenas resultado do diagnóstico. O teste exige permissão de leitura de assinaturas. Requisições sem autorização, URLs alternativas, produção e redirecionamentos ficam bloqueados.
 5. Uma conexão confirmada prova somente a leitura autenticada; não comprova recebimento de pagamentos ou renovação.
 
