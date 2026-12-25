@@ -7,7 +7,8 @@ const owner="11111111-1111-4111-8111-111111111111";
 const other="22222222-2222-4222-8222-222222222222";
 const checkoutId="33333333-3333-4333-8333-333333333333";
 const link="https://sandbox.asaas.com/checkoutSession/show/"+checkoutId;
-const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API};
+const ledgerFixture="sb_secret_fixture_only";
+const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API,BD_SANDBOX_LEDGER_SECRET:ledgerFixture};
 const j=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
 const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((opts.origin??PREVIEW_ORIGIN)+"/api/comercial/checkout",{
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
@@ -20,6 +21,16 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
   if(u.pathname==="/auth/v1/user")return j({id:owner});
   if(u.pathname.endsWith("/bd_profiles"))return j([{role,active}]);
   if(u.pathname.endsWith("/bd_commercial_sandbox_checkouts")){
+    if(options.method==="GET"){
+      assert.equal(options.headers.authorization,"Bearer fixture");
+      assert.notEqual(options.headers.apikey,ledgerFixture);
+      assert.equal(u.searchParams.get("owner_id"),"eq."+owner);
+    }else{
+      assert.equal(options.headers.apikey,ledgerFixture);
+      assert.equal(options.headers.authorization,undefined);
+      if(options.method==="POST")assert.equal(JSON.parse(options.body).owner_id,owner);
+      if(options.method==="PATCH"){assert.equal(u.searchParams.get("owner_id"),"eq."+owner);assert(u.searchParams.has("id"));assert(u.searchParams.has("state"));}
+    }
     if(dbFail)return j({},503);
     if(options.method==="POST"){
       if(rows.some(r=>["creating","ready","unknown"].includes(r.state)))return j({},409);
@@ -164,4 +175,24 @@ test("uses the provider ID for the fixed Sandbox URL and rejects invalid IDs, re
  assert.equal(result.accessGranted,false);assert.equal(result.attempt.paymentConfirmed,false);
  assert(!JSON.stringify(result).includes("attacker.invalid"));assert(!JSON.stringify(result).includes("secret=fixture"));
  assert.equal((await worker.fetch(req(),cfg)).status,200);assert.equal(m.provider().length,1);
+});
+
+test("server ledger secret required before a new checkout; read-only history still available",async t=>{
+ const m=mock(t);
+ for(const secret of [undefined,"","test-secret","sb_publishable_fixture","Bearer sb_secret_fixture_only"]){
+  const result=await worker.fetch(req(),{...cfg,BD_SANDBOX_LEDGER_SECRET:secret});
+  assert.equal(result.status,503);assert.equal((await result.json()).status,"ledger_unavailable");
+ }
+ assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
+ assert.equal((await worker.fetch(req(null,{method:"GET"}),{...cfg,BD_SANDBOX_LEDGER_SECRET:undefined})).status,200);
+});
+test("server key is confined to ledger writes and never returned or forwarded",async t=>{
+ const m=mock(t);
+ const result=await worker.fetch(req(),cfg);
+ assert.equal(result.status,201);
+ assert(!JSON.stringify(await result.json()).includes(ledgerFixture));
+ for(const c of m.calls){
+   if(c.url.includes("/bd_commercial_sandbox_checkouts")&&c.options.method!=="GET")assert.equal(c.options.headers.apikey,ledgerFixture);
+   else assert(!JSON.stringify(c.options.headers).includes(ledgerFixture));
+ }
 });
