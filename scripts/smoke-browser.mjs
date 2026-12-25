@@ -64,11 +64,13 @@ try{
  await cp.locator(".plan").first().waitFor();
  assert.equal(await cp.locator(".plan").count(),3);
  assert.equal(await cp.locator("#admin-panel").isVisible(),false);
+ assert.equal(await cp.locator("#checkout-history").isVisible(),false);
  assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await cp.locator('[name="period"][value="annual"]').check();
  await cp.locator('[data-plan="profissional"]').click();
  assert.match(await cp.locator("#proposal-amount").innerText(),/2\.038,98/);
- assert.match(await cp.locator("#proposal").innerText(),/Nenhum pagamento/);
+ assert.match(await cp.locator("#proposal").innerText(),/Nenhum pagamento real/);
+ assert.equal(await cp.locator("#checkout-controls").isVisible(),false);
  await cp.locator("#reset-proposal").click();
  assert.equal(await cp.locator("#proposal").isVisible(),false);
  await cp.setViewportSize({width:1280,height:900});
