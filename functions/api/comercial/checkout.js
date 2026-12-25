@@ -70,11 +70,23 @@ async function authorize(request,env){
   if(!auth.ok)return {response:error(auth.response.status,"unauthorized","Somente administradores ativos podem testar a contratação.")};
   const key=typeof env.ASAAS_API_KEY==="string"?env.ASAAS_API_KEY.trim():"";
   if(!key||env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API)return {response:error(503,"sandbox_unavailable","Asaas Sandbox não configurado.")};
-  return {owner:auth.userId,key,authorization:request.headers.get("authorization")};
+  if(!UUID.test(auth.userId||""))return {response:error(403,"unauthorized","Identidade administrativa inválida.")};
+  // The server-only Supabase secret never accompanies caller auth or an Asaas request.
+  const ledgerKey=typeof env.BD_SANDBOX_LEDGER_SECRET==="string"?env.BD_SANDBOX_LEDGER_SECRET.trim():"";
+  if(request.method==="POST"&&!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledgerKey))return {response:error(503,"ledger_unavailable","Escrita protegida do histórico de homologação não configurada.")};
+  return {owner:auth.userId,key,ledgerKey,authorization:request.headers.get("authorization")};
 }
 async function db(ctx,method,filters={},body){
-  const query=new URLSearchParams(method==="POST"?{select:fields}:{select:fields,owner_id:"eq."+ctx.owner,...filters});
-  const response=await fetch(DB+"?"+query,{method,headers:{apikey:PUBLIC_KEY,authorization:ctx.authorization,accept:"application/json","content-type":"application/json",prefer:"return=representation"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
+  const write=method==="POST"||method==="PATCH";
+  if(method!=="GET"&&!write)return {ok:false,status:405};
+  if(!UUID.test(ctx.owner)||(write&&!/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey)))return {ok:false,status:403};
+  if(method==="POST"&&(!body||body.owner_id!==ctx.owner))return {ok:false,status:403};
+  if(method==="PATCH"&&(!body||!/^eq\.[0-9a-f-]{36}$/i.test(filters.id||"")||!("state" in filters)))return {ok:false,status:403};
+  const query=new URLSearchParams(method==="POST"?{select:fields}:{...filters,select:fields,owner_id:"eq."+ctx.owner});
+  // Read with the authenticated user's RLS. Writes use only the separate server secret
+  // (apikey header, no user JWT), and are constrained to the verified owner and attempt.
+  const authHeaders=write?{apikey:ctx.ledgerKey}:{apikey:PUBLIC_KEY,authorization:ctx.authorization};
+  const response=await fetch(DB+"?"+query,{method,headers:{...authHeaders,accept:"application/json","content-type":"application/json",prefer:"return=representation"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
   if(!response.ok){if(response.body)await response.body.cancel().catch(()=>{});return {ok:false,status:response.status};}
   const rows=await response.json();
   if(!Array.isArray(rows)||rows.some(row=>row.owner_id!==ctx.owner))return {ok:false,status:502};
