@@ -50,6 +50,31 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ // Informational commercial release: no account, API, payment, or checkout.
+ const commercial=await browser.newContext({viewport:{width:390,height:844}});
+ let unexpectedRequests=0;
+ await commercial.route("**/*",route=>{
+  const u=new URL(route.request().url());
+  if(u.origin!==origin||u.pathname.startsWith("/api/")){unexpectedRequests++;return route.abort();}
+  return route.continue();
+ });
+ const cp=await commercial.newPage();
+ await cp.goto(origin+"/planos.html",{waitUntil:"load"});
+ await cp.locator(".plan").first().waitFor();
+ assert.equal(await cp.locator(".plan").count(),3);
+ assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cp.locator('[name="period"][value="annual"]').check();
+ await cp.locator('[data-plan="profissional"]').click();
+ assert.match(await cp.locator("#proposal-amount").innerText(),/2\.038,98/);
+ assert.match(await cp.locator("#proposal").innerText(),/Nenhum pagamento ou assinatura/);
+ assert.equal(await cp.locator("#checkout-controls,#admin-panel,#checkout-history").count(),0);
+ await cp.locator("#reset-proposal").click();
+ assert.equal(await cp.locator("#proposal").isVisible(),false);
+ await cp.setViewportSize({width:1280,height:900});
+ assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.equal(unexpectedRequests,0);
+ await commercial.close();
+ console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
  // never connect to the real project, user accounts or client data.
  const demo=await browser.newContext({serviceWorkers:"allow",acceptDownloads:true,viewport:{width:412,height:915},isMobile:true,hasTouch:true});

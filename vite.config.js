@@ -8,7 +8,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), "index.html"),
-        fragmentacao: resolve(process.cwd(), "fragmentacao.html")
+        fragmentacao: resolve(process.cwd(), "fragmentacao.html"),
+        planos: resolve(process.cwd(), "planos.html")
       }
     }
   }
