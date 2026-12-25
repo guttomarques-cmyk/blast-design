@@ -32,16 +32,21 @@ export function validSandboxLink(raw,id){
 export function checkoutPayload(quote,id,now=new Date()){
   const p=PLANS.find(x=>x.id===quote.planId);
   if(!p||!UUID.test(id))throw new Error("Invalid order");
-  const date=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
-  const part=type=>date.find(x=>x.type===type).value;
-  const due=part("year")+"-"+part("month")+"-"+part("day");
+  const dateTime=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  const format=value=>{
+    const parts=Object.fromEntries(dateTime.formatToParts(value).map(x=>[x.type,x.value]));
+    return parts.year+"-"+parts.month+"-"+parts.day+" "+parts.hour+":"+parts.minute+":"+parts.second;
+  };
+  // Test-only finite horizon, including a second annual cycle; future due date avoids clock skew.
+  const due=format(new Date(now.getTime()+24*60*60*1000));
+  const end=format(new Date(now.getTime()+400*24*60*60*1000));
   const callback=outcome=>PREVIEW_ORIGIN+"/planos?checkout="+outcome;
   return {
     billingTypes:["CREDIT_CARD"],chargeTypes:["RECURRENT"],minutesToExpire:60,
     externalReference:"bd-sandbox-"+id,
     callback:{successUrl:callback("returned"),cancelUrl:callback("canceled"),expiredUrl:callback("expired")},
     items:[{name:"BLAST DESIGN - "+p.name+" (Teste)",description:"Assinatura de homologação sem cobrança real",quantity:1,value:quote.totalCents/100}],
-    subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due}
+    subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due,endDate:end}
   };
 }
 async function authorize(request,env){
@@ -108,7 +113,7 @@ export async function onRequestGet({request,env}){
       const selected=await db(ctx,"GET",{id:"eq."+reconcile,limit:"1"});
       if(!selected.ok)return error(503,"ledger_unavailable","Histórico indisponível.");
       if(selected.rows.length!==1||selected.rows[0].id!==reconcile)return error(404,"not_found","Tentativa não encontrada.");
-      return observePayment(ctx,selected.rows[0]);
+      return await observePayment(ctx,selected.rows[0]);
     }
     const result=await db(ctx,"GET",{order:"created_at.desc",limit:"10"});
     if(!result.ok)return error(503,"ledger_unavailable","Histórico de homologação indisponível.");
@@ -135,11 +140,11 @@ export async function onRequestPost({request,env}){
       if(!expired.ok)return error(503,"ledger_unavailable","Não foi possível encerrar a tentativa vencida.");
       open=await getOpen(ctx);
     }
-    if(open)return currentOrConflict(ctx,open,quote);
+    if(open)return await currentOrConflict(ctx,open,quote);
     const id=crypto.randomUUID();
     const reservation=await db(ctx,"POST",{}, {id,owner_id:ctx.owner,plan_id:quote.planId,period:quote.period,amount_cents:quote.totalCents});
     if(!reservation.ok){
-      if(reservation.status===409){const pending=await getOpen(ctx);if(pending)return currentOrConflict(ctx,pending,quote);}
+      if(reservation.status===409){const pending=await getOpen(ctx);if(pending)return await currentOrConflict(ctx,pending,quote);}
       return error(503,"ledger_unavailable","Não foi possível reservar a tentativa. Nenhum checkout foi solicitado.");
     }
     if(reservation.rows.length!==1||reservation.rows[0].id!==id)return error(503,"ledger_unavailable","Reserva não confirmada.");
@@ -152,10 +157,19 @@ export async function onRequestPost({request,env}){
       return error(503,"provider_uncertain","O Asaas não confirmou a criação. Não repita: consulte o histórico.");
     }
     if(!response.ok){
-      if(response.body)await response.body.cancel().catch(()=>{});
       const rejected=[400,401,403,422].includes(response.status);
+      let category="";
+      if([400,422].includes(response.status)){
+        try{
+          const info=await response.json();
+          const hints=(Array.isArray(info?.errors)?info.errors:[]).slice(0,10).map(e=>String(e?.code||"")+" "+String(e?.description||"")).join(" ").toLowerCase();
+          // Never expose arbitrary upstream text, identifiers or credentials.
+          category=/enddate|data.{0,30}(final|fim|término)/i.test(hints)?"data final":/nextduedate|vencimento|primeira cobrança/i.test(hints)?"primeiro vencimento":/callback|url|redirecionamento/i.test(hints)?"URL de retorno":/permission|permiss|acesso|autoriz/i.test(hints)?"permissão":/customer|cliente/i.test(hints)?"cliente":/subscription|assinatura|recorrência|cycle|ciclo/i.test(hints)?"recorrência":/item|valor|amount/i.test(hints)?"itens/valor":/conta|account|habilita/i.test(hints)?"configuração da conta":"dados";
+        }catch{}
+      }else if(response.body)await response.body.cancel().catch(()=>{});
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:rejected?"rejected":"unknown"}).catch(()=>{});
-      return error(502,rejected?"provider_rejected":"provider_uncertain",rejected?"O Asaas recusou o checkout de teste (confira permissão CHECKOUT:WRITE e dados).":"O Asaas não confirmou a criação. Consulte o histórico.");
+      const message=[401,403].includes(response.status)?"Asaas recusou a autorização do checkout (HTTP "+response.status+"). Confira CHECKOUT:WRITE na chave Sandbox.":rejected?"Asaas recusou os dados do checkout (HTTP "+response.status+"; "+(category||"validação")+").":"O Asaas não confirmou a criação. Consulte o histórico.";
+      return error(502,rejected?"provider_rejected":"provider_uncertain",message);
     }
     let checkout;
     try{checkout=await response.json();}catch{}

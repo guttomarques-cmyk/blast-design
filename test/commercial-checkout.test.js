@@ -44,7 +44,7 @@ test("recurring amount, cycle, reference and callbacks calculated on the server"
  const annual=checkoutPayload(quotePlan("empresarial","annual"),checkoutId,new Date("2026-12-25T01:00:00Z"));
  assert.deepEqual(monthly.chargeTypes,["RECURRENT"]);assert.deepEqual(monthly.billingTypes,["CREDIT_CARD"]);
  assert.equal(monthly.items[0].value,199.9);assert.equal(annual.items[0].value,8158.98);
- assert.equal(monthly.subscription.nextDueDate,"2026-12-24");assert.equal(annual.subscription.cycle,"YEARLY");
+ assert.equal(monthly.subscription.nextDueDate,"2026-12-25 22:00:00");assert.equal(annual.subscription.cycle,"YEARLY");assert(annual.subscription.endDate>annual.subscription.nextDueDate);
  assert(!("customerData" in monthly));assert(monthly.callback.successUrl.startsWith(PREVIEW_ORIGIN));
 });
 test("rejects production, redirect tricks and mismatched checkout IDs",()=>{
