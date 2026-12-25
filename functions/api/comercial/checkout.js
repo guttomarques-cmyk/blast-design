@@ -161,10 +161,32 @@ export async function onRequestPost({request,env}){
       let category="";
       if([400,422].includes(response.status)){
         try{
-          const info=await response.json();
-          const hints=(Array.isArray(info?.errors)?info.errors:[]).slice(0,10).map(e=>String(e?.code||"")+" "+String(e?.description||"")).join(" ").toLowerCase();
-          // Never expose arbitrary upstream text, identifiers or credentials.
-          category=/enddate|data.{0,30}(final|fim|término)/i.test(hints)?"data final":/nextduedate|vencimento|primeira cobrança/i.test(hints)?"primeiro vencimento":/callback|url|redirecionamento/i.test(hints)?"URL de retorno":/permission|permiss|acesso|autoriz/i.test(hints)?"permissão":/customer|cliente/i.test(hints)?"cliente":/subscription|assinatura|recorrência|cycle|ciclo/i.test(hints)?"recorrência":/item|valor|amount/i.test(hints)?"itens/valor":/conta|account|habilita/i.test(hints)?"configuração da conta":"dados";
+          // Inspect only the response within the server; return fixed vocabulary, not provider text.
+          const raw=(await response.text()).slice(0,24000);
+          const hints=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+          const checks=[
+            [/enddate|data.{0,30}(final|fim|termino)/,"data final"],
+            [/nextduedate|vencimento|primeira cobranca/,"primeiro vencimento"],
+            [/callback|redirecionamento|successurl|cancelurl|expiredurl/,"URL de retorno"],
+            [/permission|permiss|acesso|autoriz/,"permissão"],
+            [/customer|cliente/,"cliente"],
+            [/subscription|assinatura|recorrencia|cycle|ciclo/,"recorrência"],
+            [/billingtypes|cartao|credit_card|forma de pagamento/,"forma de pagamento"],
+            [/chargetypes|tipo de cobranca/,"tipo de cobrança"],
+            [/item|valor|amount/,"itens/valor"],
+            [/conta|account|habilita|libera|ativad/,"configuração da conta"],
+            [/sandbox|ambiente/,"ambiente"],
+            [/minutesToExpire|expiracao|expirad/i,"expiração"],
+            [/externalreference|referencia externa/,"referência"],
+            [/json|deserialize|parse|sintaxe|malform/,"formato JSON"],
+            [/invalid_object/,"objeto inválido"],
+            [/invalid_request/,"requisição inválida"],
+            [/invalid_action/,"ação inválida"],
+            [/unavailable|indisponivel|not supported|nao disponivel|nao permitido/,"recurso indisponível"],
+            [/required|obrigatorio|ausente/,"campo obrigatório"],
+            [/\bhtml\b|\bdoctype\b/,"resposta HTML"]
+          ];
+          category=checks.filter(([pattern])=>pattern.test(hints)).map(([,name])=>name).slice(0,6).join(", ")||"motivo não classificado";
         }catch{}
       }else if(response.body)await response.body.cancel().catch(()=>{});
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:rejected?"rejected":"unknown"}).catch(()=>{});
