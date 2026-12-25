@@ -1,3 +1,5 @@
+import { onRequestGet as commercialCheckoutGet, onRequestPost as commercialCheckoutPost } from "./functions/api/comercial/checkout.js";
+import { onRequestGet as commercialHealthGet } from "./functions/api/comercial/health.js";
 import { onRequestGet as engineeringReviewGet, onRequestPost as engineeringReviewPost } from "./functions/api/engenharia/revisao.js";
 import { onRequestGet } from "./functions/api/fragmentacao/health.js";
 import { onRequestPost } from "./functions/api/fragmentacao/segment.js";
@@ -16,6 +18,15 @@ function apiError(message, status, allow) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname.replace(/\/$/, "");
+    if (path === "/api/comercial/health") {
+      return request.method === "GET" ? commercialHealthGet({request,env}) : apiError("Método não permitido.",405,"GET");
+    }
+    if (path === "/api/comercial/checkout") {
+      if (request.method === "GET") return commercialCheckoutGet({request,env});
+      if (request.method === "POST") return commercialCheckoutPost({request,env});
+      return apiError("Método não permitido.",405,"GET, POST");
+    }
+    if (path === "/api/comercial" || path.startsWith("/api/comercial/")) return apiError("Endpoint comercial não encontrado.",404);
     if (path === "/api/engenharia/revisao") {
       if (request.method === "GET") return engineeringReviewGet({request,env});
       if (request.method === "POST") return engineeringReviewPost({request,env});
