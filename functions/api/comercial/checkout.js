@@ -30,6 +30,23 @@ export function validSandboxLink(raw,id){
     return link.pathname==="/checkoutSession/show/"+id&&!link.search;
   }catch{return false;}
 }
+// Provider guides permit an ID-only success response. Build only an exact Sandbox URL.
+export function checkoutLinkFromResponse(checkout,reference){
+  if(!checkout||typeof checkout.id!=="string"||!UUID.test(checkout.id))return {reason:"identificador ausente ou inválido"};
+  if(checkout.externalReference!=null&&checkout.externalReference!==reference)return {reason:"referência incompatível"};
+  if(checkout.status!=null&&checkout.status!=="ACTIVE")return {reason:"estado inicial inesperado"};
+  const id=checkout.id;
+  if(validSandboxLink(checkout.link,id))return {link:checkout.link};
+  const canonical="https://sandbox.asaas.com/checkoutSession/show?id="+id;
+  if(checkout.link==null||checkout.link==="")return {link:canonical};
+  // Some provider examples use the production host. Never forward it to a Sandbox payer.
+  // Normalize only a canonical Asaas URL with the exact returned ID; arbitrary links stay blocked.
+  try{
+    const original=new URL(checkout.link);
+    if(original.origin==="https://asaas.com"&&validSandboxLink(checkout.link.replace("https://asaas.com","https://sandbox.asaas.com"),id))return {link:canonical};
+  }catch{}
+  return {reason:"URL inesperada"};
+}
 export function checkoutPayload(quote,id,now=new Date()){
   const p=PLANS.find(x=>x.id===quote.planId);
   if(!p||!UUID.test(id))throw new Error("Invalid order");
@@ -225,13 +242,14 @@ export async function onRequestPost({request,env}){
     }
     let checkout;
     try{checkout=await response.json();}catch{}
-    if(!validSandboxLink(checkout?.link,checkout?.id)){
+    const resolved=checkoutLinkFromResponse(checkout,"bd-sandbox-"+id);
+    if(!resolved.link){
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:"unknown"}).catch(()=>{});
-      return error(502,"provider_uncertain","O Asaas não devolveu um link Sandbox reconhecido. Confira o histórico.");
+      return error(502,"provider_uncertain","O Asaas não devolveu um link Sandbox reconhecido ("+resolved.reason+"). Confira o histórico.");
     }
-    const complete={...row,state:"ready",checkout_id:checkout.id,checkout_link:checkout.link};
+    const complete={...row,state:"ready",checkout_id:checkout.id,checkout_link:resolved.link};
     const proof=await proofFor(ctx.key,complete);
-    const saved=await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:"ready",checkout_id:checkout.id,checkout_link:checkout.link,proof});
+    const saved=await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:"ready",checkout_id:checkout.id,checkout_link:resolved.link,proof});
     if(!saved.ok||saved.rows.length!==1||saved.rows[0].id!==id)return error(503,"provider_uncertain","Checkout solicitado, mas o registro não foi confirmado. Não repita; consulte o histórico.");
     const attempt=await rowSummary(ctx,saved.rows[0]);
     if(!attempt.link)return error(503,"provider_uncertain","Registro não validado.");

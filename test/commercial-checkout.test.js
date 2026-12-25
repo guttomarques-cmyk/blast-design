@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
-import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink} from "../functions/api/comercial/checkout.js";
+import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink,checkoutLinkFromResponse} from "../functions/api/comercial/checkout.js";
 import {quotePlan} from "../src/commercial-plans.js";
 const owner="11111111-1111-4111-8111-111111111111";
 const other="22222222-2222-4222-8222-222222222222";
@@ -13,7 +13,7 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,providerError={private:"test-secret"},imageFallback=false}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
@@ -37,7 +37,7 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
   if(String(u)===SANDBOX_API+"/checkouts"&&imageFallback){
    return JSON.parse(options.body).items[0].imageBase64===""?j({id:checkoutId,link}):j({errors:[{code:"invalid_action",description:"Arquivo inválido: extensão não suportada."}]},400);
   }
-  if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?{id:checkoutId,link:url}:providerError,upstreamStatus);
+  if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?(checkoutResponse??{id:checkoutId,link:url}):providerError,upstreamStatus);
   throw Error("unexpected request "+u);
  });
  return {calls,rows,provider:()=>calls.filter(c=>c.url===SANDBOX_API+"/checkouts")};
@@ -108,7 +108,7 @@ test("provider rejects credentials, response never leaks data or confirms paymen
  const m=mock(t,{upstreamStatus:403});const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);const body=await res.json();assert.equal(body.status,"provider_rejected");assert.equal(m.rows[0].state,"rejected");assert(!JSON.stringify(body).includes("test-secret"));
 });
 test("unrecognized provider link holds attempt and prevents duplicate creation",async t=>{
- const m=mock(t,{url:"https://asaas.com/checkoutSession/show/"+checkoutId});
+ const m=mock(t,{url:"https://sandbox.asaas.com.attacker.invalid/checkoutSession/show/"+checkoutId});
  const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);assert.equal(m.rows[0].state,"unknown");assert.equal((await worker.fetch(req(),cfg)).status,409);assert.equal(m.provider().length,1);
 });
 
@@ -141,4 +141,15 @@ test("image error diagnostic uses only fixed labels and never returns provider s
 test("only explicit unsupported-extension rejection allows a single no-image alternative under the same reservation",async t=>{
  const m=mock(t,{imageFallback:true});const res=await worker.fetch(req(),cfg);assert.equal(res.status,201);const data=await res.json();assert.equal(data.attempt.link,link);assert.equal(data.accessGranted,false);assert.equal(m.rows.length,1);assert.equal(m.provider().length,2);
  const [first,second]=m.provider().map(c=>JSON.parse(c.options.body));assert.equal(first.externalReference,second.externalReference);assert.equal(second.items[0].imageBase64,"");assert.equal(second.items[0].value,first.items[0].value);assert.deepEqual(second.subscription,first.subscription);
+});
+
+test("ID-only successful provider response generates a sandbox-only hosted link",async t=>{
+ const m=mock(t,{checkoutResponse:{id:checkoutId}});const res=await worker.fetch(req(),cfg);assert.equal(res.status,201);const value=await res.json();assert.equal(value.attempt.link,"https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId);assert.equal(value.accessGranted,false);assert.equal(m.rows[0].state,"ready");assert.equal(m.provider().length,1);
+});
+test("normalizes only canonical Asaas ID-matched links and rejects unknown IDs, references and statuses",()=>{
+ const ref="bd-sandbox-"+other;const result=checkoutLinkFromResponse({id:checkoutId,link:"https://asaas.com/checkoutSession/show?id="+checkoutId},ref);assert(validSandboxLink(result.link,checkoutId));
+ assert(!checkoutLinkFromResponse({id:checkoutId,link:"https://asaas.com/checkoutSession/show?id="+other},ref).link);
+ assert(!checkoutLinkFromResponse({id:"opaque-custom-id"},ref).link);
+ assert(!checkoutLinkFromResponse({id:checkoutId,externalReference:"wrong"},ref).link);
+ assert(!checkoutLinkFromResponse({id:checkoutId,status:"PAID"},ref).link);
 });
