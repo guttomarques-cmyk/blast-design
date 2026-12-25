@@ -1,0 +1,33 @@
+name: Validate Sandbox ledger SQL
+on:
+  pull_request:
+    paths:
+      - 'supabase/commercial-sandbox-checkouts.sql'
+      - 'supabase/commercial-sandbox-ledger-hardening.sql'
+      - 'supabase/test-commercial-sandbox-ledger.sql'
+      - '.github/workflows/commercial-ledger-test.yml'
+permissions:
+  contents: read
+jobs:
+  postgres-fixtures:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-fixture-only
+          POSTGRES_DB: blast_synthetic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate grants and owner isolation in disposable database
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-ledger.sql
