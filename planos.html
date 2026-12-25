@@ -14,7 +14,7 @@
   </header>
   <main class="commercial-shell">
     <section class="intro">
-      <span class="preview">Homologação · Contratação indisponível</span>
+      <span class="preview">Homologação · Sem cobranças reais</span>
       <h1>Escolha o plano certo para sua operação.</h1>
       <p>Conheça as propostas de assinatura para profissionais e equipes de mineração. Os limites e valores serão confirmados antes do lançamento.</p>
       <fieldset class="period">
@@ -27,7 +27,12 @@
     <section id="proposal" class="proposal" hidden aria-live="polite">
       <h2>Resumo da simulação</h2>
       <p id="proposal-amount"></p>
-      <p>Nenhum pagamento ou cadastro será realizado. O checkout ficará disponível somente após a homologação da segurança e das assinaturas.</p>
+      <p>A contratação real ainda não está disponível. O checkout de teste é restrito à administração.</p>
+      <div id="checkout-controls" hidden>
+        <p>Teste com cartão fictício no ambiente hospedado do Asaas. Não use cartão verdadeiro. O teste não libera acesso aos módulos.</p>
+        <button id="create-checkout" type="button" class="primary">Criar checkout recorrente de teste</button>
+        <p id="checkout-status" role="status" aria-live="polite"></p>
+      </div>
       <button id="reset-proposal" type="button" class="secondary">Voltar à comparação</button>
     </section>
     <section class="admin" id="admin-panel" hidden>
@@ -35,6 +40,13 @@
       <p>Consulta autenticada ao Asaas Sandbox. Não gera cobranças, não consulta valores e não mostra dados dos clientes.</p>
       <button id="test-connection" type="button" class="secondary">Testar conexão de homologação</button>
       <p id="connection-status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="admin" id="checkout-history" hidden>
+      <h2>Minhas tentativas de contratação (Sandbox)</h2>
+      <p>Somente testes vinculados à tua conta. Nenhuma tentativa ou retorno do checkout confirma pagamento ou libera acesso.</p>
+      <button type="button" class="secondary" id="refresh-checkouts">Atualizar histórico</button>
+      <p id="checkout-history-status" role="status"></p>
+      <div id="checkout-history-list"></div>
     </section>
     <footer>BLAST DESIGN · Os planos nesta página são propostas, não ofertas disponíveis para contratação.</footer>
   </main>

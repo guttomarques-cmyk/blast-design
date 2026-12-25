@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../worker.js";
+import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink} from "../functions/api/comercial/checkout.js";
+import {quotePlan} from "../src/commercial-plans.js";
+const owner="11111111-1111-4111-8111-111111111111";
+const other="22222222-2222-4222-8222-222222222222";
+const checkoutId="33333333-3333-4333-8333-333333333333";
+const link="https://sandbox.asaas.com/checkoutSession/show/"+checkoutId;
+const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API};
+const j=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
+const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((opts.origin??PREVIEW_ORIGIN)+"/api/comercial/checkout",{
+ method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
+ ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
+});
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null}={}){
+ const calls=[],rows=[];
+ t.mock.method(globalThis,"fetch",async (input,options)=>{
+  const u=new URL(input);calls.push({url:String(u),options});
+  if(u.pathname==="/auth/v1/user")return j({id:owner});
+  if(u.pathname.endsWith("/bd_profiles"))return j([{role,active}]);
+  if(u.pathname.endsWith("/bd_commercial_sandbox_checkouts")){
+    if(dbFail)return j({},503);
+    if(options.method==="POST"){
+      if(rows.some(r=>["creating","ready","unknown"].includes(r.state)))return j({},409);
+      const row={...JSON.parse(options.body),state:"creating",created_at:new Date().toISOString(),expires_at:new Date(Date.now()+3900000).toISOString()};
+      rows.push(row);return j([row],201);
+    }
+    if(options.method==="PATCH"){
+      const row=rows.find(r=>u.searchParams.get("id")==="eq."+r.id);
+      if(!row)return j([]);
+      Object.assign(row,JSON.parse(options.body));return j([row]);
+    }
+    return j(rows.filter(r=>r.owner_id===owner&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)&&(!u.searchParams.has("state")||["creating","ready","unknown"].includes(r.state))));
+  }
+  if(u.pathname==="/v3/payments")return j({object:"list",data:payment?[payment]:[]});
+  if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?{id:checkoutId,link:url}:{private:"test-secret"},upstreamStatus);
+  throw Error("unexpected request "+u);
+ });
+ return {calls,rows,provider:()=>calls.filter(c=>c.url===SANDBOX_API+"/checkouts")};
+}
+test("recurring amount, cycle, reference and callbacks calculated on the server",()=>{
+ const monthly=checkoutPayload(quotePlan("profissional","monthly"),checkoutId,new Date("2026-12-25T01:00:00Z"));
+ const annual=checkoutPayload(quotePlan("empresarial","annual"),checkoutId,new Date("2026-12-25T01:00:00Z"));
+ assert.deepEqual(monthly.chargeTypes,["RECURRENT"]);assert.deepEqual(monthly.billingTypes,["CREDIT_CARD"]);
+ assert.equal(monthly.items[0].value,199.9);assert.equal(annual.items[0].value,8158.98);
+ assert.equal(monthly.subscription.nextDueDate,"2026-12-24");assert.equal(annual.subscription.cycle,"YEARLY");
+ assert(!("customerData" in monthly));assert(monthly.callback.successUrl.startsWith(PREVIEW_ORIGIN));
+});
+test("rejects production, redirect tricks and mismatched checkout IDs",()=>{
+ assert(validSandboxLink(link,checkoutId));
+ assert(validSandboxLink("https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId,checkoutId));
+ for(const raw of ["https://asaas.com/checkoutSession/show/"+checkoutId,"https://sandbox.asaas.com.attacker.test/checkoutSession/show/"+checkoutId,"https://sandbox.asaas.com/checkoutSession/show/"+other,"https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId+"&next=evil"])assert(!validSandboxLink(raw,checkoutId));
+});
+test("checkout creates a reserved, signed owned attempt once; never grants or confirms payment",async t=>{
+ const m=mock(t);const result=await worker.fetch(req(),cfg);assert.equal(result.status,201);
+ const b=await result.json();assert.equal(b.attempt.link,link);assert.equal(b.accessGranted,false);assert.equal(b.attempt.paymentConfirmed,false);
+ assert.equal(m.rows[0].owner_id,owner);assert.equal(m.rows[0].proof.length,64);
+ assert.equal(m.provider().length,1);assert.equal(m.provider()[0].options.headers.access_token,"test-secret");
+ assert.equal(JSON.parse(m.provider()[0].options.body).items[0].value,199.9);
+ const repeat=await worker.fetch(req(),cfg);assert.equal(repeat.status,200);assert.equal(m.provider().length,1);
+ const conflict=await worker.fetch(req({planId:"corporativo",period:"annual"}),cfg);assert.equal(conflict.status,409);assert.equal(m.provider().length,1);
+ const history=await (await worker.fetch(req(null,{method:"GET"}),cfg)).json();assert.equal(history.attempts.length,1);assert.equal(history.attempts[0].link,link);assert(!JSON.stringify(history).includes("proof")&&!JSON.stringify(history).includes(owner));
+ m.rows[0].amount_cents=1;const altered=await (await worker.fetch(req(null,{method:"GET"}),cfg)).json();assert.equal(altered.attempts[0].state,"unknown");assert(!altered.attempts[0].link);
+});
+test("live origin, CSRF and invalid request never call Asaas",async t=>{
+ const m=mock(t);
+ assert.equal((await worker.fetch(req(undefined,{origin:"https://blast-design-br.pages.dev"}),cfg)).status,404);
+ assert.equal((await worker.fetch(req(undefined,{headerOrigin:"https://example.test"}),cfg)).status,403);
+ assert.equal((await worker.fetch(req(undefined,{noAuth:true}),cfg)).status,401);
+ assert.equal((await worker.fetch(req({planId:"profissional",period:"monthly",value:1}),cfg)).status,400);
+ assert.equal((await worker.fetch(req({planId:"profissional",period:"weekly"}),cfg)).status,400);
+ assert.equal((await worker.fetch(req(),{...cfg,ASAAS_API_URL:"https://api.asaas.com/v3"})).status,503);
+ assert.equal(m.provider().length,0);assert.equal(m.rows.length,0);
+});
+test("clients cannot create or read another user's checkout",async t=>{
+ const m=mock(t,{role:"client"});
+ assert.equal((await worker.fetch(req(),cfg)).status,403);
+ assert.equal((await worker.fetch(req(null,{method:"GET"}),cfg)).status,403);
+ assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
+});
+test("database unavailable never requests a provider checkout",async t=>{
+ const m=mock(t,{dbFail:true});assert.equal((await worker.fetch(req(),cfg)).status,503);assert.equal(m.provider().length,0);
+});
+test("provider rejects credentials, response never leaks data or confirms payment",async t=>{
+ const m=mock(t,{upstreamStatus:403});const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);const body=await res.json();assert.equal(body.status,"provider_rejected");assert.equal(m.rows[0].state,"rejected");assert(!JSON.stringify(body).includes("test-secret"));
+});
+test("unrecognized provider link holds attempt and prevents duplicate creation",async t=>{
+ const m=mock(t,{url:"https://asaas.com/checkoutSession/show/"+checkoutId});
+ const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);assert.equal(m.rows[0].state,"unknown");assert.equal((await worker.fetch(req(),cfg)).status,409);assert.equal(m.provider().length,1);
+});
+
+test("payment observation requires signed owner-bound attempt, matched checkout, amount and confirmed recurring payment; no access",async t=>{
+ const m=mock(t,{payment:{checkoutSession:checkoutId,subscription:"sub_fixture",value:199.9,status:"RECEIVED",customer:"private-fixture"}});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const check=id=>new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+id,{headers:{authorization:"Bearer fixture"}});
+ const verified=await(await worker.fetch(check(created.attempt.id),cfg)).json();
+ assert.equal(verified.status,"payment_observed");assert.equal(verified.paymentConfirmed,true);assert.equal(verified.accessGranted,false);assert(!JSON.stringify(verified).includes("private-fixture"));
+ const foreign=await worker.fetch(check(other),cfg);assert.equal(foreign.status,404);
+ m.rows[0].amount_cents=1;const changed=await worker.fetch(check(created.attempt.id),cfg);assert.equal(changed.status,409);
+ assert.equal(m.calls.filter(c=>c.url.includes("/v3/payments?")).length,1);
+});
+test("paid callback, wrong amount or unconfirmed status cannot grant or claim payment",async t=>{
+ const m=mock(t,{payment:{checkoutSession:checkoutId,subscription:"sub_fixture",value:1,status:"RECEIVED"}});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const result=await(await worker.fetch(check,cfg)).json();
+ assert.equal(result.paymentConfirmed,false);assert.equal(result.accessGranted,false);assert.equal(result.status,"payment_not_confirmed");
+});

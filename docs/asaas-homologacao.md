@@ -23,3 +23,10 @@ Esta fase adiciona a página de simulação de planos e diagnóstico autenticado
 - Só habilitar checkout real depois de testes reais no Sandbox, políticas e validação de isolamento. A configuração existente nunca permite conexão de produção pelo diagnóstico.
  
 Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.com/reference/listar-assinaturas.
+
+## Fase 2 — checkout recorrente restrito (Sandbox)
+- Disponível apenas para administradores ativos na origem exata da prévia brasileira. A contratação pública, a produção e qualquer concessão de acesso permanecem bloqueadas. Não envia dados pessoais ou cartão; o pagamento de teste é hospedado pelo Asaas.
+- Preços definidos no servidor, assinatura mensal/anual por cartão de teste, reserva antes da chamada e somente uma tentativa aberta por administrador. Se a resposta for incerta, não há repetição automática. O registro de teste pertence ao usuário autenticado por RLS, possui prova HMAC derivada e não é fonte de autorização. A chave do Asaas nunca sai do servidor.
+- Aplicar `supabase/commercial-sandbox-checkouts.sql` apenas ao projeto brasileiro. A tabela é aditiva e não modifica o Portal, os registros, perfis ou permissões existentes. Não armazena dados de cartão nem dados do pagador. O teste SQL verificou RLS, bloqueio de outro proprietário, duplicata, valor adulterado e rollback. O teste com uma segunda identidade não substitui auditoria multiempresa com múltiplos assinantes reais.
+- O retorno do checkout nunca confirma pagamento. A conciliação manual consulta cobranças da tentativa assinada diretamente no Sandbox e verifica vínculo ao checkout, recorrência, valor e status. A observação não autoriza nada e não substitui webhooks autenticados, processamento idempotente, reembolso, renovação e migração de locatários.
+- A etapa futura exige papéis separados de administrador, assinante e membro de empresa; políticas por locatário, limites, histórico de pagamento confiável e regras de ativação revogáveis testadas entre empresas. Não liberar contratação pública antes dessas validações.

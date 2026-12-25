@@ -11,6 +11,85 @@ let period="monthly";
 let selected=null;
 let sessionEpoch=0;
 let sessionUser=null;
+const checkoutControls=document.querySelector("#checkout-controls");
+const createCheckout=document.querySelector("#create-checkout");
+const checkoutStatus=document.querySelector("#checkout-status");
+const checkoutHistory=document.querySelector("#checkout-history");
+const checkoutList=document.querySelector("#checkout-history-list");
+const historyStatus=document.querySelector("#checkout-history-status");
+const previewOrigin="https://feature-comercial-asaas-sand.blast-design-br.pages.dev";
+let checkoutBusy=false;
+const eligible=()=>Boolean(sessionUser)&&location.origin===previewOrigin;
+function safeCheckoutLink(raw){
+  try{
+    const u=new URL(raw);
+    return u.origin==="https://sandbox.asaas.com"&&!u.username&&!u.password&&!u.hash&&(/^\/checkoutSession\/show(?:\/[0-9a-f-]{36})?$/i).test(u.pathname);
+  }catch{return false;}
+}
+async function checkoutRequest(method,body,epoch,query=""){
+  const {data:{session},error}=await supabase.auth.getSession();
+  if(error||!session?.access_token||session.user.id!==sessionUser||epoch!==sessionEpoch||!eligible())throw Error("session");
+  const response=await fetch("/api/comercial/checkout"+query,{method,headers:{authorization:"Bearer "+session.access_token,...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",signal:AbortSignal.timeout(35000)});
+  return {response,result:await response.json()};
+}
+function renderAttempts(attempts){
+  checkoutList.replaceChildren();
+  const states={creating:"Preparando",ready:"Checkout criado · pagamento não confirmado",unknown:"Resultado não confirmado",rejected:"Solicitação recusada",expired:"Prazo do checkout encerrado"};
+  if(!attempts.length){checkoutList.textContent="Nenhuma tentativa registrada.";return;}
+  for(const item of attempts){
+    const card=document.createElement("article");card.className="checkout-attempt";
+    const name=document.createElement("strong");
+    name.textContent=(PLANS.find(p=>p.id===item.planId)?.name||"Plano")+" · "+formatBRL(item.amountCents)+" / "+(item.period==="annual"?"ano":"mês");
+    const detail=document.createElement("p");detail.textContent=states[item.state]||"Estado não confirmado";
+    card.append(name,detail);
+    if(item.link&&safeCheckoutLink(item.link)){
+      const a=document.createElement("a");a.className="secondary";a.href=item.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Abrir checkout Sandbox";card.append(a);
+    }
+    if(item.state==="ready"||item.state==="expired"){
+      const verify=document.createElement("button");verify.type="button";verify.className="secondary";verify.textContent="Consultar pagamento de teste";
+      verify.onclick=async()=>{
+        const epoch=sessionEpoch;verify.disabled=true;detail.textContent="Consultando cobrança no Asaas…";
+        try{
+          const {result}=await checkoutRequest("GET",null,epoch,"?reconcile="+encodeURIComponent(item.id));
+          if(epoch===sessionEpoch)detail.textContent=result.message||"Pagamento não confirmado.";
+        }catch{if(epoch===sessionEpoch)detail.textContent="Pagamento não confirmado. Tente mais tarde.";}
+        finally{verify.disabled=false;}
+      };card.append(verify);
+    }
+    checkoutList.append(card);
+  }
+}
+async function refreshHistory(){
+  if(!eligible())return;
+  const epoch=sessionEpoch;
+  historyStatus.textContent="Consultando minhas tentativas…";
+  try{
+    const {response,result}=await checkoutRequest("GET",null,epoch);
+    if(epoch!==sessionEpoch)return;
+    if(!response.ok||result.environment!=="sandbox"||!Array.isArray(result.attempts))throw Error("history");
+    renderAttempts(result.attempts);historyStatus.textContent="";
+  }catch{if(epoch===sessionEpoch)historyStatus.textContent="Não foi possível consultar o histórico. Tente atualizar.";}
+}
+document.querySelector("#refresh-checkouts").onclick=refreshHistory;
+createCheckout.onclick=async()=>{
+  if(!eligible()||!selected||checkoutBusy)return;
+  const epoch=sessionEpoch;
+  const planId=selected,requestedPeriod=period;
+  checkoutBusy=true;createCheckout.disabled=true;
+  checkoutStatus.textContent="Criando checkout no Asaas Sandbox…";
+  try{
+    const {response,result}=await checkoutRequest("POST",{planId,period:requestedPeriod},epoch);
+    if(epoch!==sessionEpoch)return;
+    if(result.environment!=="sandbox")throw Error("environment");
+    checkoutStatus.textContent=result.message||"Resultado não confirmado. Atualize o histórico.";
+    if(response.ok&&result.attempt?.link&&safeCheckoutLink(result.attempt.link)){
+      // Never navigate automatically. The administrator deliberately opens the hosted test checkout.
+      const link=document.createElement("a");link.href=result.attempt.link;link.target="_blank";link.rel="noopener noreferrer";link.className="secondary checkout-direct";link.textContent="Abrir checkout Sandbox";checkoutStatus.append(" ",link);
+    }
+    await refreshHistory();
+  }catch{if(epoch===sessionEpoch)checkoutStatus.textContent="Resultado não confirmado. Consulte o histórico antes de repetir.";}
+  finally{checkoutBusy=false;createCheckout.disabled=false;}
+};
 
 function showProposal(){
   if(!selected){proposal.hidden=true;return;}
@@ -18,6 +97,7 @@ function showProposal(){
   const quote=quotePlan(selected,period);
   document.querySelector("#proposal-amount").textContent=`${plan.name} · ${formatBRL(quote.totalCents)} ${period==="annual"?"por ano":"por mês"}`;
   proposal.hidden=false;
+  checkoutControls.hidden=!eligible();
 }
 function render(){
   // All card content is authored catalog data, never taken from network or user input.
@@ -46,11 +126,18 @@ function render(){
 document.querySelectorAll('[name="period"]').forEach(input=>input.onchange=()=>{period=input.value;render();});
 document.querySelector("#reset-proposal").onclick=()=>{selected=null;showProposal();list.querySelector("button")?.focus();};
 render();
+const returned=new URLSearchParams(location.search).get("checkout");
+if(["returned","canceled","expired"].includes(returned)){
+  const notice=document.createElement("p");notice.className="proposal";
+  notice.setAttribute("role","status");notice.textContent="Retorno do checkout de testes. O retorno não confirma pagamento nem libera acesso. Consulte seu histórico.";
+  list.before(notice);
+}
 
 async function showAdmin(session){
   const epoch=++sessionEpoch;
   sessionUser=null;
   admin.hidden=true;
+  checkoutControls.hidden=true;checkoutHistory.hidden=true;checkoutList.replaceChildren();checkoutStatus.textContent="";historyStatus.textContent="";
   status.textContent="";
   if(!session?.user?.id||!session.access_token)return;
   // Presentation only. The API independently checks the live session and admin role.
@@ -58,6 +145,8 @@ async function showAdmin(session){
   if(epoch!==sessionEpoch||error||data?.role!=="admin"||data.active!==true)return;
   sessionUser=session.user.id;
   admin.hidden=false;
+  checkoutControls.hidden=!eligible();checkoutHistory.hidden=!eligible();
+  if(eligible())void refreshHistory();
 }
 supabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{void showAdmin(session).catch(()=>{});},0);});
 check.onclick=async()=>{

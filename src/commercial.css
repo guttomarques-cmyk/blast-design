@@ -8,3 +8,5 @@
 .proposal,.admin{margin-top:20px;background:#1c2529;border:1px solid var(--border);border-radius:12px;padding:22px}.proposal h2,.admin h2{font-size:19px}.proposal p,.admin p{font-size:14px}#proposal-amount{font-size:20px;color:var(--yellow);font-weight:750}#connection-status{min-height:22px}footer{margin-top:30px;text-align:center;font-size:12px}
 @media(max-width:820px){.plans{grid-template-columns:1fr;max-width:520px;margin:auto}.description{min-height:0}.price{font-size:32px}.commercial-header{padding:14px}.brand{letter-spacing:.02em}.commercial-header .secondary{font-size:12px}.intro h1{font-size:35px}.plan{padding:22px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+#checkout-controls{margin:16px 0} #checkout-controls .primary{max-width:440px} #checkout-status a{display:inline-block;margin-top:8px} .checkout-attempt{border-top:1px solid var(--border);padding:14px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.checkout-attempt strong{flex:1 1 190px}.checkout-attempt p{margin:0;flex:1 1 210px}.checkout-attempt a{display:inline-block} #checkout-history-status{min-height:20px}
