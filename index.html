@@ -150,7 +150,7 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
 
 <style>
 /* Corrige a navegação: o Dashboard deve sumir ao abrir qualquer módulo. */
-#painel-original[hidden]{display:none!important}
+#painel-original[hidden],#open-commercial-plans[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -172,6 +172,7 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
   <button data-module="Equipe"><span class="bd-nav-icon">♙</span>Equipe</button>
   <button data-module="Relatórios"><span class="bd-nav-icon">▥</span>Relatórios</button>
   <button data-module="Configurações"><span class="bd-nav-icon">⚙</span>Configurações</button>
+  <button id="open-commercial-plans" hidden><span class="bd-nav-icon">▣</span>Propostas de planos</button>
  </nav></div>
  <div class="bd-sidebar-foot">PLATAFORMA DE GESTÃO DE MINERAÇÃO<br>Versão de desenvolvimento · 2026</div>
 </aside>
