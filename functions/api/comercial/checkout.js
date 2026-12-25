@@ -46,7 +46,7 @@ export function checkoutPayload(quote,id,now=new Date()){
     billingTypes:["CREDIT_CARD"],chargeTypes:["RECURRENT"],minutesToExpire:60,
     externalReference:"bd-sandbox-"+id,
     callback:{successUrl:callback("returned"),cancelUrl:callback("canceled"),expiredUrl:callback("expired")},
-    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:"data:image/png;base64,"+CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
+    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
     subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due,endDate:end}
   };
 }
@@ -159,7 +159,7 @@ export async function onRequestPost({request,env}){
     }
     if(!response.ok){
       const rejected=[400,401,403,422].includes(response.status);
-      let category="";
+      let category="",detail="";
       if([400,422].includes(response.status)){
         try{
           // Inspect only the response within the server; return fixed vocabulary, not provider text.
@@ -194,11 +194,18 @@ export async function onRequestPost({request,env}){
             [/required|obrigatorio|ausente/,"campo obrigatório"],
             [/\bhtml\b|\bdoctype\b/,"resposta HTML"]
           ];
+          // Filter out every upstream word outside a small, fixed validation vocabulary.
+          const safeWords=new Set("a o as os um uma de do da dos das em no na nos nas e ou com sem para por deve devem pode podem ser enviado enviada enviar informado informada informar conter possui possuir suportado suportada permitido permitida permitidos permitidas formatos formato tipo tipos extensao extensoes arquivo arquivos imagem imagens item itens valido valida validos validas invalido invalida invalidos invalidas incorreto incorreta nao somente apenas aceito aceita aceitos aceitas obrigatorio obrigatoria tamanho maximo maxima minimo minima limite acima abaixo menor maior pixels pixel resolucao dimensao dimensoes largura altura jpg jpeg png gif webp svg bmp base64 mime data uri encontrado encontrada impossivel erro ao processar processamento decodificar decodificacao converter conversao upload suporta reconhecido reconhecida binario string vazio vazia nulo nula corrupto corrompida corrompido detectado detectada content type image invalid file format supported required not must be valid only allowed maximum minimum size width height encoding encoded decode failed unsupported expected".split(" "));
+          try{
+            const parsed=JSON.parse(raw);
+            const tokens=(Array.isArray(parsed.errors)?parsed.errors.slice(0,2):[]).flatMap(item=>typeof item?.description==="string"?item.description.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9_-]+/g)||[]:[]);
+            detail=tokens.slice(0,40).map(word=>safeWords.has(word)?word:"…").join(" ").replace(/(?:… ){2,}/g,"… ").trim();
+          }catch{}
           category=checks.filter(([pattern])=>pattern.test(hints)).map(([,name])=>name).slice(0,6).join(", ")||"motivo não classificado";
         }catch{}
       }else if(response.body)await response.body.cancel().catch(()=>{});
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:rejected?"rejected":"unknown"}).catch(()=>{});
-      const message=[401,403].includes(response.status)?"Asaas recusou a autorização do checkout (HTTP "+response.status+"). Confira CHECKOUT:WRITE na chave Sandbox.":rejected?"Asaas recusou os dados do checkout (HTTP "+response.status+"; "+(category||"validação")+").":"O Asaas não confirmou a criação. Consulte o histórico.";
+      const message=[401,403].includes(response.status)?"Asaas recusou a autorização do checkout (HTTP "+response.status+"). Confira CHECKOUT:WRITE na chave Sandbox.":rejected?"Asaas recusou os dados do checkout (HTTP "+response.status+"; "+(category||"validação")+")."+(detail?" Detalhe filtrado: "+detail+".":""):"O Asaas não confirmou a criação. Consulte o histórico.";
       return error(502,rejected?"provider_rejected":"provider_uncertain",message);
     }
     let checkout;

@@ -41,3 +41,7 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 
 ### Ajuste de codificação da imagem
 - A tentativa após a adequação ao schema avançou até a rejeição da imagem (HTTP 400, ação inválida). Experimentar o formato Data URI PNG (`data:image/png;base64,`) e classificar erros somente por rótulos fixos de codificação, tipo, dimensões e tamanho, sem repassar texto do provedor. Testes locais: 209 aprovados. A confirmação depende do próximo teste real.
+
+
+### Correção do arquivo de imagem
+- O segundo teste de imagem, em Data URI PNG, foi recusado com HTTP 400. A inspeção local com decodificador de imagens identificou erro CRC PLTE nos PNG originais de 192 e 512 pixels. O item agora usa um JPEG baseline sRGB 512×512 (16.282 bytes), renderizado do SVG original e validado por dois decodificadores. A codificação é Base64 puro conforme o contrato, com diagnóstico sanitizado por vocabulário fixo. 209 testes locais aprovados. Os arquivos de instalação existentes não foram alterados.

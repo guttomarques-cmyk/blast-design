@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import worker from "../worker.js";
 import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink} from "../functions/api/comercial/checkout.js";
 import {quotePlan} from "../src/commercial-plans.js";
@@ -49,15 +48,17 @@ test("recurring amount, cycle, reference and callbacks calculated on the server"
  assert(!("customerData" in monthly));assert(monthly.callback.successUrl.startsWith(PREVIEW_ORIGIN));
 });
 test("all plans meet Asaas Checkout item and subscription schema: name length, image, ISO calendar dates",()=>{
- const logo=readFileSync(new URL("../public/icons/icon-192.png",import.meta.url));
  for(const id of ["profissional","empresarial","corporativo"]){
   for(const period of ["monthly","annual"]){
    const payload=checkoutPayload(quotePlan(id,period),checkoutId,new Date("2026-12-25T01:00:00Z"));
    const item=payload.items[0];
    assert(item.name.length<=30);
    assert(item.description.length<=150);
-   assert.match(item.imageBase64,/^data:image\/png;base64,/);
-   assert.deepEqual(Buffer.from(item.imageBase64.split(",")[1],"base64"),logo);
+   assert.match(item.imageBase64,/^[A-Za-z0-9+/]+={0,2}$/);
+   const jpeg=Buffer.from(item.imageBase64,"base64");
+   assert.deepEqual([...jpeg.subarray(0,3)],[255,216,255]);
+   assert.deepEqual([...jpeg.subarray(-2)],[255,217]);
+   assert(jpeg.length<100000);
    assert.equal(item.quantity,1);
    assert.match(payload.subscription.nextDueDate,/^\d{4}-\d{2}-\d{2}$/);
    assert.match(payload.subscription.endDate,/^\d{4}-\d{2}-\d{2}$/);
