@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111719">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Planos | BLAST DESIGN</title>
+</head>
+<body>
+  <header class="commercial-header">
+    <a class="brand" href="/"><span class="brand-mark">B</span><span>BLAST <b>DESIGN</b></span></a>
+    <a class="secondary" href="/">Entrar no aplicativo</a>
+  </header>
+  <main class="commercial-shell">
+    <section class="intro">
+      <span class="preview">Homologação · Sem cobranças reais</span>
+      <h1>Escolha o plano certo para sua operação.</h1>
+      <p>Conheça as propostas de assinatura para profissionais e equipes de mineração. Os limites e valores serão confirmados antes do lançamento.</p>
+      <fieldset class="period">
+        <legend>Periodicidade</legend>
+        <label><input type="radio" name="period" value="monthly" checked> Mensal</label>
+        <label><input type="radio" name="period" value="annual"> Anual · 15% de desconto</label>
+      </fieldset>
+    </section>
+    <section id="plan-list" class="plans" aria-label="Planos disponíveis"></section>
+    <section id="proposal" class="proposal" hidden aria-live="polite">
+      <h2>Resumo da simulação</h2>
+      <p id="proposal-amount"></p>
+      <p>Nenhum pagamento real será realizado. O checkout de teste é restrito à administração.</p>
+      <div id="checkout-controls" hidden>
+        <p>Teste com cartão fictício no ambiente hospedado do Asaas. Não use cartão verdadeiro. O teste não libera acesso aos módulos.</p>
+        <button id="create-checkout" type="button" class="primary">Criar checkout recorrente de teste</button>
+        <p id="checkout-status" role="status" aria-live="polite"></p>
+      </div>
+      <button id="reset-proposal" type="button" class="secondary">Voltar à comparação</button>
+    </section>
+    <section class="admin" id="admin-panel" hidden>
+      <h2>Diagnóstico administrativo</h2>
+      <p>Consulta autenticada ao Asaas Sandbox. Não gera cobranças, não consulta valores e não mostra dados dos clientes.</p>
+      <button id="test-connection" type="button" class="secondary">Testar conexão de homologação</button>
+      <p id="connection-status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="admin" id="checkout-history" hidden>
+      <h2>Minhas tentativas de contratação (Sandbox)</h2>
+      <p>Somente testes vinculados à tua conta. Nenhuma tentativa ou retorno do checkout confirma pagamento ou libera acesso.</p>
+      <button type="button" class="secondary" id="refresh-checkouts">Atualizar histórico</button>
+      <p id="checkout-history-status" role="status"></p>
+      <div id="checkout-history-list"></div>
+    </section>
+    <footer>BLAST DESIGN · Os planos nesta página são propostas, não ofertas disponíveis para contratação.</footer>
+  </main>
+  <script type="module" src="/src/commercial-ui.js"></script>
+</body>
+</html>

@@ -748,7 +748,7 @@ function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form></div>`;document.body.prepend(gate);}
+ if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça os planos de assinatura</a></p></div>`;document.body.prepend(gate);}
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form");
  form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
@@ -756,6 +756,8 @@ function mostrarAcesso(){
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
+ const commercialLink=document.getElementById("open-commercial-plans");
+ if(commercialLink){commercialLink.hidden=false;commercialLink.onclick=()=>location.assign("/planos");}
  const actions=document.querySelector(".bd-top-actions");if(!actions)return;
  if(!document.getElementById("bd-connection-status")){
   const status=document.createElement("span");status.id="bd-connection-status";status.setAttribute("role","status");status.style.cssText="font-size:10px;color:#aeb8bd;white-space:nowrap;margin:0 8px;cursor:pointer";status.tabIndex=0;status.title="Tentar sincronizar registros pendentes";status.onclick=()=>sincronizarFilaOffline();status.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();void sincronizarFilaOffline();}};actions.prepend(status);atualizarStatusConexao();

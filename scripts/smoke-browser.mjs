@@ -10,7 +10,7 @@ const root=resolve("dist");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
-  const file=join(root,pathname==="/"?"index.html":pathname);
+  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
   }
@@ -21,7 +21,7 @@ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 let browser;
 try{
  const origin="http://127.0.0.1:"+server.address().port;
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,...(process.env.BD_CHROMIUM_EXECUTABLE?{executablePath:process.env.BD_CHROMIUM_EXECUTABLE}:{})});
  const context=await browser.newContext({serviceWorkers:"allow"});
  await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  await context.addInitScript(()=>{
@@ -42,6 +42,7 @@ try{
  });
  assert(inventory.some(p=>p.startsWith("/assets/")&&p.endsWith(".js")));
  assert(inventory.includes("/fragmentacao.html"));
+ assert(inventory.includes("/planos.html"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST DESIGN/i);
@@ -50,6 +51,33 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ // Commercial preview: mobile/desktop, annual price and local-only simulation.
+ const commercial=await browser.newContext({viewport:{width:390,height:844}});
+ let commercialApiCalls=0;
+ await commercial.route("**/*",route=>{
+  const u=new URL(route.request().url());
+  if(u.pathname.startsWith("/api/comercial/"))commercialApiCalls++;
+  return u.origin===origin?route.continue():route.abort();
+ });
+ const cp=await commercial.newPage();
+ await cp.goto(origin+"/planos",{waitUntil:"load"});
+ await cp.locator(".plan").first().waitFor();
+ assert.equal(await cp.locator(".plan").count(),3);
+ assert.equal(await cp.locator("#admin-panel").isVisible(),false);
+ assert.equal(await cp.locator("#checkout-history").isVisible(),false);
+ assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cp.locator('[name="period"][value="annual"]').check();
+ await cp.locator('[data-plan="profissional"]').click();
+ assert.match(await cp.locator("#proposal-amount").innerText(),/2\.038,98/);
+ assert.match(await cp.locator("#proposal").innerText(),/Nenhum pagamento real/);
+ assert.equal(await cp.locator("#checkout-controls").isVisible(),false);
+ await cp.locator("#reset-proposal").click();
+ assert.equal(await cp.locator("#proposal").isVisible(),false);
+ await cp.setViewportSize({width:1280,height:900});
+ assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.equal(commercialApiCalls,0);
+ await commercial.close();
+ console.log("Browser smoke: planos responsivos, simulação anual e ausência de cobrança aprovados.");
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
  // never connect to the real project, user accounts or client data.
  const demo=await browser.newContext({serviceWorkers:"allow",acceptDownloads:true,viewport:{width:412,height:915},isMobile:true,hasTouch:true});
