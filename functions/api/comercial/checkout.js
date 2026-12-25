@@ -46,7 +46,7 @@ export function checkoutPayload(quote,id,now=new Date()){
     billingTypes:["CREDIT_CARD"],chargeTypes:["RECURRENT"],minutesToExpire:60,
     externalReference:"bd-sandbox-"+id,
     callback:{successUrl:callback("returned"),cancelUrl:callback("canceled"),expiredUrl:callback("expired")},
-    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:"data:image/jpeg;base64,"+CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
+    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:"data:image/png;base64,"+CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
     subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due,endDate:end}
   };
 }
@@ -150,9 +150,24 @@ export async function onRequestPost({request,env}){
     }
     if(reservation.rows.length!==1||reservation.rows[0].id!==id)return error(503,"ledger_unavailable","Reserva não confirmada.");
     const row=reservation.rows[0];
-    let response;
+    let response,withoutImage=false;
+    const payload=checkoutPayload(quote,id);
+    const create=body=>fetch(SANDBOX_API+"/checkouts",{method:"POST",headers:{accept:"application/json","content-type":"application/json",access_token:ctx.key,"User-Agent":"BLAST-DESIGN-Sandbox"},body:JSON.stringify(body),redirect:"manual",signal:AbortSignal.timeout(12000)});
     try{
-      response=await fetch(SANDBOX_API+"/checkouts",{method:"POST",headers:{accept:"application/json","content-type":"application/json",access_token:ctx.key,"User-Agent":"BLAST-DESIGN-Sandbox"},body:JSON.stringify(checkoutPayload(quote,id)),redirect:"manual",signal:AbortSignal.timeout(12000)});
+      response=await create(payload);
+      // The official guide does not list an image as mandatory. Try a blank
+      // image only after an explicit HTTP 400, invalid_action, unsupported-extension rejection.
+      // Reuse the reservation/reference. Never retry a timeout or ambiguous result.
+      if(response.status===400){
+        try{
+          const problem=await response.clone().json();
+          withoutImage=Array.isArray(problem?.errors)&&problem.errors.length===1&&problem.errors[0]?.code==="invalid_action"&&typeof problem.errors[0]?.description==="string"&&/extensao nao suportada/.test(problem.errors[0].description.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase());
+        }catch{}
+        if(withoutImage){
+          if(response.body)await response.body.cancel().catch(()=>{});
+          response=await create({...payload,items:payload.items.map(item=>({...item,imageBase64:""}))});
+        }
+      }
     }catch{
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:"unknown"}).catch(()=>{});
       return error(503,"provider_uncertain","O Asaas não confirmou a criação. Não repita: consulte o histórico.");
@@ -205,7 +220,7 @@ export async function onRequestPost({request,env}){
         }catch{}
       }else if(response.body)await response.body.cancel().catch(()=>{});
       await db(ctx,"PATCH",{id:"eq."+id,state:"eq.creating"},{state:rejected?"rejected":"unknown"}).catch(()=>{});
-      const message=[401,403].includes(response.status)?"Asaas recusou a autorização do checkout (HTTP "+response.status+"). Confira CHECKOUT:WRITE na chave Sandbox.":rejected?"Asaas recusou os dados do checkout (HTTP "+response.status+"; "+(category||"validação")+")."+(detail?" Detalhe filtrado: "+detail+".":""):"O Asaas não confirmou a criação. Consulte o histórico.";
+      const message=[401,403].includes(response.status)?"Asaas recusou a autorização do checkout (HTTP "+response.status+"). Confira CHECKOUT:WRITE na chave Sandbox.":rejected?"Asaas recusou os dados do checkout (HTTP "+response.status+"; "+(category||"validação")+")."+(withoutImage?" A alternativa sem imagem também foi recusada.":"")+(detail?" Detalhe filtrado: "+detail+".":""):"O Asaas não confirmou a criação. Consulte o histórico.";
       return error(502,rejected?"provider_rejected":"provider_uncertain",message);
     }
     let checkout;

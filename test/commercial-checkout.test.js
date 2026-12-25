@@ -13,7 +13,7 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,providerError={private:"test-secret"}}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,providerError={private:"test-secret"},imageFallback=false}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
@@ -34,6 +34,9 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
     return j(rows.filter(r=>r.owner_id===owner&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)&&(!u.searchParams.has("state")||["creating","ready","unknown"].includes(r.state))));
   }
   if(u.pathname==="/v3/payments")return j({object:"list",data:payment?[payment]:[]});
+  if(String(u)===SANDBOX_API+"/checkouts"&&imageFallback){
+   return JSON.parse(options.body).items[0].imageBase64===""?j({id:checkoutId,link}):j({errors:[{code:"invalid_action",description:"Arquivo inválido: extensão não suportada."}]},400);
+  }
   if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?{id:checkoutId,link:url}:providerError,upstreamStatus);
   throw Error("unexpected request "+u);
  });
@@ -54,11 +57,11 @@ test("all plans meet Asaas Checkout item and subscription schema: name length, i
    const item=payload.items[0];
    assert(item.name.length<=30);
    assert(item.description.length<=150);
-   assert.match(item.imageBase64,/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
-   const jpeg=Buffer.from(item.imageBase64.split(",")[1],"base64");
-   assert.deepEqual([...jpeg.subarray(0,3)],[255,216,255]);
-   assert.deepEqual([...jpeg.subarray(-2)],[255,217]);
-   assert(jpeg.length<100000);
+   assert.match(item.imageBase64,/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
+   const png=Buffer.from(item.imageBase64.split(",")[1],"base64");
+   assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+   assert.equal(png.readUInt32BE(16),512);assert.equal(png.readUInt32BE(20),512);
+   assert(png.length<100000);
    assert.equal(item.quantity,1);
    assert.match(payload.subscription.nextDueDate,/^\d{4}-\d{2}-\d{2}$/);
    assert.match(payload.subscription.endDate,/^\d{4}-\d{2}-\d{2}$/);
@@ -133,4 +136,9 @@ test("image error diagnostic uses only fixed labels and never returns provider s
  assert.equal(response.status,502);assert.equal(m.rows[0].state,"rejected");
  assert.match(data.message,/imagem do item/);assert.match(data.message,/codificação Base64/);assert.match(data.message,/tipo de imagem/);
  assert(!JSON.stringify(data).includes("test-secret"));assert(!JSON.stringify(data).includes("12345678900"));
+});
+
+test("only explicit unsupported-extension rejection allows a single no-image alternative under the same reservation",async t=>{
+ const m=mock(t,{imageFallback:true});const res=await worker.fetch(req(),cfg);assert.equal(res.status,201);const data=await res.json();assert.equal(data.attempt.link,link);assert.equal(data.accessGranted,false);assert.equal(m.rows.length,1);assert.equal(m.provider().length,2);
+ const [first,second]=m.provider().map(c=>JSON.parse(c.options.body));assert.equal(first.externalReference,second.externalReference);assert.equal(second.items[0].imageBase64,"");assert.equal(second.items[0].value,first.items[0].value);assert.deepEqual(second.subscription,first.subscription);
 });
