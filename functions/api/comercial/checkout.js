@@ -1,4 +1,5 @@
 import {requireFragmentationAdmin} from "../../_lib/fragmentation-auth.js";
+import {CHECKOUT_IMAGE_BASE64} from "../../_lib/commercial-checkout-image.js";
 import {PLANS,quotePlan} from "../../../src/commercial-plans.js";
 
 export const PREVIEW_ORIGIN="https://feature-comercial-asaas-sand.blast-design-br.pages.dev";
@@ -32,10 +33,10 @@ export function validSandboxLink(raw,id){
 export function checkoutPayload(quote,id,now=new Date()){
   const p=PLANS.find(x=>x.id===quote.planId);
   if(!p||!UUID.test(id))throw new Error("Invalid order");
-  const dateTime=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  const dateTime=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"});
   const format=value=>{
     const parts=Object.fromEntries(dateTime.formatToParts(value).map(x=>[x.type,x.value]));
-    return parts.year+"-"+parts.month+"-"+parts.day+" "+parts.hour+":"+parts.minute+":"+parts.second;
+    return parts.year+"-"+parts.month+"-"+parts.day;
   };
   // Test-only finite horizon, including a second annual cycle; future due date avoids clock skew.
   const due=format(new Date(now.getTime()+24*60*60*1000));
@@ -45,7 +46,7 @@ export function checkoutPayload(quote,id,now=new Date()){
     billingTypes:["CREDIT_CARD"],chargeTypes:["RECURRENT"],minutesToExpire:60,
     externalReference:"bd-sandbox-"+id,
     callback:{successUrl:callback("returned"),cancelUrl:callback("canceled"),expiredUrl:callback("expired")},
-    items:[{name:"BLAST DESIGN - "+p.name+" (Teste)",description:"Assinatura de homologação sem cobrança real",quantity:1,value:quote.totalCents/100}],
+    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
     subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due,endDate:end}
   };
 }
@@ -173,12 +174,15 @@ export async function onRequestPost({request,env}){
             [/subscription|assinatura|recorrencia|cycle|ciclo/,"recorrência"],
             [/billingtypes|cartao|credit_card|forma de pagamento/,"forma de pagamento"],
             [/chargetypes|tipo de cobranca/,"tipo de cobrança"],
+            [/imagebase64|imagem|image/,"imagem do item"],
+            [/\bname\b|nome|caracteres|characters/,"nome do item"],
             [/item|valor|amount/,"itens/valor"],
             [/conta|account|habilita|libera|ativad/,"configuração da conta"],
             [/sandbox|ambiente/,"ambiente"],
             [/minutesToExpire|expiracao|expirad/i,"expiração"],
             [/externalreference|referencia externa/,"referência"],
             [/json|deserialize|parse|sintaxe|malform/,"formato JSON"],
+            [/\bdata\b|\bdate\b|yyyy|formato/,"data ou formato"],
             [/invalid_object/,"objeto inválido"],
             [/invalid_request/,"requisição inválida"],
             [/invalid_action/,"ação inválida"],

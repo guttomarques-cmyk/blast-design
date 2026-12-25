@@ -34,3 +34,6 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 ### Resultado parcial da homologação
 - Consulta autenticada de leitura bem-sucedida. As duas primeiras tentativas reais de criar checkout receberam rejeição HTTP 400; nenhum link ou pagamento confirmado. A resposta é classificada em categorias pré-definidas, sem expor conteúdo arbitrário do provedor.
 - A recorrência de teste tem primeiro vencimento no dia seguinte e horizonte de 400 dias, incluindo renovação anual. São condições temporárias de teste, não condições comerciais finais.
+
+### Ajuste ao schema OpenAPI do checkout
+- O contrato publicado em https://docs.asaas.com/reference/criar-novo-checkout.md limita o nome do item a 30 caracteres, exige `imageBase64` e define datas de recorrência como `date` (AAAA-MM-DD). O checkout usa o ícone público do BLAST DESIGN (PNG em Base64), nome curto e datas de calendário no fuso de São Paulo. Teste de contrato cobre os seis combos plano/período; 208 testes passaram localmente.

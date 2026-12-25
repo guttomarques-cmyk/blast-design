@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import worker from "../worker.js";
 import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink} from "../functions/api/comercial/checkout.js";
 import {quotePlan} from "../src/commercial-plans.js";
@@ -44,8 +45,24 @@ test("recurring amount, cycle, reference and callbacks calculated on the server"
  const annual=checkoutPayload(quotePlan("empresarial","annual"),checkoutId,new Date("2026-12-25T01:00:00Z"));
  assert.deepEqual(monthly.chargeTypes,["RECURRENT"]);assert.deepEqual(monthly.billingTypes,["CREDIT_CARD"]);
  assert.equal(monthly.items[0].value,199.9);assert.equal(annual.items[0].value,8158.98);
- assert.equal(monthly.subscription.nextDueDate,"2026-12-25 22:00:00");assert.equal(annual.subscription.cycle,"YEARLY");assert(annual.subscription.endDate>annual.subscription.nextDueDate);
+ assert.equal(monthly.subscription.nextDueDate,"2026-12-25");assert.equal(annual.subscription.cycle,"YEARLY");assert(annual.subscription.endDate>annual.subscription.nextDueDate);
  assert(!("customerData" in monthly));assert(monthly.callback.successUrl.startsWith(PREVIEW_ORIGIN));
+});
+test("all plans meet Asaas Checkout item and subscription schema: name length, image, ISO calendar dates",()=>{
+ const logo=readFileSync(new URL("../public/icons/icon-192.png",import.meta.url));
+ for(const id of ["profissional","empresarial","corporativo"]){
+  for(const period of ["monthly","annual"]){
+   const payload=checkoutPayload(quotePlan(id,period),checkoutId,new Date("2026-12-25T01:00:00Z"));
+   const item=payload.items[0];
+   assert(item.name.length<=30);
+   assert(item.description.length<=150);
+   assert.deepEqual(Buffer.from(item.imageBase64,"base64"),logo);
+   assert.equal(item.quantity,1);
+   assert.match(payload.subscription.nextDueDate,/^\d{4}-\d{2}-\d{2}$/);
+   assert.match(payload.subscription.endDate,/^\d{4}-\d{2}-\d{2}$/);
+   assert(payload.subscription.endDate>payload.subscription.nextDueDate);
+  }
+ }
 });
 test("rejects production, redirect tricks and mismatched checkout IDs",()=>{
  assert(validSandboxLink(link,checkoutId));
