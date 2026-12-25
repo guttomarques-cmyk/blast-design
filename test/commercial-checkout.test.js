@@ -107,8 +107,8 @@ test("database unavailable never requests a provider checkout",async t=>{
 test("provider rejects credentials, response never leaks data or confirms payment",async t=>{
  const m=mock(t,{upstreamStatus:403});const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);const body=await res.json();assert.equal(body.status,"provider_rejected");assert.equal(m.rows[0].state,"rejected");assert(!JSON.stringify(body).includes("test-secret"));
 });
-test("unrecognized provider link holds attempt and prevents duplicate creation",async t=>{
- const m=mock(t,{url:"https://sandbox.asaas.com.attacker.invalid/checkoutSession/show/"+checkoutId});
+test("invalid provider ID holds attempt and prevents duplicate creation",async t=>{
+ const m=mock(t,{checkoutResponse:{id:"invalid",link:"https://sandbox.asaas.com.attacker.invalid/checkoutSession/show/"+checkoutId}});
  const res=await worker.fetch(req(),cfg);assert.equal(res.status,502);assert.equal(m.rows[0].state,"unknown");assert.equal((await worker.fetch(req(),cfg)).status,409);assert.equal(m.provider().length,1);
 });
 
@@ -146,10 +146,22 @@ test("only explicit unsupported-extension rejection allows a single no-image alt
 test("ID-only successful provider response generates a sandbox-only hosted link",async t=>{
  const m=mock(t,{checkoutResponse:{id:checkoutId}});const res=await worker.fetch(req(),cfg);assert.equal(res.status,201);const value=await res.json();assert.equal(value.attempt.link,"https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId);assert.equal(value.accessGranted,false);assert.equal(m.rows[0].state,"ready");assert.equal(m.provider().length,1);
 });
-test("normalizes only canonical Asaas ID-matched links and rejects unknown IDs, references and statuses",()=>{
+test("uses the provider ID for the fixed Sandbox URL and rejects invalid IDs, references and statuses",()=>{
  const ref="bd-sandbox-"+other;const result=checkoutLinkFromResponse({id:checkoutId,link:"https://asaas.com/checkoutSession/show?id="+checkoutId},ref);assert(validSandboxLink(result.link,checkoutId));
- assert(!checkoutLinkFromResponse({id:checkoutId,link:"https://asaas.com/checkoutSession/show?id="+other},ref).link);
+ assert.equal(checkoutLinkFromResponse({id:checkoutId,link:"https://asaas.com/checkoutSession/show?id="+other},ref).link,"https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId);
  assert(!checkoutLinkFromResponse({id:"opaque-custom-id"},ref).link);
  assert(!checkoutLinkFromResponse({id:checkoutId,externalReference:"wrong"},ref).link);
  assert(!checkoutLinkFromResponse({id:checkoutId,status:"PAID"},ref).link);
+});
+
+ test("unrecognized provider URLs are never forwarded or persisted; use only authenticated response ID",async t=>{
+ const bad="https://sandbox.asaas.com.attacker.invalid/checkoutSession/show/"+checkoutId+"?secret=fixture";
+ const m=mock(t,{url:bad});
+ const response=await worker.fetch(req(),cfg);assert.equal(response.status,201);
+ const result=await response.json();
+ const expected="https://sandbox.asaas.com/checkoutSession/show?id="+checkoutId;
+ assert.equal(result.attempt.link,expected);assert.equal(m.rows[0].checkout_link,expected);
+ assert.equal(result.accessGranted,false);assert.equal(result.attempt.paymentConfirmed,false);
+ assert(!JSON.stringify(result).includes("attacker.invalid"));assert(!JSON.stringify(result).includes("secret=fixture"));
+ assert.equal((await worker.fetch(req(),cfg)).status,200);assert.equal(m.provider().length,1);
 });
