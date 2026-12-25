@@ -73,6 +73,15 @@ try{
  await cp.setViewportSize({width:1280,height:900});
  assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.equal(unexpectedRequests,0);
+ const labBuilt=existsSync(join(root,"homologacao-comercial.html"));
+ const labExpected=process.env.CF_PAGES_BRANCH==="feature/comercial-asaas-sandbox"||process.env.BD_BUILD_SANDBOX_LAB==="1";
+ assert.equal(labBuilt,labExpected,"Laboratório deve estar ausente do build padrão");
+ if(labBuilt){
+  await cp.goto(origin+"/homologacao-comercial.html",{waitUntil:"load"});
+  assert.equal(await cp.locator("#lab-content").isVisible(),false);
+  assert.match(await cp.locator("#lab-unavailable").innerText(),/indisponível/);
+  assert.equal(unexpectedRequests,0);
+ }
  await commercial.close();
  console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
