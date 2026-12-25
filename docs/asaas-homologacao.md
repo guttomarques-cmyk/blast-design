@@ -9,6 +9,11 @@ Esta fase adiciona a página de simulação de planos e diagnóstico autenticado
 4. O servidor valida a sessão e o perfil administrativo ativo via Supabase e realiza GET na listagem de assinaturas do Sandbox, com limite de uma entrada. A resposta do provedor é descartada e retorna apenas resultado do diagnóstico. O teste exige permissão de leitura de assinaturas. Requisições sem autorização, URLs alternativas, produção e redirecionamentos ficam bloqueados.
 5. Uma conexão confirmada prova somente a leitura autenticada; não comprova recebimento de pagamentos ou renovação.
 
+## Registro da configuração de homologação — 24/12/2026
+- O Pages `blast-design-br` tem configurações independentes de Production e Preview; existe também um Worker com o mesmo nome. Não confundir os recursos.
+- O painel do proprietário mostrou o segredo criptografado e a URL Sandbox no ambiente Preview após o cadastro. Uma nova publicação da branch `feature/comercial-asaas-sandbox` é necessária para carregar as variáveis. A autenticação com o Asaas ainda deve ser confirmada no diagnóstico, sem exibir credenciais.
+- Manter `main` e o Worker de produção sem alterações durante esta validação.
+
 ## Barreiras antes da próxima fase
 - Não conceder perfis de administrador a assinantes. O perfil atual de cliente do Portal é uma função distinta de um operador de empresa.
 - Os registros operacionais usam `owner_id` e o Portal usa `company_id`. Não habilitar contratação até modelar locatários e membros, migrar explicitamente a titularidade, revisar RLS, arquivos, dados locais, filas offline, APIs técnicas e limites por plano; executar testes adversariais entre empresas e entre papéis.
