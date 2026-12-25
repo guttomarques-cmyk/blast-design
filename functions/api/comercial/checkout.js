@@ -30,22 +30,17 @@ export function validSandboxLink(raw,id){
     return link.pathname==="/checkoutSession/show/"+id&&!link.search;
   }catch{return false;}
 }
-// Provider guides permit an ID-only success response. Build only an exact Sandbox URL.
+// The authenticated Sandbox endpoint supplies the checkout ID. The official guide
+// documents building the hosted URL from that ID. Never forward an unrecognized
+// provider-supplied URL, even when the rest of the successful response is valid.
 export function checkoutLinkFromResponse(checkout,reference){
   if(!checkout||typeof checkout.id!=="string"||!UUID.test(checkout.id))return {reason:"identificador ausente ou inválido"};
   if(checkout.externalReference!=null&&checkout.externalReference!==reference)return {reason:"referência incompatível"};
   if(checkout.status!=null&&checkout.status!=="ACTIVE")return {reason:"estado inicial inesperado"};
   const id=checkout.id;
   if(validSandboxLink(checkout.link,id))return {link:checkout.link};
-  const canonical="https://sandbox.asaas.com/checkoutSession/show?id="+id;
-  if(checkout.link==null||checkout.link==="")return {link:canonical};
-  // Some provider examples use the production host. Never forward it to a Sandbox payer.
-  // Normalize only a canonical Asaas URL with the exact returned ID; arbitrary links stay blocked.
-  try{
-    const original=new URL(checkout.link);
-    if(original.origin==="https://asaas.com"&&validSandboxLink(checkout.link.replace("https://asaas.com","https://sandbox.asaas.com"),id))return {link:canonical};
-  }catch{}
-  return {reason:"URL inesperada"};
+  // The fixed destination cannot inherit a host, query, path or fragment from checkout.link.
+  return {link:"https://sandbox.asaas.com/checkoutSession/show?id="+id};
 }
 export function checkoutPayload(quote,id,now=new Date()){
   const p=PLANS.find(x=>x.id===quote.planId);
