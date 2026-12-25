@@ -45,3 +45,5 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 
 ### Correção do arquivo de imagem
 - O segundo teste de imagem, em Data URI PNG, foi recusado com HTTP 400. A inspeção local com decodificador de imagens identificou erro CRC PLTE nos PNG originais de 192 e 512 pixels. O item agora usa um JPEG baseline sRGB 512×512 (16.282 bytes), renderizado do SVG original e validado por dois decodificadores. A codificação é Base64 puro conforme o contrato, com diagnóstico sanitizado por vocabulário fixo. 209 testes locais aprovados. Os arquivos de instalação existentes não foram alterados.
+
+- O JPEG puro recebeu recusa explícita de extensão não suportada. Enviado o mesmo JPEG validado com MIME `data:image/jpeg;base64,` sem modificar o valor, o ciclo ou as condições de homologação. 209 testes locais aprovados.

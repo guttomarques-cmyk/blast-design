@@ -54,8 +54,8 @@ test("all plans meet Asaas Checkout item and subscription schema: name length, i
    const item=payload.items[0];
    assert(item.name.length<=30);
    assert(item.description.length<=150);
-   assert.match(item.imageBase64,/^[A-Za-z0-9+/]+={0,2}$/);
-   const jpeg=Buffer.from(item.imageBase64,"base64");
+   assert.match(item.imageBase64,/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+   const jpeg=Buffer.from(item.imageBase64.split(",")[1],"base64");
    assert.deepEqual([...jpeg.subarray(0,3)],[255,216,255]);
    assert.deepEqual([...jpeg.subarray(-2)],[255,217]);
    assert(jpeg.length<100000);
