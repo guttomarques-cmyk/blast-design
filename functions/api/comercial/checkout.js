@@ -46,7 +46,7 @@ export function checkoutPayload(quote,id,now=new Date()){
     billingTypes:["CREDIT_CARD"],chargeTypes:["RECURRENT"],minutesToExpire:60,
     externalReference:"bd-sandbox-"+id,
     callback:{successUrl:callback("returned"),cancelUrl:callback("canceled"),expiredUrl:callback("expired")},
-    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
+    items:[{name:"BLAST DESIGN - "+p.name,description:"Assinatura de homologação sem cobrança real",imageBase64:"data:image/png;base64,"+CHECKOUT_IMAGE_BASE64,quantity:1,value:quote.totalCents/100}],
     subscription:{cycle:quote.period==="annual"?"YEARLY":"MONTHLY",nextDueDate:due,endDate:end}
   };
 }
@@ -166,6 +166,11 @@ export async function onRequestPost({request,env}){
           const raw=(await response.text()).slice(0,24000);
           const hints=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
           const checks=[
+            [/imagebase64|imagem|image/,"imagem do item"],
+            [/base64|base 64|data.?uri|data:image/,"codificação Base64"],
+            [/mime|content.type|extensao|png|jpe?g|formato.{0,30}imagem/,"tipo de imagem"],
+            [/pixel|dimensao|largura|altura|resolucao|width|height/,"dimensões de imagem"],
+            [/tamanho|megabyte|kilobyte|\bbytes?\b|file size/,"tamanho do arquivo"],
             [/enddate|data.{0,30}(final|fim|termino)/,"data final"],
             [/nextduedate|vencimento|primeira cobranca/,"primeiro vencimento"],
             [/callback|redirecionamento|successurl|cancelurl|expiredurl/,"URL de retorno"],
@@ -174,7 +179,6 @@ export async function onRequestPost({request,env}){
             [/subscription|assinatura|recorrencia|cycle|ciclo/,"recorrência"],
             [/billingtypes|cartao|credit_card|forma de pagamento/,"forma de pagamento"],
             [/chargetypes|tipo de cobranca/,"tipo de cobrança"],
-            [/imagebase64|imagem|image/,"imagem do item"],
             [/\bname\b|nome|caracteres|characters/,"nome do item"],
             [/item|valor|amount/,"itens/valor"],
             [/conta|account|habilita|libera|ativad/,"configuração da conta"],

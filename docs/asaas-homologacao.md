@@ -37,3 +37,7 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 
 ### Ajuste ao schema OpenAPI do checkout
 - O contrato publicado em https://docs.asaas.com/reference/criar-novo-checkout.md limita o nome do item a 30 caracteres, exige `imageBase64` e define datas de recorrência como `date` (AAAA-MM-DD). O checkout usa o ícone público do BLAST DESIGN (PNG em Base64), nome curto e datas de calendário no fuso de São Paulo. Teste de contrato cobre os seis combos plano/período; 208 testes passaram localmente.
+
+
+### Ajuste de codificação da imagem
+- A tentativa após a adequação ao schema avançou até a rejeição da imagem (HTTP 400, ação inválida). Experimentar o formato Data URI PNG (`data:image/png;base64,`) e classificar erros somente por rótulos fixos de codificação, tipo, dimensões e tamanho, sem repassar texto do provedor. Testes locais: 209 aprovados. A confirmação depende do próximo teste real.

@@ -14,7 +14,7 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,providerError={private:"test-secret"}}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
@@ -35,7 +35,7 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
     return j(rows.filter(r=>r.owner_id===owner&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)&&(!u.searchParams.has("state")||["creating","ready","unknown"].includes(r.state))));
   }
   if(u.pathname==="/v3/payments")return j({object:"list",data:payment?[payment]:[]});
-  if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?{id:checkoutId,link:url}:{private:"test-secret"},upstreamStatus);
+  if(String(u)===SANDBOX_API+"/checkouts")return j(upstreamStatus===200?{id:checkoutId,link:url}:providerError,upstreamStatus);
   throw Error("unexpected request "+u);
  });
  return {calls,rows,provider:()=>calls.filter(c=>c.url===SANDBOX_API+"/checkouts")};
@@ -56,7 +56,8 @@ test("all plans meet Asaas Checkout item and subscription schema: name length, i
    const item=payload.items[0];
    assert(item.name.length<=30);
    assert(item.description.length<=150);
-   assert.deepEqual(Buffer.from(item.imageBase64,"base64"),logo);
+   assert.match(item.imageBase64,/^data:image\/png;base64,/);
+   assert.deepEqual(Buffer.from(item.imageBase64.split(",")[1],"base64"),logo);
    assert.equal(item.quantity,1);
    assert.match(payload.subscription.nextDueDate,/^\d{4}-\d{2}-\d{2}$/);
    assert.match(payload.subscription.endDate,/^\d{4}-\d{2}-\d{2}$/);
@@ -123,4 +124,12 @@ test("paid callback, wrong amount or unconfirmed status cannot grant or claim pa
  const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
  const result=await(await worker.fetch(check,cfg)).json();
  assert.equal(result.paymentConfirmed,false);assert.equal(result.accessGranted,false);assert.equal(result.status,"payment_not_confirmed");
+});
+
+test("image error diagnostic uses only fixed labels and never returns provider secrets",async t=>{
+ const m=mock(t,{upstreamStatus:400,providerError:{errors:[{code:"invalid_action",description:"Imagem: formato Base64 inválido, MIME PNG; tamanho e largura. test-secret CPF 12345678900"}]}});
+ const response=await worker.fetch(req(),cfg);const data=await response.json();
+ assert.equal(response.status,502);assert.equal(m.rows[0].state,"rejected");
+ assert.match(data.message,/imagem do item/);assert.match(data.message,/codificação Base64/);assert.match(data.message,/tipo de imagem/);
+ assert(!JSON.stringify(data).includes("test-secret"));assert(!JSON.stringify(data).includes("12345678900"));
 });
