@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {onRequestPost,eventPointer,processEvent} from "../functions/api/comercial/webhook.js";
+import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
+const env={BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_WEBHOOK_TOKEN:"fixture-webhook-token-not-real-12345678",ASAAS_API_KEY:"fixture-provider-key",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LEDGER_SECRET:"sb_secret_existing_ledger_fixture",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture_only",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"abcdefghijklmnopqrst"};
+const e={id:"evt_a&123",kind:"payment",resource:"pay_a",event:"PAYMENT_CONFIRMED"};
+const payload={id:e.id,event:e.event,payment:{id:e.resource,status:"CONFIRMED",customer:"PRIVATE-CUSTOMER",value:199.90}};
+const req=(origin=PREVIEW_ORIGIN,token=env.BD_SANDBOX_WEBHOOK_TOKEN,body=payload)=>new Request(origin+"/api/comercial/webhook",{method:"POST",headers:{"asaas-access-token":token},body:JSON.stringify(body)});
+const ctx={key:env.ASAAS_API_KEY,ledger:env.BD_SANDBOX_LIFECYCLE_DB_SECRET,db:"https://abcdefghijklmnopqrst.supabase.co/rest/v1/"};
+const json=x=>Response.json(x);
+test("pointer is minimal and only permits known events and resource ids",()=>{
+ assert.deepEqual(eventPointer(payload),e);
+ assert.equal(eventPointer({...payload,payment:{id:"../subscriptions"}}),null);
+ assert.equal(eventPointer({...payload,event:"UNKNOWN"}),null);
+});
+test("production, missing flag, wrong token, reused secret and oversized payload never call provider or database",async()=>{
+ const old=globalThis.fetch;globalThis.fetch=()=>{throw Error("unexpected fetch")};
+ try{
+  assert.equal((await onRequestPost({request:req("https://blast-design-br.pages.dev"),env})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_ENABLED:"0"}})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_DB_SECRET:env.BD_SANDBOX_LEDGER_SECRET}})).status,404);
+  assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,"bad-token"),env})).status,403);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_WEBHOOK_TOKEN:env.ASAAS_API_KEY}})).status,404);
+  assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,env.BD_SANDBOX_WEBHOOK_TOKEN,{...payload,x:"X".repeat(70000)}),env})).status,400);
+ }finally{globalThis.fetch=old;}
+});
+test("acknowledges only persisted event pointers; duplicates do not schedule completed events",async()=>{
+ const old=globalThis.fetch;let calls=0;let scheduled=0;
+ try{
+  globalThis.fetch=async(url,opts)=>{calls++;assert.match(url,/rpc\/bd_sb_enqueue$/);assert.equal(opts.headers.apikey,ctx.ledger);assert.deepEqual(JSON.parse(opts.body),{p_id:e.id,p_kind:e.kind,p_resource:e.resource,p_event:e.event});return json("done");};
+  const response=await onRequestPost({request:req(),env,waitUntil(){scheduled++;}});
+  assert.equal(response.status,200);assert.equal((await response.json()).accessGranted,false);assert.equal(calls,1);assert.equal(scheduled,0);
+  globalThis.fetch=async()=>new Response("",{status:503});
+  assert.equal((await onRequestPost({request:req(),env})).status,503);
+  globalThis.fetch=async()=>json("conflict");
+  assert.equal((await onRequestPost({request:req(),env})).status,409);
+ }finally{globalThis.fetch=old;}
+});
+test("reads authoritative payment and subscription, never trusts webhook status or amount",async()=>{
+ const old=globalThis.fetch;let mutation;
+ try{
+  globalThis.fetch=async(raw,opt)=>{
+   const url=new URL(raw);
+   if(url.hostname==="api-sandbox.asaas.com"){
+    assert.equal(opt.method,"GET");assert.equal(opt.headers.access_token,ctx.key);assert.equal(opt.headers.apikey,undefined);
+    if(url.pathname.endsWith("/payments/pay_a"))return json({id:"pay_a",subscription:"sub_a",status:"OVERDUE",value:199.90,dueDate:"2026-12-26"});
+    if(url.pathname.endsWith("/subscriptions/sub_a"))return json({id:"sub_a",status:"ACTIVE",value:199.90,cycle:"MONTHLY"});
+   }
+   assert.equal(opt.headers.apikey,ctx.ledger);assert.equal(opt.headers.access_token,undefined);
+   if(url.pathname.endsWith("/bd_sb_tenants"))return json([{id:"tenant",subscription_id:"sub_a"}]);
+   if(url.pathname.endsWith("/rpc/bd_sb_apply_payment")){mutation=JSON.parse(opt.body);return json("applied");}
+   throw Error("unexpected");
+  };
+  assert.equal(await processEvent(ctx,e),"applied");
+  assert.equal(mutation.p_paid,false);assert.equal(mutation.p_amount,19990);assert.equal(mutation.p_subscription,"sub_a");assert.equal(mutation.p_attempt,null);
+ }finally{globalThis.fetch=old;}
+});
+test("unbound payment cannot invent a tenant, even if confirmed",async()=>{
+ const old=globalThis.fetch;
+ try{
+  globalThis.fetch=async(raw)=>{
+   const url=new URL(raw);
+   if(url.pathname.endsWith("/payments/pay_a"))return json({id:"pay_a",subscription:"sub_a",status:"CONFIRMED",value:199.9,dueDate:"2026-12-26"});
+   if(url.pathname.endsWith("/subscriptions/sub_a"))return json({id:"sub_a",status:"ACTIVE",value:199.9,cycle:"MONTHLY"});
+   if(url.pathname.endsWith("/bd_sb_tenants"))return json([]);
+   throw Error("unexpected mutation");
+  };
+  assert.equal(await processEvent(ctx,e),"unmatched");
+ }finally{globalThis.fetch=old;}
+});
+test("deleted subscription is read back and blocks only its bound subscription",async()=>{
+ const old=globalThis.fetch;
+ try{
+  globalThis.fetch=async(raw,opt)=>{
+   const url=new URL(raw);
+   if(url.pathname.endsWith("/subscriptions/sub_a"))return new Response("",{status:404});
+   if(url.pathname.endsWith("/rpc/bd_sb_apply_subscription")){
+    const body=JSON.parse(opt.body);assert.equal(body.p_subscription,"sub_a");assert.equal(body.p_active,false);assert.equal(body.p_amount,null);return json("applied");
+   }
+   throw Error("unexpected");
+  };
+  assert.equal(await processEvent(ctx,{id:"e",kind:"subscription",resource:"sub_a",event:"SUBSCRIPTION_DELETED"}),"applied");
+ }finally{globalThis.fetch=old;}
+});
+test("pending receipt schedules a background read only after persistent queue insertion",async()=>{
+ const old=globalThis.fetch;let enqueued=false;let work;
+ try{
+  globalThis.fetch=async(raw)=>{
+   const url=new URL(raw);
+   if(url.pathname.endsWith("/rpc/bd_sb_enqueue")){enqueued=true;return json("pending");}
+   assert.equal(enqueued,true);
+   return new Response("",{status:503});
+  };
+  const response=await onRequestPost({request:req(),env,waitUntil(p){work=p;}});
+  assert.equal(response.status,200);assert.ok(work);await work;
+ }finally{globalThis.fetch=old;}
+});

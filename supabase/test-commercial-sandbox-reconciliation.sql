@@ -1,0 +1,73 @@
+-- Run only after both disposable ledger/lifecycle fixtures.
+\set ON_ERROR_STOP on
+\ir commercial-sandbox-reconciliation.sql
+set role service_role;
+do $$
+declare a uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; b uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ u uuid:='11111111-1111-4111-8111-111111111111'; v uuid:='22222222-2222-4222-8222-222222222222';
+ day date:=(now() at time zone 'America/Sao_Paulo')::date;
+ lease uuid; nextlease uuid; leaseb uuid; result text; snapshot jsonb; stamp timestamptz; n int;
+begin
+ -- Existing unmatched event persisted by lifecycle fixture is retryable.
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt10') x;
+ if lease is null then raise exception 'pending event not claimed';end if;
+ if exists(select 1 from public.bd_sb_claim_events(1,'evt10')) then raise exception 'double claim';end if;
+ if public.bd_sb_finish_event('evt10',pg_catalog.gen_random_uuid(),'retry') then raise exception 'wrong lease accepted';end if;
+ if not public.bd_sb_finish_event('evt10',lease,'unmatched') then raise exception 'retry not recorded';end if;
+ if exists(select 1 from public.bd_sb_claim_events(1,'evt10')) then raise exception 'backoff ignored';end if;
+ update public.bd_sb_events set next_attempt_at=clock_timestamp()-interval '1 second' where id='evt10';
+ select x.lease_id into nextlease from public.bd_sb_claim_events(1,'evt10') x;
+ if nextlease is null or nextlease=lease then raise exception 'new lease expected';end if;
+ update public.bd_sb_events set lease_until=clock_timestamp()-interval '1 second' where id='evt10';
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt10') x;
+ if lease is null or lease=nextlease then raise exception 'expired claim did not recover';end if;
+ if public.bd_sb_finish_event('evt10',nextlease,'done') then raise exception 'stale lease finished new claim';end if;
+ if not public.bd_sb_finish_event('evt10',lease,'applied') then raise exception 'finish failed';end if;
+ if exists(select 1 from public.bd_sb_events where id='evt10' and processed_at is not null) then raise exception 'ack fabricated application';end if;
+
+ -- Periodic refresh detects paid cycle and a missed renewal; cannot cross tenant.
+ select x.reconcile_lease into lease from public.bd_sb_claim_tenants(2) x where x.id=a;
+ -- SQL returns and claims both rows, even if the outer query filters to one.
+ select reconcile_lease into leaseb from public.bd_sb_tenants where id=b;
+ if lease is null or leaseb is null then raise exception 'tenant claim failed';end if;
+ if exists(select 1 from public.bd_sb_claim_tenants(2)) then raise exception 'tenant double claim';end if;
+ snapshot:=jsonb_build_array(
+   jsonb_build_object('id','pay_a','due_date',day-30,'amount_cents',19990,'paid',true),
+   jsonb_build_object('id','pay_renew','due_date',day,'amount_cents',19990,'paid',true));
+ stamp:=clock_timestamp();
+ if public.bd_sb_apply_reconciliation(a,leaseb,'sub_a',true,19990,'MONTHLY',snapshot,stamp)<>'unmatched' then raise exception 'wrong lease';end if;
+ if public.bd_sb_apply_reconciliation(a,lease,'sub_b',true,19990,'MONTHLY',snapshot,stamp)<>'unmatched' then raise exception 'cross subscription';end if;
+ if public.bd_sb_apply_reconciliation(a,lease,'sub_a',true,19990,'MONTHLY',snapshot,stamp-interval '1 minute')<>'stale' then raise exception 'old observation';end if;
+ begin
+  perform public.bd_sb_apply_reconciliation(a,lease,'sub_a',true,19990,'MONTHLY',jsonb_build_array(
+      jsonb_build_object('id','pay_b','due_date',day,'amount_cents',19990,'paid',true)),stamp);
+  raise exception 'cross-tenant payment accepted' using errcode='XX000';
+ exception when raise_exception then null;end;
+ if public.bd_sb_apply_reconciliation(a,lease,'sub_a',true,19990,'MONTHLY',snapshot,stamp)<>'applied' then raise exception 'refresh failed';end if;
+ if not public.bd_sb_can_use(a,u) or public.bd_sb_can_use(a,v) or public.bd_sb_can_use(b,v) then raise exception 'renewal recovery/isolation';end if;
+ if exists(select 1 from public.bd_sb_claim_tenants(2)) then raise exception 'refresh interval ignored';end if;
+
+ -- Complete lists can revoke previously paid records. A failed refresh does not
+ -- mark stale data as freshly verified; it merely schedules a retry.
+ update public.bd_sb_tenants set reconcile_after=clock_timestamp()-interval '1 second' where id=a;
+ select x.reconcile_lease into lease from public.bd_sb_claim_tenants(1) x;
+ if public.bd_sb_apply_reconciliation(a,lease,'sub_a',true,19990,'MONTHLY','[]'::jsonb,clock_timestamp())<>'applied' then raise exception 'empty complete list';end if;
+ if public.bd_sb_can_use(a,u) then raise exception 'missing current payment retained access';end if;
+ if not public.bd_sb_fail_reconciliation(b,leaseb,'retry') then raise exception 'retry failure';end if;
+ if exists(select 1 from public.bd_sb_claim_tenants(2)) then raise exception 'failed tenant backoff ignored';end if;
+ if (public.bd_sb_reconciliation_health()->>'retry_events')::int<1 then raise exception 'missing retry health';end if;
+end $$;
+reset role;
+set role authenticated;
+do $$ begin
+ begin
+  perform * from public.bd_sb_claim_events(1,null);
+  raise exception 'client can claim service event';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.bd_sb_reconciliation_health();
+  raise exception 'client sees service diagnostics';
+ exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+select 'shadow reconciliation: retry, leases, recovery, isolation and revocation passed' as result;
