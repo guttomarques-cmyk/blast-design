@@ -7,6 +7,8 @@ on:
       - 'supabase/test-commercial-sandbox-ledger.sql'
       - 'supabase/commercial-sandbox-lifecycle.sql'
       - 'supabase/test-commercial-sandbox-lifecycle.sql'
+      - 'supabase/commercial-sandbox-reconciliation.sql'
+      - 'supabase/test-commercial-sandbox-reconciliation.sql'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -37,3 +39,7 @@ jobs:
         env:
           PGPASSWORD: local-fixture-only
         run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-lifecycle.sql
+      - name: Validate reconciliation leases, recovery and tenant isolation
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-reconciliation.sql

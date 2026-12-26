@@ -2,7 +2,7 @@ import {SANDBOX_API,verifiedCheckout} from "./checkout.js";
 import {isSandboxOrigin} from "../../../src/commercial-sandbox-origin.js";
 const ACTIVE_PROJECT="biqsdwzdkxdyqkzvaalr";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const resource=(kind,id)=>typeof id==="string"&&(kind==="payment"?/^pay_[A-Za-z0-9_-]{1,100}$/:/^sub_[A-Za-z0-9_-]{1,100}$/).test(id);
+export const resource=(kind,id)=>typeof id==="string"&&(kind==="payment"?/^pay_[A-Za-z0-9_-]{1,100}$/:/^sub_[A-Za-z0-9_-]{1,100}$/).test(id);
 const events=new Set(["PAYMENT_CREATED","PAYMENT_UPDATED","PAYMENT_CONFIRMED","PAYMENT_RECEIVED","PAYMENT_OVERDUE","PAYMENT_DELETED","PAYMENT_RESTORED","PAYMENT_REFUNDED","PAYMENT_PARTIALLY_REFUNDED","PAYMENT_REFUND_IN_PROGRESS","PAYMENT_CHARGEBACK_REQUESTED","PAYMENT_CHARGEBACK_DISPUTE","PAYMENT_AWAITING_CHARGEBACK_REVERSAL","PAYMENT_RECEIVED_IN_CASH_UNDONE","PAYMENT_ANTICIPATED","PAYMENT_DUNNING_RECEIVED","PAYMENT_DUNNING_REQUESTED","SUBSCRIPTION_CREATED","SUBSCRIPTION_UPDATED","SUBSCRIPTION_INACTIVATED","SUBSCRIPTION_DELETED"]);
 const reply=(status,code)=>new Response(JSON.stringify({status:code,environment:"sandbox",accessGranted:false}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const utf8=new TextEncoder();
@@ -27,29 +27,35 @@ export function eventPointer(body){
  // Never retain customer, card or other webhook payload fields.
  return {id:body.id,kind,resource:id,event:body.event};
 }
-function settings(request,env){
- if(!isSandboxOrigin(new URL(request.url).origin)||env.BD_SANDBOX_LIFECYCLE_ENABLED!=="1")return null;
- const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim(), token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
+export function sandboxLifecycleSettings(env){
+ if(env.BD_SANDBOX_LIFECYCLE_ENABLED!=="1")return null;
+ const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim();
  const project=env.BD_SANDBOX_LIFECYCLE_PROJECT_REF?.trim();
  if(!/^[a-z0-9]{20}$/.test(project||"")||project===ACTIVE_PROJECT||ledger===env.BD_SANDBOX_LEDGER_SECRET?.trim())return null;
- if(env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API||!key||!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledger||"")||typeof token!=="string"||token.length<32||token.length>256||token===key||token===ledger)return null;
- return {key,ledger,token,db:"https://"+project+".supabase.co/rest/v1/"};
+ if(env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API||!key||!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledger||""))return null;
+ return {key,ledger,db:"https://"+project+".supabase.co/rest/v1/"};
+}
+function settings(request,env){
+ if(!isSandboxOrigin(new URL(request.url).origin))return null;
+ const ctx=sandboxLifecycleSettings(env),token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
+ if(!ctx||typeof token!=="string"||token.length<32||token.length>256||token===ctx.key||token===ctx.ledger)return null;
+ return {...ctx,token};
 }
 async function db(ctx,path,body){
  const r=await fetch(ctx.db+path,{method:body?"POST":"GET",headers:{apikey:ctx.ledger,accept:"application/json","content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("db");}
  return r.json();
 }
-const rpc=(ctx,name,body)=>db(ctx,"rpc/"+name,body);
-async function provider(ctx,path){
+export const rpc=(ctx,name,body)=>db(ctx,"rpc/"+name,body);
+export async function provider(ctx,path){
  const r=await fetch(SANDBOX_API+path,{method:"GET",headers:{access_token:ctx.key,accept:"application/json","User-Agent":"BLAST-DESIGN-Sandbox"},redirect:"manual",signal:AbortSignal.timeout(8000)});
  if(r.status===404){await r.body?.cancel().catch(()=>{});return null;}
  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("provider");}
  return r.json();
 }
-const cents=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&Number.isSafeInteger(Math.round(v*100))?Math.round(v*100):null;
-const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-function subSnapshot(sub,id){
+export const cents=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&Number.isSafeInteger(Math.round(v*100))?Math.round(v*100):null;
+export const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+export function subSnapshot(sub,id){
  if(sub===null)return {active:false,amount:null,cycle:null};
  if(sub.id!==id||typeof sub.status!=="string")throw Error("subscription mismatch");
  return {active:sub.status==="ACTIVE"&&sub.deleted!==true,amount:cents(sub.value),cycle:typeof sub.cycle==="string"?sub.cycle:null};
@@ -89,6 +95,24 @@ export async function processEvent(ctx,e){
  }
  return rpc(ctx,"bd_sb_apply_payment",{p_event:e.id,p_payment:p.id,p_subscription:p.subscription,p_attempt:attempt,p_checkout:checkout,p_amount:cents(p.value),p_subscription_amount:s.amount,p_cycle:s.cycle,p_sub_active:s.active,p_paid:["CONFIRMED","RECEIVED"].includes(p.status)&&p.deleted!==true,p_due:p.dueDate,p_checked:checked});
 }
+export async function retryEventById(ctx,id){
+ const jobs=await rpc(ctx,"bd_sb_claim_events",{p_limit:1,p_event_id:id});
+ if(!Array.isArray(jobs)||jobs.length>1||jobs.some(j=>j.id!==id))throw Error("claim");
+ if(jobs.length===0)return "not_due";
+ return processClaimedEvent(ctx,jobs[0]);
+}
+export async function processClaimedEvent(ctx,job){
+ if(!job||!uuid.test(job.lease_id)||typeof job.id!=="string"||
+   !resource(job.kind,job.resource_id)||!events.has(job.event_name)||
+   job.kind!==(job.event_name.startsWith("PAYMENT_")?"payment":"subscription"))throw Error("invalid claim");
+ let outcome="retry";
+ try{
+  const result=await processEvent(ctx,{id:job.id,kind:job.kind,resource:job.resource_id,event:job.event_name});
+  if(["applied","done","unmatched"].includes(result))outcome=result;
+ }catch{/* Retry outcome is deliberately generic; no PII or provider response logged. */}
+ await rpc(ctx,"bd_sb_finish_event",{p_id:job.id,p_lease:job.lease_id,p_outcome:outcome});
+ return outcome;
+}
 export async function onRequestPost({request,env,waitUntil}){
  const ctx=settings(request,env);if(!ctx)return reply(404,"disabled");
  if(!await equal(request.headers.get("asaas-access-token"),ctx.token))return reply(403,"forbidden");
@@ -102,7 +126,7 @@ export async function onRequestPost({request,env,waitUntil}){
   if(state==="pending"){
    if(typeof waitUntil!=="function")return reply(503,"worker_unavailable");
    // Any worker failure leaves the durable pointer pending for a subsequent delivery/replay.
-   waitUntil(processEvent(ctx,e).catch(()=>{}));
+   waitUntil(retryEventById(ctx,e.id).catch(()=>{}));
   }
   return reply(200,"accepted");
  }catch{return reply(503,"unavailable");}
