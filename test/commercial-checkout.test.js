@@ -8,7 +8,7 @@ const other="22222222-2222-4222-8222-222222222222";
 const checkoutId="33333333-3333-4333-8333-333333333333";
 const link="https://sandbox.asaas.com/checkoutSession/show/"+checkoutId;
 const ledgerFixture="sb_secret_fixture_only";
-const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API,BD_SANDBOX_LEDGER_SECRET:ledgerFixture};
+const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API,BD_SANDBOX_LEDGER_SECRET:ledgerFixture,BD_SANDBOX_CHECKOUT_ENABLED:"1"};
 const j=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
 const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((opts.origin??PREVIEW_ORIGIN)+"/api/comercial/checkout",{
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
@@ -196,3 +196,9 @@ test("server key is confined to ledger writes and never returned or forwarded",a
    else assert(!JSON.stringify(c.options.headers).includes(ledgerFixture));
  }
 });
+
+ test("checkout paused by default, no write or provider call; read-only history remains available",async t=>{
+ const m=mock(t);const env={...cfg,BD_SANDBOX_CHECKOUT_ENABLED:undefined};
+ const response=await worker.fetch(req(),env);assert.equal(response.status,503);assert.equal((await response.json()).status,"checkout_paused");assert.equal(m.provider().length,0);assert.equal(m.rows.length,0);
+ const history=await(await worker.fetch(req(null,{method:"GET"}),env)).json();assert.equal(history.checkoutEnabled,false);assert.equal(history.ledgerSecretConfigured,true);
+ });
