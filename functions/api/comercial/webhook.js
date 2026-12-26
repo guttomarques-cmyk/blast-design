@@ -1,6 +1,6 @@
 import {SANDBOX_API,verifiedCheckout} from "./checkout.js";
 import {isSandboxOrigin} from "../../../src/commercial-sandbox-origin.js";
-const DB="https://biqsdwzdkxdyqkzvaalr.supabase.co/rest/v1/";
+const ACTIVE_PROJECT="biqsdwzdkxdyqkzvaalr";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const resource=(kind,id)=>typeof id==="string"&&(kind==="payment"?/^pay_[A-Za-z0-9_-]{1,100}$/:/^sub_[A-Za-z0-9_-]{1,100}$/).test(id);
 const events=new Set(["PAYMENT_CREATED","PAYMENT_UPDATED","PAYMENT_CONFIRMED","PAYMENT_RECEIVED","PAYMENT_OVERDUE","PAYMENT_DELETED","PAYMENT_RESTORED","PAYMENT_REFUNDED","PAYMENT_PARTIALLY_REFUNDED","PAYMENT_REFUND_IN_PROGRESS","PAYMENT_CHARGEBACK_REQUESTED","PAYMENT_CHARGEBACK_DISPUTE","PAYMENT_AWAITING_CHARGEBACK_REVERSAL","PAYMENT_RECEIVED_IN_CASH_UNDONE","PAYMENT_ANTICIPATED","PAYMENT_DUNNING_RECEIVED","PAYMENT_DUNNING_REQUESTED","SUBSCRIPTION_CREATED","SUBSCRIPTION_UPDATED","SUBSCRIPTION_INACTIVATED","SUBSCRIPTION_DELETED"]);
@@ -29,12 +29,14 @@ export function eventPointer(body){
 }
 function settings(request,env){
  if(!isSandboxOrigin(new URL(request.url).origin)||env.BD_SANDBOX_LIFECYCLE_ENABLED!=="1")return null;
- const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LEDGER_SECRET?.trim(), token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
+ const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim(), token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
+ const project=env.BD_SANDBOX_LIFECYCLE_PROJECT_REF?.trim();
+ if(!/^[a-z0-9]{20}$/.test(project||"")||project===ACTIVE_PROJECT||ledger===env.BD_SANDBOX_LEDGER_SECRET?.trim())return null;
  if(env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API||!key||!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledger||"")||typeof token!=="string"||token.length<32||token.length>256||token===key||token===ledger)return null;
- return {key,ledger,token};
+ return {key,ledger,token,db:"https://"+project+".supabase.co/rest/v1/"};
 }
 async function db(ctx,path,body){
- const r=await fetch(DB+path,{method:body?"POST":"GET",headers:{apikey:ctx.ledger,accept:"application/json","content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
+ const r=await fetch(ctx.db+path,{method:body?"POST":"GET",headers:{apikey:ctx.ledger,accept:"application/json","content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("db");}
  return r.json();
 }

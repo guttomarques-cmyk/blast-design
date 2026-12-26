@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {onRequestPost,eventPointer,processEvent} from "../functions/api/comercial/webhook.js";
 import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
-const env={BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_WEBHOOK_TOKEN:"fixture-webhook-token-not-real-12345678",ASAAS_API_KEY:"fixture-provider-key",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LEDGER_SECRET:"sb_secret_fixture_only"};
+const env={BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_WEBHOOK_TOKEN:"fixture-webhook-token-not-real-12345678",ASAAS_API_KEY:"fixture-provider-key",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LEDGER_SECRET:"sb_secret_existing_ledger_fixture",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture_only",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"abcdefghijklmnopqrst"};
 const e={id:"evt_a&123",kind:"payment",resource:"pay_a",event:"PAYMENT_CONFIRMED"};
 const payload={id:e.id,event:e.event,payment:{id:e.resource,status:"CONFIRMED",customer:"PRIVATE-CUSTOMER",value:199.90}};
 const req=(origin=PREVIEW_ORIGIN,token=env.BD_SANDBOX_WEBHOOK_TOKEN,body=payload)=>new Request(origin+"/api/comercial/webhook",{method:"POST",headers:{"asaas-access-token":token},body:JSON.stringify(body)});
-const ctx={key:env.ASAAS_API_KEY,ledger:env.BD_SANDBOX_LEDGER_SECRET};
+const ctx={key:env.ASAAS_API_KEY,ledger:env.BD_SANDBOX_LIFECYCLE_DB_SECRET,db:"https://abcdefghijklmnopqrst.supabase.co/rest/v1/"};
 const json=x=>Response.json(x);
 test("pointer is minimal and only permits known events and resource ids",()=>{
  assert.deepEqual(eventPointer(payload),e);
@@ -18,6 +18,8 @@ test("production, missing flag, wrong token, reused secret and oversized payload
  try{
   assert.equal((await onRequestPost({request:req("https://blast-design-br.pages.dev"),env})).status,404);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_ENABLED:"0"}})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_DB_SECRET:env.BD_SANDBOX_LEDGER_SECRET}})).status,404);
   assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,"bad-token"),env})).status,403);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_WEBHOOK_TOKEN:env.ASAAS_API_KEY}})).status,404);
   assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,env.BD_SANDBOX_WEBHOOK_TOKEN,{...payload,x:"X".repeat(70000)}),env})).status,400);
