@@ -77,3 +77,6 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 ### Prévia de correção e diagnóstico
 - Host exclusivo: https://fix-comercial-homologacao-is.blast-design-br.pages.dev/homologacao-comercial. Produção e outras origens continuam bloqueadas.
 - A criação de tentativas fica desabilitada por padrão, inclusive com o segredo presente. A variável `BD_SANDBOX_CHECKOUT_ENABLED=1` só pode ser configurada na prévia após validação técnica e confirmação dos grants. O diagnóstico e o histórico não exigem essa variável. A indicação da presença do segredo não confirma sua validade nem a migração.
+
+### Diagnóstico ao vivo (25/12/2026)
+- A interface administrativa exibiu conexão autenticada Asaas Sandbox confirmada, histórico de tentativas disponível e nenhuma cobrança recorrente paga confirmada. A consulta anterior não reconheceu o segredo do ledger; após ajuste manual da configuração Cloudflare, esta revisão dispara nova prévia. Presença e validade do segredo ainda precisam ser verificadas. Criação permanece desabilitada, e não houve migração nem merge.
