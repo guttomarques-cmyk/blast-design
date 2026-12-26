@@ -20,6 +20,8 @@ const checkoutList=document.querySelector("#checkout-history-list");
 const historyStatus=document.querySelector("#checkout-history-status");
 
 let checkoutBusy=false;
+let checkoutEnabled=false;
+createCheckout.disabled=true;
 const eligible=()=>Boolean(sessionUser)&&isSandboxOrigin(location.origin);
 function safeCheckoutLink(raw){
   try{
@@ -63,17 +65,21 @@ function renderAttempts(attempts){
 async function refreshHistory(){
   if(!eligible())return;
   const epoch=sessionEpoch;
+  checkoutEnabled=false;createCheckout.disabled=true;
   historyStatus.textContent="Consultando minhas tentativas…";
   try{
     const {response,result}=await checkoutRequest("GET",null,epoch);
     if(epoch!==sessionEpoch)return;
     if(!response.ok||result.environment!=="sandbox"||!Array.isArray(result.attempts))throw Error("history");
-    renderAttempts(result.attempts);historyStatus.textContent="";
+    renderAttempts(result.attempts);
+    checkoutEnabled=result.checkoutEnabled===true;
+    createCheckout.disabled=!checkoutEnabled||checkoutBusy;
+    historyStatus.textContent=checkoutEnabled?"":result.ledgerSecretConfigured===true?"Segredo do histórico configurado nesta prévia (presença confirmada). Criação suspensa até aprovação técnica.":"Segredo do histórico não confirmado. Criação suspensa.";
   }catch{if(epoch===sessionEpoch)historyStatus.textContent="Não foi possível consultar o histórico. Tente atualizar.";}
 }
 document.querySelector("#refresh-checkouts").onclick=refreshHistory;
 createCheckout.onclick=async()=>{
-  if(!eligible()||!selected||checkoutBusy)return;
+  if(!eligible()||!selected||checkoutBusy||!checkoutEnabled)return;
   const epoch=sessionEpoch;
   const planId=selected,requestedPeriod=period;
   checkoutBusy=true;createCheckout.disabled=true;
@@ -89,7 +95,7 @@ createCheckout.onclick=async()=>{
     }
     await refreshHistory();
   }catch{if(epoch===sessionEpoch)checkoutStatus.textContent="Resultado não confirmado. Consulte o histórico antes de repetir.";}
-  finally{checkoutBusy=false;createCheckout.disabled=false;}
+  finally{checkoutBusy=false;createCheckout.disabled=!checkoutEnabled;}
 };
 
 function showProposal(){
@@ -137,6 +143,7 @@ if(["returned","canceled","expired"].includes(returned)){
 async function showAdmin(session){
   const epoch=++sessionEpoch;
   sessionUser=null;
+  checkoutEnabled=false;createCheckout.disabled=true;
   admin.hidden=true;
   checkoutControls.hidden=true;checkoutHistory.hidden=true;checkoutList.replaceChildren();checkoutStatus.textContent="";historyStatus.textContent="";
   status.textContent="";
