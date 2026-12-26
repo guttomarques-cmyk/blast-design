@@ -95,7 +95,7 @@ begin
   select * into c from public.bd_commercial_sandbox_checkouts
     where id=p_attempt and checkout_id=p_checkout and state in ('ready','expired') and proof is not null for update;
   if not found or c.amount_cents is distinct from p_amount or c.amount_cents is distinct from p_subscription_amount
-    or p_cycle is distinct from case c.period when 'annual' then 'YEARLY' else 'MONTHLY' end then return 'unmatched';end if;
+    or p_cycle is distinct from (case c.period when 'annual' then 'YEARLY' else 'MONTHLY' end) then return 'unmatched';end if;
   if exists(select 1 from public.bd_sb_tenants where id=c.id) then return 'unmatched';end if;
   insert into public.bd_sb_tenants(id,owner_id,subscription_id,plan_id,period,amount_cents,checked_at)
     values(c.id,c.owner_id,p_subscription,c.plan_id,c.period,c.amount_cents,p_checked-interval '1 microsecond') returning * into t;
