@@ -74,7 +74,8 @@ async function refreshHistory(){
     renderAttempts(result.attempts);
     checkoutEnabled=result.checkoutEnabled===true;
     createCheckout.disabled=!checkoutEnabled||checkoutBusy;
-    historyStatus.textContent=checkoutEnabled?"":result.ledgerSecretConfigured===true?"Segredo do histórico configurado nesta prévia (presença confirmada). Criação suspensa até aprovação técnica.":"Segredo do histórico não confirmado. Criação suspensa.";
+    const ledgerMessages={missing:"A variável BD_SANDBOX_LEDGER_SECRET não está disponível nesta implantação.",legacy_format:"A chave do histórico está no formato JWT antigo; use a chave secreta dedicada sb_secret_.",invalid_format:"A chave cadastrada não tem o formato sb_secret_.",rejected:"O Supabase recusou a credencial do histórico.",unavailable:"O Supabase não confirmou a consulta técnica da credencial.",verified:"Credencial do histórico autenticada no Supabase."};
+    historyStatus.textContent=checkoutEnabled?"":(ledgerMessages[result.ledgerSecretStatus]||"Segredo do histórico não confirmado.")+" Criação suspensa até aprovação técnica."
   }catch{if(epoch===sessionEpoch)historyStatus.textContent="Não foi possível consultar o histórico. Tente atualizar.";}
 }
 document.querySelector("#refresh-checkouts").onclick=refreshHistory;
