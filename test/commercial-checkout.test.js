@@ -14,13 +14,17 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
   if(u.pathname==="/auth/v1/user")return j({id:owner});
   if(u.pathname.endsWith("/bd_profiles"))return j([{role,active}]);
   if(u.pathname.endsWith("/bd_commercial_sandbox_checkouts")){
+    if(options.method==="HEAD"){
+      assert.equal(options.headers.apikey,ledgerFixture);assert.equal(options.headers.authorization,undefined);assert.equal(u.searchParams.get("select"),"id");assert.equal(u.searchParams.get("limit"),"0");assert.equal(u.searchParams.get("owner_id"),"eq."+owner);
+      return new Response(null,{status:dbFail?503:ledgerProbeStatus});
+    }
     if(options.method==="GET"){
       assert.equal(options.headers.authorization,"Bearer fixture");
       assert.notEqual(options.headers.apikey,ledgerFixture);
@@ -201,4 +205,12 @@ test("server key is confined to ledger writes and never returned or forwarded",a
  const m=mock(t);const env={...cfg,BD_SANDBOX_CHECKOUT_ENABLED:undefined};
  const response=await worker.fetch(req(),env);assert.equal(response.status,503);assert.equal((await response.json()).status,"checkout_paused");assert.equal(m.provider().length,0);assert.equal(m.rows.length,0);
  const history=await(await worker.fetch(req(null,{method:"GET"}),env)).json();assert.equal(history.checkoutEnabled,false);assert.equal(history.ledgerSecretConfigured,true);
+ });
+
+ test("read-only server credential diagnostic distinguishes missing, legacy, malformed, rejected and accepted without provider or mutations",async t=>{
+ const m=mock(t,{ledgerProbeStatus:403});
+ for(const [key,status] of [[undefined,"missing"],["eyJfixture","legacy_format"],["wrong_fixture","invalid_format"],[ledgerFixture,"rejected"]]){
+   const r=await(await worker.fetch(req(null,{method:"GET"}),{...cfg,BD_SANDBOX_LEDGER_SECRET:key})).json();assert.equal(r.ledgerSecretStatus,status);assert.equal(r.checkoutEnabled,false);assert(!JSON.stringify(r).includes(ledgerFixture));
+ }
+ const result=await worker.fetch(req(),cfg);assert.equal(result.status,503);assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
  });
