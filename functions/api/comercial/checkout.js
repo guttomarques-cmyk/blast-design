@@ -76,6 +76,19 @@ async function authorize(request,env){
   if(request.method==="POST"&&!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledgerKey))return {response:error(503,"ledger_unavailable","Escrita protegida do histórico de homologação não configurada.")};
   return {owner:auth.userId,key,ledgerKey,authorization:request.headers.get("authorization")};
 }
+// Authenticated administrator only. HEAD requests no rows and never mutate the ledger.
+async function ledgerCredentialStatus(ctx){
+  if(!ctx.ledgerKey)return "missing";
+  if(ctx.ledgerKey.startsWith("eyJ"))return "legacy_format";
+  if(!/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey))return "invalid_format";
+  try{
+    const query=new URLSearchParams({select:"id",owner_id:"eq."+ctx.owner,limit:"0"});
+    const response=await fetch(DB+"?"+query,{method:"HEAD",headers:{apikey:ctx.ledgerKey,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(8000)});
+    if(response.ok)return "verified";
+    if(response.status===401||response.status===403)return "rejected";
+    return "unavailable";
+  }catch{return "unavailable";}
+}
 async function db(ctx,method,filters={},body){
   const write=method==="POST"||method==="PATCH";
   if(method!=="GET"&&!write)return {ok:false,status:405};
@@ -143,7 +156,8 @@ export async function onRequestGet({request,env}){
     }
     const result=await db(ctx,"GET",{order:"created_at.desc",limit:"10"});
     if(!result.ok)return error(503,"ledger_unavailable","Histórico de homologação indisponível.");
-    return json({status:"ok",checkoutEnabled:env.BD_SANDBOX_CHECKOUT_ENABLED==="1"&&/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey),ledgerSecretConfigured:/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey),attempts:await Promise.all(result.rows.map(row=>rowSummary(ctx,row)))});
+    const ledgerSecretStatus=await ledgerCredentialStatus(ctx);
+    return json({status:"ok",checkoutEnabled:env.BD_SANDBOX_CHECKOUT_ENABLED==="1"&&ledgerSecretStatus==="verified",ledgerSecretConfigured:ledgerSecretStatus==="verified",ledgerSecretStatus,attempts:await Promise.all(result.rows.map(row=>rowSummary(ctx,row)))});
   }catch{return error(503,"ledger_unavailable","Não foi possível consultar o histórico de teste.");}
 }
 export async function onRequestPost({request,env}){
@@ -151,6 +165,7 @@ export async function onRequestPost({request,env}){
     const ctx=await authorize(request,env);
     if(ctx.response)return ctx.response;
     if(env.BD_SANDBOX_CHECKOUT_ENABLED!=="1")return error(503,"checkout_paused","Criação de checkout suspensa até concluir a validação técnica.");
+    if(await ledgerCredentialStatus(ctx)!=="verified")return error(503,"ledger_unavailable","Credencial do histórico não validada. Nenhuma cobrança foi criada.");
     if(!request.headers.get("content-type")?.startsWith("application/json"))return error(415,"invalid_request","Use JSON.");
     let body;
     try{
