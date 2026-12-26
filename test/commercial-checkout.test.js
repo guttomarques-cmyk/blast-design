@@ -14,7 +14,7 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,paymentList=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
@@ -48,7 +48,7 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
     }
     return j(rows.filter(r=>r.owner_id===owner&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)&&(!u.searchParams.has("state")||["creating","ready","unknown"].includes(r.state))));
   }
-  if(u.pathname==="/v3/payments")return j({object:"list",data:payment?[payment]:[]});
+  if(u.pathname==="/v3/payments")return j(paymentList??{object:"list",data:payment?[payment]:[]});
   if(String(u)===SANDBOX_API+"/checkouts"&&imageFallback){
    return JSON.parse(options.body).items[0].imageBase64===""?j({id:checkoutId,link}):j({errors:[{code:"invalid_action",description:"Arquivo inválido: extensão não suportada."}]},400);
   }
@@ -214,3 +214,42 @@ test("server key is confined to ledger writes and never returned or forwarded",a
  }
  const result=await worker.fetch(req(),cfg);assert.equal(result.status,503);assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
  });
+
+test("expired signed checkout can be reconciled without reopening or creating another checkout",async t=>{
+ const payment={checkoutSession:checkoutId,subscription:"sub_fixture",value:199.9,status:"RECEIVED"};
+ const m=mock(t,{payment});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const row=m.rows[0];row.state="expired";row.expires_at=new Date(Date.now()-1000).toISOString();
+ const history=await(await worker.fetch(req(null,{method:"GET"}),cfg)).json();
+ assert.equal(history.attempts[0].state,"expired");
+ assert.equal(history.attempts[0].reconcileAvailable,true);
+ assert.equal(history.attempts[0].link,undefined);
+ const before=m.calls.length;
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const observed=await(await worker.fetch(check,cfg)).json();
+ assert.equal(observed.paymentConfirmed,true);
+ assert.equal(observed.accessGranted,false);
+ assert.equal(row.state,"expired");
+ assert.equal(m.provider().length,1);
+ assert(m.calls.slice(before).every(c=>c.options.method==="GET"||c.options.method===undefined));
+ row.proof="tampered";
+ const changed=await worker.fetch(check,cfg);assert.equal(changed.status,409);
+ const historyAfter=await(await worker.fetch(req(null,{method:"GET"}),cfg)).json();
+ assert.equal(historyAfter.attempts[0].reconcileAvailable,false);
+ assert.equal(m.calls.filter(c=>c.url.includes("/v3/payments?")).length,1);
+});
+test("historical payment observations fail closed when the provider list is incomplete or ambiguous",async t=>{
+ const paid={checkoutSession:checkoutId,subscription:"sub_fixture",value:199.9,status:"RECEIVED"};
+ const list={object:"list",data:[paid],hasMore:true};
+ const m=mock(t,{paymentList:list});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const incomplete=await(await worker.fetch(check,cfg)).json();
+ assert.equal(incomplete.paymentConfirmed,false);assert.equal(incomplete.accessGranted,false);
+ list.hasMore=false;list.data.push({...paid,status:"REFUNDED"});
+ const ambiguous=await(await worker.fetch(check,cfg)).json();
+ assert.equal(ambiguous.paymentConfirmed,false);assert.equal(ambiguous.accessGranted,false);
+ list.data=[];const absent=await(await worker.fetch(check,cfg)).json();
+ assert.equal(absent.paymentConfirmed,false);assert.match(absent.message,/Nenhuma cobrança/);
+ assert.equal(m.provider().length,1);
+});

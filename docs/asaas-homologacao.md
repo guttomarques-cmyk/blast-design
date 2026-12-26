@@ -80,3 +80,8 @@ Referências: https://docs.asaas.com/docs/authentication-2 e https://docs.asaas.
 
 ### Diagnóstico ao vivo (25/12/2026)
 - A interface administrativa exibiu conexão autenticada Asaas Sandbox confirmada, histórico de tentativas disponível e nenhuma cobrança recorrente paga confirmada. A consulta anterior não reconheceu o segredo do ledger; após ajuste manual da configuração Cloudflare, esta revisão dispara nova prévia. Presença e validade do segredo ainda precisam ser verificadas. Criação permanece desabilitada, e não houve migração nem merge.
+
+### Reconciliação somente leitura de tentativas anteriores
+- A expiração local encerra a reserva e desabilita o link; não comprova a ausência de uma cobrança histórica. A consulta autenticada agora aceita registros `ready` ou `expired` do próprio administrador somente quando o ID, a URL Sandbox e a prova HMAC são válidos. O botão de consulta só aparece para registros verificáveis.
+- A operação consulta exclusivamente `GET /v3/payments?checkoutSession=...` com o ID persistido e assinado. Não reabre, escreve, cancela, cobra ou cria outra tentativa. Respostas incompletas, cobranças múltiplas, valor incorreto ou estados não pagos não confirmam pagamento. A resposta nunca concede acesso ou retorna dados pessoais.
+- Nenhuma confirmação financeira de ontem deve ser presumida: a nova consulta recupera a evidência do provedor, sem pedir que o usuário repita o checkout. Testes automatizados usam dados sintéticos; pagamento real simulado, webhooks e isolamento integral continuam exigindo verificação ao vivo antes da produção.

@@ -105,17 +105,26 @@ async function db(ctx,method,filters={},body){
   if(!Array.isArray(rows)||rows.some(row=>row.owner_id!==ctx.owner))return {ok:false,status:502};
   return {ok:true,rows};
 }
+async function verifiedCheckout(ctx,row){
+  // Expiration closes a local reservation, not the financial history. An expired
+  // signed checkout remains eligible for a strictly read-only provider query.
+  return row.owner_id===ctx.owner&&["ready","expired"].includes(row.state)&&
+    validSandboxLink(row.checkout_link,row.checkout_id)&&
+    typeof row.proof==="string"&&row.proof===await proofFor(ctx.key,row);
+}
 async function rowSummary(ctx,row){
-  const result={id:row.id,planId:row.plan_id,period:row.period,amountCents:row.amount_cents,state:row.state,createdAt:row.created_at,expiresAt:row.expires_at,paymentConfirmed:false};
-  const valid=row.state==="ready"&&validSandboxLink(row.checkout_link,row.checkout_id)&&row.proof===await proofFor(ctx.key,row);
-  if(valid&&Date.parse(row.expires_at)>Date.now())result.link=row.checkout_link;
+  const result={id:row.id,planId:row.plan_id,period:row.period,amountCents:row.amount_cents,state:row.state,createdAt:row.created_at,expiresAt:row.expires_at,paymentConfirmed:false,reconcileAvailable:false};
+  const valid=await verifiedCheckout(ctx,row);
+  result.reconcileAvailable=valid;
+  if(valid&&row.state==="ready"&&Date.parse(row.expires_at)>Date.now())result.link=row.checkout_link;
   if(row.state==="ready"&&!valid)result.state="unknown";
   if(valid&&Date.parse(row.expires_at)<=Date.now())result.state="expired";
   return result;
 }
 async function observePayment(ctx,row){
   // A client-created or altered row cannot query arbitrary provider data.
-  if(row.state!=="ready"||!validSandboxLink(row.checkout_link,row.checkout_id)||row.proof!==await proofFor(ctx.key,row))return error(409,"unverified_attempt","Tentativa não validada para conciliação.");
+  // Never reopen a reservation, create a payment or write to the ledger here.
+  if(!await verifiedCheckout(ctx,row))return error(409,"unverified_attempt","Tentativa não validada para conciliação.");
   const query=new URLSearchParams({checkoutSession:row.checkout_id,limit:"20",offset:"0"});
   let response;
   try{
@@ -127,9 +136,17 @@ async function observePayment(ctx,row){
   }
   const result=await response.json();
   if(result?.object!=="list"||!Array.isArray(result.data))return error(502,"payment_unavailable","Resposta de pagamentos não reconhecida.");
-  const matches=result.data.filter(p=>p.checkoutSession===row.checkout_id&&typeof p.subscription==="string"&&p.subscription.startsWith("sub_")&&typeof p.value==="number"&&Number.isFinite(p.value)&&Math.round(p.value*100)===row.amount_cents&&["CONFIRMED","RECEIVED"].includes(p.status));
+  if(result.hasMore===true)return json({status:"payment_not_confirmed",paymentConfirmed:false,message:"O Asaas retornou uma consulta incompleta. Nenhum pagamento foi confirmado."});
+  const linked=result.data.filter(p=>p&&p.checkoutSession===row.checkout_id);
+  const matches=linked.filter(p=>typeof p.subscription==="string"&&p.subscription.startsWith("sub_")&&typeof p.value==="number"&&Number.isFinite(p.value)&&Math.round(p.value*100)===row.amount_cents&&["CONFIRMED","RECEIVED"].includes(p.status));
   // A positive observation is not a durable entitlement. Refunds/cancellation and subsequent renewals require webhooks.
-  return json({status:matches.length===1?"payment_observed":"payment_not_confirmed",paymentConfirmed:matches.length===1,message:matches.length===1?"Cobrança recorrente de teste observada como paga no Asaas. Nenhum acesso liberado.":"Não foi possível confirmar uma cobrança recorrente paga nesta tentativa."});
+  // Mixed, duplicate or conflicting records are deliberately not considered a unique confirmation.
+  const confirmed=linked.length===1&&matches.length===1;
+  const message=confirmed?"Cobrança recorrente de teste observada como paga no Asaas. Nenhum acesso liberado.":
+    linked.length===0?"Nenhuma cobrança foi localizada para este checkout no Asaas.":
+    linked.length>1?"Mais de uma cobrança vinculada ao checkout. Conciliação manual necessária.":
+    "Cobrança localizada, mas pagamento recorrente e valor ainda não foram confirmados.";
+  return json({status:confirmed?"payment_observed":"payment_not_confirmed",paymentConfirmed:confirmed,message});
 }
 async function getOpen(ctx){
   const result=await db(ctx,"GET",{state:openStates,order:"created_at.desc",limit:"1"});

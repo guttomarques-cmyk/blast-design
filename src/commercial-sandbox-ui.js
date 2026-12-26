@@ -48,7 +48,7 @@ function renderAttempts(attempts){
     if(item.link&&safeCheckoutLink(item.link)){
       const a=document.createElement("a");a.className="secondary";a.href=item.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Abrir checkout Sandbox";card.append(a);
     }
-    if(item.state==="ready"||item.state==="expired"){
+    if(item.reconcileAvailable===true){
       const verify=document.createElement("button");verify.type="button";verify.className="secondary";verify.textContent="Consultar pagamento de teste";
       verify.onclick=async()=>{
         const epoch=sessionEpoch;verify.disabled=true;detail.textContent="Consultando cobrança no Asaas…";
