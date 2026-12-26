@@ -143,13 +143,14 @@ export async function onRequestGet({request,env}){
     }
     const result=await db(ctx,"GET",{order:"created_at.desc",limit:"10"});
     if(!result.ok)return error(503,"ledger_unavailable","Histórico de homologação indisponível.");
-    return json({status:"ok",attempts:await Promise.all(result.rows.map(row=>rowSummary(ctx,row)))});
+    return json({status:"ok",checkoutEnabled:env.BD_SANDBOX_CHECKOUT_ENABLED==="1"&&/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey),ledgerSecretConfigured:/^sb_secret_[A-Za-z0-9_-]+$/.test(ctx.ledgerKey),attempts:await Promise.all(result.rows.map(row=>rowSummary(ctx,row)))});
   }catch{return error(503,"ledger_unavailable","Não foi possível consultar o histórico de teste.");}
 }
 export async function onRequestPost({request,env}){
   try{
     const ctx=await authorize(request,env);
     if(ctx.response)return ctx.response;
+    if(env.BD_SANDBOX_CHECKOUT_ENABLED!=="1")return error(503,"checkout_paused","Criação de checkout suspensa até concluir a validação técnica.");
     if(!request.headers.get("content-type")?.startsWith("application/json"))return error(415,"invalid_request","Use JSON.");
     let body;
     try{
