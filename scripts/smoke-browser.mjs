@@ -15,6 +15,8 @@ const server=createServer((req,res)=>{
     res.writeHead(404);res.end("not found");return;
   }
   res.setHeader("Content-Type",types[extname(file)]||"application/octet-stream");
+  // Simula um host que protege a página estática contra navegação em iframe.
+  if(pathname==="/fragmentacao.html")res.setHeader("X-Frame-Options","DENY");
   createReadStream(file).pipe(res);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -42,6 +44,7 @@ try{
  });
  assert(inventory.some(p=>p.startsWith("/assets/")&&p.endsWith(".js")));
  assert(inventory.includes("/fragmentacao.html"));
+ assert(inventory.includes("/fragmentacao-embed.js"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST DESIGN/i);
@@ -127,6 +130,18 @@ try{
  // Real Chromium PDF rendering using two purely synthetic image fixtures.
  // The mobile-size demonstration has no access to any production service.
  await dp.locator("#ei-back").click();
+ // A página estática está protegida contra navegação em iframe. Mesmo assim,
+ // a composição local do módulo deve carregar no projeto e inicializar a ponte.
+ await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').click();
+ const frag=dp.frameLocator("#fragmentation-frame");
+ await frag.locator("#runAI").waitFor({timeout:25000});
+ await frag.locator("#project[readonly]").waitFor({timeout:10000});
+ assert.equal(await frag.locator("#project").inputValue(),"Projeto sintético");
+ assert.equal(await dp.locator("#fragmentation-loading").isVisible(),false);
+ await frag.locator("#runAI").click();
+ assert.match(await frag.locator("#aiStatus").innerText(),/Selecione uma fotografia/);
+ await dp.locator("#fragmentation-back").click();
+ console.log("Browser smoke: módulo de fragmentação carrega com contexto do projeto mesmo com navegação em iframe bloqueada.");
  const fixtureFiles=await dp.evaluate(()=>{
   return ["#24547a","#a15a22"].map((color,i)=>{
    const canvas=document.createElement("canvas");canvas.width=128;canvas.height=96;

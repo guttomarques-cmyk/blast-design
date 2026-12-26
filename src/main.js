@@ -447,6 +447,41 @@ function ler(name){
 
 let fragmentationFrame=null;
 let fragmentationBridgeStarted=false;
+let fragmentationReadyTimer=null;
+
+// Compõe o módulo com o HTML da própria aplicação, empacotado como
+// recurso estático no mesmo build. Não depende de navegar um iframe
+// até uma página separada nem modifica as proteções do servidor.
+async function carregarFragmentacao(frame,status,retry){
+ const isCurrent=()=>fragmentationFrame===frame&&frame.isConnected;
+ function fail(message){
+  if(!isCurrent())return;
+  clearTimeout(fragmentationReadyTimer);
+  status.textContent=message;
+  retry.hidden=false;
+  frame.style.display="none";
+ }
+ let loadTimer;
+ try{
+  const embedUrl="/fragmentacao-embed.js";
+  const source=import.meta.env.DEV
+   ? import("../fragmentacao.html?raw")
+   : import(/* @vite-ignore */ embedUrl);
+  const {default:html}=await Promise.race([source,new Promise((_,reject)=>{
+   loadTimer=setTimeout(()=>reject(new Error("Prazo excedido")),15000);
+  })]);
+  if(typeof html!=="string")throw new Error("Documento inválido.");
+  const parsed=new DOMParser().parseFromString(html,"text/html");
+  if(!parsed.querySelector("#canvas")||!parsed.querySelector("#runAI")||
+     !parsed.querySelector('script[type="module"][src]')||parsed.querySelector("base"))throw new Error("Documento do módulo inválido.");
+  if(!isCurrent())return;
+  clearTimeout(fragmentationReadyTimer);
+  fragmentationReadyTimer=setTimeout(()=>fail("O módulo não terminou de carregar. Tente reabrir a Engenharia de Fragmentação."),15000);
+  frame.srcdoc=html;
+ }catch{
+  fail("Não foi possível carregar a Engenharia de Fragmentação. Confira a conexão e tente novamente.");
+ }finally{clearTimeout(loadTimer);}
+}
 function iniciarPonteEngenhariaFragmentacao(){
  if(fragmentationBridgeStarted)return;
  fragmentationBridgeStarted=true;
@@ -464,6 +499,14 @@ function iniciarPonteEngenhariaFragmentacao(){
    return;
   }
   if(message.type==="fragmentation:ready"||message.type==="fragmentation:list"){
+   if(message.type==="fragmentation:ready"){
+    clearTimeout(fragmentationReadyTimer);
+    const status=document.getElementById("fragmentation-loading");
+    if(status)status.hidden=true;
+    const retry=document.getElementById("fragmentation-retry");
+    if(retry)retry.hidden=true;
+    fragmentationFrame.style.display="block";
+   }
    const project=projetoAtivoId?ler("Projetos").find(item=>item._id===projetoAtivoId):null;
    const records=ler("Engenharia de Fragmentação").filter(item=>!projetoAtivoId||item._projectId===projetoAtivoId);
    reply({type:"fragmentation:init",projectId:projetoAtivoId,projectName:project?.nome||"",records});
@@ -657,9 +700,12 @@ function abrirModulo(name, atualizarHistorico=true){
   painel.hidden=true;
   const projeto=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;
   const titulo=projeto?.nome?esc(projeto.nome):"Análise independente por operação";
-  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ANÁLISE PÓS-DETONAÇÃO · VISÃO COMPUTACIONAL</span><h1>Engenharia de Fragmentação</h1><p>${titulo} · IA automática com revisão assistida.</p></div><button class="app-btn secondary" id="fragmentation-back">← ${projetoAtivoId?"Voltar ao projeto":"Painel principal"}</button></div><div class="app-panel" style="padding:0;overflow:hidden"><iframe id="fragmentation-frame" title="Engenharia de Fragmentação" src="/fragmentacao.html" style="display:block;width:100%;height:calc(100vh - 190px);min-height:850px;border:0;background:#111518" loading="eager" referrerpolicy="same-origin"></iframe></div></section>`;
+  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">ANÁLISE PÓS-DETONAÇÃO · VISÃO COMPUTACIONAL</span><h1>Engenharia de Fragmentação</h1><p>${titulo} · IA automática com revisão assistida.</p></div><button class="app-btn secondary" id="fragmentation-back">← ${projetoAtivoId?"Voltar ao projeto":"Painel principal"}</button></div><div class="app-panel" style="padding:0;overflow:hidden"><p id="fragmentation-loading" role="status" style="padding:16px">Carregando Engenharia de Fragmentação…</p><button class="app-btn secondary" id="fragmentation-retry" style="margin:16px" hidden>Reabrir módulo</button><iframe id="fragmentation-frame" title="Engenharia de Fragmentação" style="display:none;width:100%;height:calc(100vh - 190px);min-height:850px;border:0;background:#111518" referrerpolicy="same-origin"></iframe></div></section>`;
   document.getElementById("fragmentation-back").onclick=voltar;
   fragmentationFrame=app.querySelector("#fragmentation-frame");
+  const retry=app.querySelector("#fragmentation-retry");
+  retry.onclick=()=>abrirModulo("Engenharia de Fragmentação",false);
+  carregarFragmentacao(fragmentationFrame,app.querySelector("#fragmentation-loading"),retry);
   window.scrollTo(0,0);return;
  }
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}

@@ -10,6 +10,10 @@ async function list(dir) {
     return entry.isDirectory() ? list(path) : path;
   }))).flat();
 }
+// Empacota o HTML já transformado pelo Vite, com suas referências aos
+// chunks finais. A interface principal monta esse documento localmente.
+const fragmentationHtml=await readFile(join(root,"fragmentacao.html"),"utf8");
+await writeFile(join(root,"fragmentacao-embed.js"),"export default "+JSON.stringify(fragmentationHtml)+";\n");
 const files = (await list(root)).filter(path => path !== join(root, "sw.js")).sort();
 const hash = createHash("sha256");
 for (const path of files) {

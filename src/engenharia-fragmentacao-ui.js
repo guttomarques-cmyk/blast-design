@@ -4,6 +4,9 @@ import { assessImageForInference, checkFragmentationAI, segmentRockFragments, Fr
 import { evaluatePhotoValidation, storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
 import { mountFragmentationValidation } from "./fragmentation-validation-ui.js";
 
+// about:srcdoc mantém a origem efetiva do documento pai, mas location.origin
+// é "null". Use a origem efetiva para a ponte e nunca "*" no postMessage.
+const MESSAGE_ORIGIN = window.origin;
 const $ = id => document.getElementById(id);
 const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
@@ -185,11 +188,11 @@ function requestParent(type, payload = {}) {
       resolve({ ok: false, error: "O aplicativo não respondeu à solicitação. Reabra o módulo e tente novamente." });
     }, 10000);
     pendingParentRequests.set(requestId, message => { clearTimeout(timer); resolve(message); });
-    window.parent.postMessage({ type, requestId, ...payload }, location.origin);
+    window.parent.postMessage({ type, requestId, ...payload }, MESSAGE_ORIGIN);
   });
 }
 window.addEventListener("message", event => {
-  if (event.origin !== location.origin || event.source !== window.parent) return;
+  if (event.origin !== MESSAGE_ORIGIN || event.source !== window.parent) return;
   const message = event.data;
   if (!message || typeof message !== "object") return;
   if (message.type === "fragmentation:init") {
@@ -207,7 +210,7 @@ window.addEventListener("message", event => {
     resolve(message);
   }
 });
-if (window.parent !== window) window.parent.postMessage({ type: "fragmentation:ready" }, location.origin);
+if (window.parent !== window) window.parent.postMessage({ type: "fragmentation:ready" }, MESSAGE_ORIGIN);
 else $("historyList").textContent="Abra este módulo por dentro do BLAST DESIGN para consultar e salvar o histórico. É possível analisar, exportar e imprimir nesta página.";
 function validationContext() {
   return Object.fromEntries(["project","bench","date","lithology"].map(key=>[key,$(key).value]));
