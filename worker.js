@@ -1,4 +1,5 @@
 import { onRequestGet as commercialCheckoutGet, onRequestPost as commercialCheckoutPost } from "./functions/api/comercial/checkout.js";
+import { onRequestGet as commercialAccountGet, onRequestPost as commercialAccountPost } from "./functions/api/comercial/conta.js";
 import { onRequestPost as commercialWebhookPost } from "./functions/api/comercial/webhook.js";
 import { onRequestGet as commercialHealthGet } from "./functions/api/comercial/health.js";
 import { onRequestGet as engineeringReviewGet, onRequestPost as engineeringReviewPost } from "./functions/api/engenharia/revisao.js";
@@ -19,6 +20,11 @@ function apiError(message, status, allow) {
 export default {
   async fetch(request, env, context) {
     const path = new URL(request.url).pathname.replace(/\/$/, "");
+    if (path === "/api/comercial/conta") {
+      if (request.method === "GET") return commercialAccountGet({request,env});
+      if (request.method === "POST") return commercialAccountPost({request,env});
+      return apiError("Método não permitido.",405,"GET, POST");
+    }
     if (path === "/api/comercial/webhook") {
       return request.method === "POST" ? commercialWebhookPost({request,env,waitUntil:context?.waitUntil?.bind(context)}) : apiError("Método não permitido.",405,"POST");
     }

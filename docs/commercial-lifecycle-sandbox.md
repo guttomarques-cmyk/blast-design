@@ -21,3 +21,18 @@ Este conjunto acrescenta uma base de assinaturas **sintética**; não ativa o BL
 Nenhuma cobrança, assinatura real, concessão de acesso operacional ou mudança no banco ativo é autorizada por este código.
 
 Referência: [Asaas — Listar cobranças](https://docs.asaas.com/reference/listar-cobrancas), [Cloudflare — Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+## Contrato de integração das cotas
+
+`commercial-sandbox-entitlements.sql` acrescenta consulta de conta e liberação de vagas por arquivamento/remoção de membro. A API `/api/comercial/conta` verifica o JWT com o Auth **do projeto isolado**, exige `BD_SANDBOX_ENTITLEMENTS_ENABLED=1` e sua chave publicável `BD_SANDBOX_LIFECYCLE_PUBLISHABLE_KEY`. A identidade vem do servidor, jamais do corpo da requisição; plano, pagamento e limites vêm do banco. Resposta de consulta contém apenas papel, plano, situação e consumo do tenant solicitado se o ator for membro. A resposta sempre declara `operationalAccessGranted:false`.
+
+Operações simuladas: `GET ?tenant=UUID`, `POST {tenantId,id,action}`, ações `allocate_project`, `archive_project`, `allocate_ai`, `add_member` (com `role`), `remove_member`. IDs de operação estáveis para idempotência. `409 limit` = cota atingida; `404 not_found` = ação não permitida ou recurso ausente sem revelar se existe; `503 unavailable` = não liberar. O endpoint não realiza perfuração, análise de IA, nem cria projetos operacionais. Não usar o sucesso de uma reserva sintética para liberar o aplicativo real.
+
+### Integração operacional ainda pendente
+- Antes de mudar qualquer tabela real, inventariar os registros, identificar o vínculo de cada projeto e seu proprietário usando IDs e uma atribuição explícita de empresa; conflitos e órfãos vão para revisão, nunca são inferidos por nome ou e-mail.
+- Em um ambiente de teste com dados sintéticos, adaptar criação e arquivamento de projetos para reservar e consumir a vaga na mesma transação que grava o projeto real, não em chamadas independentes. A fila offline deve manter ID de operação estável, confirmar autorização e consumo no servidor durante sincronização e preservar o rascunho quando houver negativa.
+- A autorização de cada leitura ou gravação deve combinar empresa, projeto, membro e papel no banco. Autorização global de administrador existente não deve substituir o vínculo explícito de cliente. O acesso ao portal e aos anexos deve ser validado independentemente em RLS e Storage.
+- A contagem de IA deve ser aplicada no servidor antes de qualquer consumo da API de terceiro, com idempotência, estado de processamento, política de falha/reembolso de quota e proteção contra reexecução. Não confiar somente em um botão desabilitado.
+- Cancelamento/atraso: oferecer consulta de situação e suporte à recuperação; decidir a política sobre leitura/exportação de dados próprios, sem apagar registros. Migrar e validar dados por empresa antes de impor bloqueios no aplicativo real.
+- Validar regressões de todos os módulos e acesso cruzado, incluindo chamadas diretas pela API, portal e offline, além de conciliação de pagamento positivo real no Sandbox. Manter flags de cobrança e de autorização operacional desativadas até a conclusão.
+

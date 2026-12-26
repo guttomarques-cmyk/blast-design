@@ -9,6 +9,8 @@ on:
       - 'supabase/test-commercial-sandbox-lifecycle.sql'
       - 'supabase/commercial-sandbox-reconciliation.sql'
       - 'supabase/test-commercial-sandbox-reconciliation.sql'
+      - 'supabase/commercial-sandbox-entitlements.sql'
+      - 'supabase/test-commercial-sandbox-entitlements.sql'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -43,3 +45,7 @@ jobs:
         env:
           PGPASSWORD: local-fixture-only
         run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-reconciliation.sql
+      - name: Validate account usage, project archival and membership revocation
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-entitlements.sql
