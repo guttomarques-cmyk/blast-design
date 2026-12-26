@@ -21,7 +21,9 @@ begin
  if public.bd_sb_archive_project(a,u,md5('project1')::uuid)<>'existing' then raise exception 'archive idempotence';end if;
  if public.bd_sb_allocate(a,u,'project',md5('project11')::uuid)<>'allocated' then raise exception 'archive did not free capacity';end if;
  if public.bd_sb_remove_member(b,w,v)<>'denied' or public.bd_sb_remove_member(b,v,v)<>'denied' then raise exception 'owner removal';end if;
- if public.bd_sb_remove_member(b,v,w)<>'removed' or public.bd_sb_account_status(b,w) is not null then raise exception 'membership removal';end if;
+ if public.bd_sb_remove_member(b,v,w)<>'removed' then raise exception 'membership removal';end if;
+ -- Match two HTTP/RPC requests: stable read must use the next statement snapshot.
+ if public.bd_sb_account_status(b,w) is not null then raise exception 'membership still visible after removal';end if;
  if public.bd_sb_add_member(b,v,w,'manager')<>'allocated' then raise exception 'seat not reusable';end if;
  if public.bd_sb_remove_member(b,w,v)<>'denied' then raise exception 'manager removed owner';end if;
  if public.bd_sb_account_status(a,u)#>>'{usage,projects}'<>'10' then raise exception 'active usage mismatch';end if;
