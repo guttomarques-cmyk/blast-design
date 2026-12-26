@@ -5,6 +5,8 @@ on:
       - 'supabase/commercial-sandbox-checkouts.sql'
       - 'supabase/commercial-sandbox-ledger-hardening.sql'
       - 'supabase/test-commercial-sandbox-ledger.sql'
+      - 'supabase/commercial-sandbox-lifecycle.sql'
+      - 'supabase/test-commercial-sandbox-lifecycle.sql'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -31,3 +33,7 @@ jobs:
         env:
           PGPASSWORD: local-fixture-only
         run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-ledger.sql
+      - name: Validate shadow subscriptions, access and quotas
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-sandbox-lifecycle.sql

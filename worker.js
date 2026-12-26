@@ -1,4 +1,5 @@
 import { onRequestGet as commercialCheckoutGet, onRequestPost as commercialCheckoutPost } from "./functions/api/comercial/checkout.js";
+import { onRequestPost as commercialWebhookPost } from "./functions/api/comercial/webhook.js";
 import { onRequestGet as commercialHealthGet } from "./functions/api/comercial/health.js";
 import { onRequestGet as engineeringReviewGet, onRequestPost as engineeringReviewPost } from "./functions/api/engenharia/revisao.js";
 import { onRequestGet } from "./functions/api/fragmentacao/health.js";
@@ -16,8 +17,11 @@ function apiError(message, status, allow) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const path = new URL(request.url).pathname.replace(/\/$/, "");
+    if (path === "/api/comercial/webhook") {
+      return request.method === "POST" ? commercialWebhookPost({request,env,waitUntil:context?.waitUntil?.bind(context)}) : apiError("Método não permitido.",405,"POST");
+    }
     if (path === "/api/comercial/health") {
       return request.method === "GET" ? commercialHealthGet({request,env}) : apiError("Método não permitido.",405,"GET");
     }
@@ -45,3 +49,4 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+

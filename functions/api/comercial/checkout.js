@@ -105,7 +105,7 @@ async function db(ctx,method,filters={},body){
   if(!Array.isArray(rows)||rows.some(row=>row.owner_id!==ctx.owner))return {ok:false,status:502};
   return {ok:true,rows};
 }
-async function verifiedCheckout(ctx,row){
+export async function verifiedCheckout(ctx,row){
   // Expiration closes a local reservation, not the financial history. An expired
   // signed checkout remains eligible for a strictly read-only provider query.
   return row.owner_id===ctx.owner&&["ready","expired"].includes(row.state)&&
@@ -297,3 +297,4 @@ export async function onRequestPost({request,env}){
     return json({status:"ready",message:"Checkout recorrente de teste criado. Pagamento e assinatura ainda não foram confirmados.",attempt},201);
   }catch{return error(503,"checkout_unavailable","Não foi possível concluir o teste. Consulte o histórico antes de tentar novamente.");}
 }
+
