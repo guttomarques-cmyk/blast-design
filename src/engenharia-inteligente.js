@@ -205,7 +205,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    saveDraftButton.disabled=draftBusy||typeof salvarRascunho!=="function";
    restoreDraftButton.disabled=draftBusy||!savedDraft;
    deleteDraftButton.disabled=draftBusy||!savedDraft||typeof excluirRascunho!=="function";
-   const info=savedDraft?"Rascunho local de "+new Date(savedDraft.savedAt).toLocaleString("pt-BR")+". Não é uma análise emitida. Vínculos de origem e evidências devem ser selecionados novamente.":"Nenhum rascunho local neste projeto.";
+   const info=savedDraft?(commercial?"Rascunho na nuvem de ":"Rascunho local de ")+new Date(savedDraft.savedAt).toLocaleString("pt-BR")+". Não é uma análise emitida. Vínculos de origem e evidências devem ser selecionados novamente.":commercial?"Nenhum rascunho na nuvem neste projeto.":"Nenhum rascunho local neste projeto.";
    draftStatus.textContent=draftMessage?draftMessage+" "+info:info;
   };
   saveDraftButton.onclick=async()=>{
@@ -215,7 +215,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    for(const name of linkedFieldNames(activeMappings))delete fields[name];
    const draft=createEngineeringDraft({level:nivel,mode:modo,fields});
    if(!Object.keys(draft.fields).length){draftMessage="Preencha pelo menos um campo editável.";renderDraftStatus();return;}
-   draftBusy=true;draftMessage="Confirmando gravação local…";renderDraftStatus();
+   draftBusy=true;draftMessage=commercial?"Confirmando gravação na nuvem…":"Confirmando gravação local…";renderDraftStatus();
    try{await salvarRascunho(draft);savedDraft=draft;draftMessage=commercial?"Rascunho salvo na nuvem.":"Rascunho salvo neste aparelho.";}
    catch(error){draftMessage="Não foi possível salvar o rascunho: "+error.message;}
    finally{draftBusy=false;refreshDraftUi?.();}
@@ -228,7 +228,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    draftMessage="Rascunho retomado. Confira os dados e restabeleça os vínculos antes de emitir.";render(false);
   };
   deleteDraftButton.onclick=async()=>{
-   if(!savedDraft||draftBusy||!window.confirm("Descartar somente o rascunho local? Análises emitidas não serão alteradas."))return;
+   if(!savedDraft||draftBusy||!window.confirm(commercial?"Arquivar somente seu rascunho na nuvem? Análises emitidas não serão alteradas.":"Descartar somente o rascunho local? Análises emitidas não serão alteradas."))return;
    draftBusy=true;renderDraftStatus();
    try{await excluirRascunho();savedDraft=null;draftMessage=commercial?"Rascunho arquivado.":"Rascunho local descartado.";}
    catch(error){draftMessage="Não foi possível descartar o rascunho: "+error.message;}

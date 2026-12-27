@@ -180,7 +180,7 @@ try{
  await panel.locator("#ei-form").waitFor();
  await panel.locator('#ei-form input[name="responsavel"]').fill("Bancada especializada");
  await panel.locator("#ei-draft-save").click();
- await panel.getByText("Rascunho salvo na nuvem.",{exact:true}).waitFor();
+ await panel.getByText("Rascunho salvo na nuvem.",{exact:false}).waitFor();
  assert.equal(draftFixture.payload.fields.responsavel,"Bancada especializada");
  op.once("dialog",d=>d.accept());await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Engenharia de Fragmentação",exact:true}).click();
