@@ -323,10 +323,10 @@ $("runAI").onclick = async () => {
   try {
     const auth = await requestParent("fragmentation:auth");
     if (!auth?.ok || !auth.accessToken) throw new FragmentationAIUnavailableError(auth?.error || "Abra o módulo pelo BLAST DESIGN e entre com uma conta administrativa.");
-    const health = await checkFragmentationAI({ accessToken: auth.accessToken });
+    const health = await checkFragmentationAI({ accessToken: auth.accessToken, commercialScope:auth.commercialScope });
     if (!health.available) throw new FragmentationAIUnavailableError(health.reason || "Modelo de IA indisponível.");
     $("aiStatus").textContent = `Configuração ${health.modelName || "do SAM 3"} detectada. Testando conexão e processando imagem…`;
-    const result = await segmentRockFragments(currentFile, { accessToken: auth.accessToken, metadata: dimensions });
+    const result = await segmentRockFragments(currentFile, { accessToken: auth.accessToken, commercialScope:auth.commercialScope, metadata: dimensions });
     if (imageFile !== currentFile || !image) {
       $("aiStatus").textContent = "A fotografia mudou durante a análise. Execute a IA novamente.";
       return;
@@ -441,3 +441,4 @@ window.addEventListener("afterprint",()=>{document.body.classList.remove("multi-
 validationPanel=mountFragmentationValidation($("fragmentation-validation"),{getInput:currentValidationInput});
 ["project","bench","date","lithology"].forEach(id=>$(id).addEventListener("input",()=>validationPanel?.refresh()));
 refreshPhotoControls();draw();update();
+

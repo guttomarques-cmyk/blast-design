@@ -94,12 +94,12 @@ async function withRequestDeadline(task, timeoutMs, externalSignal) {
   }
 }
 
-export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, accessToken, timeoutMs = 15000 } = {}) {
+export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, accessToken, commercialScope, timeoutMs = 15000 } = {}) {
   if (!accessToken) return { available: false, reason: "Entre no BLAST DESIGN para validar o acesso ao serviço de IA." };
   const healthUrl = endpoint.replace(/\/segment\/?$/, "/health");
   try {
     const {response,data}=await withRequestDeadline(async signal=>{
-      const response=await fetchImpl(healthUrl,{headers:{Accept:"application/json",Authorization:`Bearer ${accessToken}`},signal});
+      const response=await fetchImpl(healthUrl,{headers:{Accept:"application/json",Authorization:`Bearer ${accessToken}`,...(commercialScope?{"x-bd-account":commercialScope.accountId,"x-bd-project":commercialScope.projectId}:{})},signal});
       return {response,data:await readApiResponse(response)};
     },timeoutMs);
     if (!response.ok) return { available: false, reason: data?.error || (response.status === 404 ? "Rota de IA não implantada neste endereço Cloudflare (HTTP 404)." : `Serviço indisponível (HTTP ${response.status}).`) };
@@ -116,7 +116,7 @@ export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI
   }
 }
 
-export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, signal, metadata = {}, accessToken, timeoutMs=110000 } = {}) {
+export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, signal, metadata = {}, accessToken, commercialScope, timeoutMs=110000 } = {}) {
   if (!file) throw new Error("Selecione uma fotografia antes de iniciar a análise.");
   if (!accessToken) throw new FragmentationAIUnavailableError("Entre no BLAST DESIGN para validar o acesso ao serviço de IA.");
   const form = new FormData();
@@ -125,7 +125,7 @@ export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTAT
   let response,payload;
   try {
     ({response,payload}=await withRequestDeadline(async requestSignal=>{
-      const response=await fetchImpl(endpoint,{method:"POST",body:form,headers:{Accept:"application/json",Authorization:`Bearer ${accessToken}`},signal:requestSignal});
+      const response=await fetchImpl(endpoint,{method:"POST",body:form,headers:{Accept:"application/json",Authorization:`Bearer ${accessToken}`,...(commercialScope?{"x-bd-account":commercialScope.accountId,"x-bd-project":commercialScope.projectId}:{})},signal:requestSignal});
       return {response,payload:await readApiResponse(response)};
     },timeoutMs,signal));
   } catch (error) {
@@ -142,4 +142,5 @@ export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTAT
   }
   return normalizeSegmentationResponse(payload, { width: Number(payload.imageWidth), height: Number(payload.imageHeight) });
 }
+
 

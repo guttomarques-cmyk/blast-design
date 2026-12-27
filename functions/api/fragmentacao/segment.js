@@ -1,5 +1,5 @@
 import { normalizeSam3Response } from "../../_lib/roboflow-sam3.js";
-import { requireFragmentationAdmin } from "../../_lib/fragmentation-auth.js";
+import { requireAnalysisAccess } from "../../_lib/fragmentation-auth.js";
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -21,7 +21,7 @@ function toBase64(bytes) {
 }
 
 export async function onRequestPost({ request, env }) {
-  const authorization = await requireFragmentationAdmin(request);
+  const authorization = await requireAnalysisAccess(request);
   if (!authorization.ok) return authorization.response;
 
   if (!env.ROBOFLOW_API_KEY?.trim()) {
@@ -55,6 +55,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Dimensões da imagem ausentes ou fora dos limites aceitos." }, 400);
   }
 
+  if(authorization.reserve){const allowance=await authorization.reserve();if(!allowance.ok)return allowance.response;}
   let upstream;
   try {
     const bytes = new Uint8Array(await image.arrayBuffer());
@@ -108,3 +109,4 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "O formato de segmentação retornado pelo SAM 3 ainda não é compatível." }, 502);
   }
 }
+

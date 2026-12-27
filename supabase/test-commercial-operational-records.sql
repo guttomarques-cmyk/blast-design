@@ -12,6 +12,7 @@ create table public.bd_profiles(user_id uuid primary key references auth.users,a
 \ir deployments/20261227223140_commercial_account_project_foundation_dormant.sql
 \ir commercial-operational-records.sql
 \ir commercial-team-portal.sql
+\ir commercial-specialized.sql
 begin;
 insert into auth.users(id) select md5('online-user-'||i)::uuid from generate_series(1,6) i;
 insert into public.bd_profiles values(md5('online-user-6')::uuid,true,'admin');
@@ -125,6 +126,13 @@ begin
  if public.bd_commercial_portal_request(a,'publish',p,d,'Report','Shared summary','JVBERi0xLjQ=')->>'status' is distinct from 'published' then raise exception 'publish';end if;
  if public.bd_commercial_portal_request(a,'publish',q,d,'Private report','PRIVATE',null)->>'status' is distinct from 'published' then raise exception 'publish private';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','create',gen_random_uuid(),'{"internal":"SECRET"}')->>'status' is distinct from 'created' then raise exception 'internal record';end if;
+ if public.bd_commercial_module_request(a,p,'Engenharia Inteligente','create',gen_random_uuid(),'{"test":"analysis"}')->>'status' is distinct from 'created' then raise exception 'specialized write';end if;
+ if public.bd_commercial_module_request(a,p,'Engenharia de Fragmentação','create',gen_random_uuid(),'{"test":"photo"}')->>'status' is distinct from 'created' then raise exception 'fragmentation write';end if;
+ if public.bd_commercial_module_request(a,p,'Rascunho de Engenharia','create',gen_random_uuid(),'{"test":"draft"}')->>'status' is distinct from 'created' then raise exception 'draft write';end if;
+ if public.bd_commercial_analysis_request(a,p,false)->>'status' is distinct from 'ok' then raise exception 'analysis permission';end if;
+ if public.bd_commercial_analysis_request(a,p,true)->>'status' is distinct from 'reserved' then raise exception 'analysis reservation';end if;
+ if public.bd_commercial_analysis_request(a,gen_random_uuid(),true)->>'status' is distinct from 'denied' then raise exception 'analysis project isolation';end if;
+
  perform set_config('request.jwt.claim.sub',md5('team-other')::uuid::text,true);
  if public.bd_commercial_team_request('redeem',p_code=>code)->>'status' is distinct from 'denied' then raise exception 'email boundary';end if;
  if public.bd_commercial_team_request('invite',b,'customer@example.test','member')->>'status' is distinct from 'denied' then raise exception 'professional quota';end if;
@@ -137,6 +145,7 @@ begin
  if j#>>'{memberships,0,role}' is distinct from 'portal' or j#>>'{memberships,0,usage}' is not null then raise exception 'portal classification %',j;end if;
  if public.bd_commercial_project_request(a,'list')->>'status' is distinct from 'denied' then raise exception 'portal leaked project list';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','list')->>'status' is distinct from 'denied' then raise exception 'portal leaked technical records';end if;
+ if public.bd_commercial_analysis_request(a,p,true)->>'status' is distinct from 'denied' then raise exception 'portal analysis quota';end if;
  j:=public.bd_commercial_portal_request(a,'projects');
  if jsonb_array_length(j->'projects')<>1 or j#>>'{projects,0,id}'<>p::text then raise exception 'portal project scope %',j;end if;
  if public.bd_commercial_portal_request(a,'list',q)->>'status' is distinct from 'denied' then raise exception 'portal private project';end if;
@@ -147,6 +156,7 @@ begin
  perform set_config('request.jwt.claim.sub',md5('team-member')::uuid::text,true);
  if public.bd_commercial_team_request('redeem',p_code=>teamcode)->>'status' is distinct from 'redeemed' then raise exception 'team redemption';end if;
  if public.bd_commercial_project_request(a,'list')->>'status' is distinct from 'ok' then raise exception 'team project access';end if;
+ if jsonb_array_length(public.bd_commercial_module_request(a,p,'Rascunho de Engenharia','list')->'records')<>0 then raise exception 'other member draft leaked';end if;
  if public.bd_commercial_portal_request(a,'list',p)->>'status' is distinct from 'denied' then raise exception 'member portal admin';end if;
  perform set_config('request.jwt.claim.sub',md5('team-owner')::uuid::text,true);
  if public.bd_commercial_portal_request(a,'revoke',p,d)->>'status' is distinct from 'revoked' then raise exception 'document revocation';end if;
