@@ -3,6 +3,7 @@ import {createServer} from "node:http";
 import {createReadStream,existsSync,statSync} from "node:fs";
 import {resolve,join,sep,extname} from "node:path";
 import assert from "node:assert/strict";
+import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
 
 // Exercise the actual static build without credentials, customer data or any
 // connection to backend services. The test uses only a synthetic storage key.
@@ -81,6 +82,28 @@ try{
   assert.equal(await cp.locator("#lab-content").isVisible(),false);
   assert.match(await cp.locator("#lab-unavailable").innerText(),/indisponível/);
   assert.equal(unexpectedRequests,0);
+  // Serve the allowlisted origin entirely from local build fixtures, with all
+  // external requests blocked. No real Supabase session, provider or checkout.
+  const lab=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+  let external=0;
+  await lab.route("**/*",async route=>{
+   const u=new URL(route.request().url());
+   if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){external++;return route.abort();}
+   const file=join(root,u.pathname);
+   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
+   return route.fulfill({path:file,contentType:types[extname(file)]||"application/octet-stream"});
+  });
+  const lp=await lab.newPage();
+  await lp.goto(PREVIEW_ORIGIN+"/homologacao-comercial.html",{waitUntil:"load"});
+  await lp.locator("#lab-content").waitFor();
+  assert.equal(await lp.locator(".plan").count(),3);
+  assert.equal(await lp.locator("#lab-auth-status").isVisible(),true);
+  await lp.locator('[data-plan="profissional"]').click();
+  assert.equal(await lp.locator("#checkout-controls").isVisible(),false);
+  assert.equal(await lp.locator("#admin-panel").isVisible(),false);
+  assert.equal(await lp.locator("#checkout-history").isVisible(),false);
+  assert.equal(external,0,"anonymous preview must not contact real services");
+  await lab.close();
  }
  await commercial.close();
  console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");

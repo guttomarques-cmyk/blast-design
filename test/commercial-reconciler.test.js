@@ -13,6 +13,7 @@ test("cron is disabled by default, denies active database and production provide
   assert.equal((await reconcileBatch({})).status,"disabled");
   assert.equal((await reconcileBatch({...env,BD_SANDBOX_RECONCILE_ENABLED:"0"})).status,"disabled");
   assert.equal((await reconcileBatch({...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"})).status,"disabled");
+  assert.equal((await reconcileBatch({...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"})).status,"disabled");
   assert.equal((await reconcileBatch({...env,ASAAS_API_URL:"https://api.asaas.com/v3"})).status,"disabled");
   assert.equal(worker.fetch().status,404);
  });

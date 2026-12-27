@@ -6,6 +6,7 @@ import { supabase } from "./supabase.js";
 const list=document.querySelector("#plan-list");
 const proposal=document.querySelector("#proposal");
 const admin=document.querySelector("#admin-panel");
+const authStatus=document.querySelector("#lab-auth-status");
 const check=document.querySelector("#test-connection");
 const status=document.querySelector("#connection-status");
 let period="monthly";
@@ -145,7 +146,7 @@ async function showAdmin(session){
   const epoch=++sessionEpoch;
   sessionUser=null;
   checkoutEnabled=false;createCheckout.disabled=true;
-  admin.hidden=true;
+  admin.hidden=true;authStatus.hidden=false;
   checkoutControls.hidden=true;checkoutHistory.hidden=true;checkoutList.replaceChildren();checkoutStatus.textContent="";historyStatus.textContent="";
   status.textContent="";
   if(!session?.user?.id||!session.access_token)return;
@@ -154,7 +155,7 @@ async function showAdmin(session){
   const {data,error}=await supabase.from("bd_profiles").select("role,active").eq("user_id",session.user.id).maybeSingle();
   if(epoch!==sessionEpoch||error||data?.role!=="admin"||data.active!==true)return;
   sessionUser=session.user.id;
-  admin.hidden=false;
+  admin.hidden=false;authStatus.hidden=true;
   checkoutControls.hidden=!eligible();checkoutHistory.hidden=!eligible();
   if(eligible())void refreshHistory();
 }

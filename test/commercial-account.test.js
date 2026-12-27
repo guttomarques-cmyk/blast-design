@@ -12,13 +12,16 @@ const account={tenantId:tenant,active:true,planId:"profissional",role:"owner",li
 const json=x=>Response.json(x);
 const withFetch=async(fn,run)=>{const old=globalThis.fetch;globalThis.fetch=fn;try{return await run();}finally{globalThis.fetch=old;}};
 test("quota endpoint denies official host, missing flag, original database and foreign POST origin",async()=>{
- await withFetch(()=>{throw Error("unexpected fetch");},async()=>{
+ let calls=0;
+ await withFetch(()=>{calls++;throw Error("unexpected fetch");},async()=>{
   assert.equal((await onRequestGet({request:get("https://blast-design-br.pages.dev"),env})).status,404);
   assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_ENTITLEMENTS_ENABLED:"0"}})).status,404);
   assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,503);
+  assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"}})).status,503);
   assert.equal((await onRequestPost({request:post({tenantId:tenant,id,action:"allocate_ai"},{...headers,origin:"https://example.org"}),env})).status,403);
   assert.equal((await onRequestGet({request:get(PREVIEW_ORIGIN,{}),env})).status,401);
  });
+ assert.equal(calls,0,"blocked configuration must not contact Auth or database");
 });
 test("JWT validated only against isolated Auth; RPC actor comes only from provider identity",async()=>{
  await withFetch(async(raw,opt)=>{

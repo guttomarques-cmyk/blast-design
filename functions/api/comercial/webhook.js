@@ -1,6 +1,7 @@
 import {SANDBOX_API,verifiedCheckout} from "./checkout.js";
 import {isSandboxOrigin} from "../../../src/commercial-sandbox-origin.js";
-const ACTIVE_PROJECT="biqsdwzdkxdyqkzvaalr";
+// Both existing application projects are live. Neither may host the shadow lifecycle.
+const ACTIVE_PROJECTS=new Set(["biqsdwzdkxdyqkzvaalr","mzoxzumlpdvekeqqihov"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const resource=(kind,id)=>typeof id==="string"&&(kind==="payment"?/^pay_[A-Za-z0-9_-]{1,100}$/:/^sub_[A-Za-z0-9_-]{1,100}$/).test(id);
 const events=new Set(["PAYMENT_CREATED","PAYMENT_UPDATED","PAYMENT_CONFIRMED","PAYMENT_RECEIVED","PAYMENT_OVERDUE","PAYMENT_DELETED","PAYMENT_RESTORED","PAYMENT_REFUNDED","PAYMENT_PARTIALLY_REFUNDED","PAYMENT_REFUND_IN_PROGRESS","PAYMENT_CHARGEBACK_REQUESTED","PAYMENT_CHARGEBACK_DISPUTE","PAYMENT_AWAITING_CHARGEBACK_REVERSAL","PAYMENT_RECEIVED_IN_CASH_UNDONE","PAYMENT_ANTICIPATED","PAYMENT_DUNNING_RECEIVED","PAYMENT_DUNNING_REQUESTED","SUBSCRIPTION_CREATED","SUBSCRIPTION_UPDATED","SUBSCRIPTION_INACTIVATED","SUBSCRIPTION_DELETED"]);
@@ -31,7 +32,7 @@ export function sandboxLifecycleSettings(env){
  if(env.BD_SANDBOX_LIFECYCLE_ENABLED!=="1")return null;
  const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim();
  const project=env.BD_SANDBOX_LIFECYCLE_PROJECT_REF?.trim();
- if(!/^[a-z0-9]{20}$/.test(project||"")||project===ACTIVE_PROJECT||ledger===env.BD_SANDBOX_LEDGER_SECRET?.trim())return null;
+ if(!/^[a-z0-9]{20}$/.test(project||"")||ACTIVE_PROJECTS.has(project)||ledger===env.BD_SANDBOX_LEDGER_SECRET?.trim())return null;
  if(env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API||!key||!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledger||""))return null;
  return {key,ledger,db:"https://"+project+".supabase.co/rest/v1/"};
 }

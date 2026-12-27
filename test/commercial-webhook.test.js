@@ -19,6 +19,7 @@ test("production, missing flag, wrong token, reused secret and oversized payload
   assert.equal((await onRequestPost({request:req("https://blast-design-br.pages.dev"),env})).status,404);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_ENABLED:"0"}})).status,404);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,404);
+  assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"}})).status,404);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_LIFECYCLE_DB_SECRET:env.BD_SANDBOX_LEDGER_SECRET}})).status,404);
   assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,"bad-token"),env})).status,403);
   assert.equal((await onRequestPost({request:req(),env:{...env,BD_SANDBOX_WEBHOOK_TOKEN:env.ASAAS_API_KEY}})).status,404);
