@@ -12,7 +12,7 @@ on:
       - 'supabase/commercial-sandbox-entitlements.sql'
       - 'supabase/test-commercial-sandbox-entitlements.sql'
       - 'supabase/commercial-production-preflight.sql'
-      - 'scripts/test-commercial-production-preflight.mjs'
+      - 'scripts/commercial-production-preflight-ci.mjs'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -55,4 +55,4 @@ jobs:
       - name: Validate read-only migration preflight against synthetic records
         env:
           PGPASSWORD: local-fixture-only
-        run: node scripts/test-commercial-production-preflight.mjs
+        run: node scripts/commercial-production-preflight-ci.mjs
