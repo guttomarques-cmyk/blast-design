@@ -17,7 +17,7 @@ const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,paymentList=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200,adminId=actor,legacyRows=[]}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,paymentList=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200,adminId=actor,legacyRows=[],subscriptionList=null,subscriptionPayments=null}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
@@ -56,7 +56,9 @@ function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=fal
     }
     return j(rows.filter(r=>r.owner_id===owner&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)&&(!u.searchParams.has("state")||["creating","ready","unknown"].includes(r.state))));
   }
-  if(u.pathname==="/v3/payments")return j(paymentList??{object:"list",data:payment?[payment]:[]});
+  if(u.pathname==="/v3/subscriptions")return j(typeof subscriptionList==="function"?subscriptionList(u):subscriptionList??{object:"list",hasMore:false,data:[]});
+  if(u.pathname==="/v3/payments"&&u.searchParams.has("subscription"))return j(typeof subscriptionPayments==="function"?subscriptionPayments(u):subscriptionPayments??{object:"list",hasMore:false,data:[]});
+  if(u.pathname==="/v3/payments")return j(paymentList??{object:"list",hasMore:false,data:payment?[payment]:[]});
   if(String(u)===SANDBOX_API+"/checkouts"&&imageFallback){
    return JSON.parse(options.body).items[0].imageBase64===""?j({id:checkoutId,link}):j({errors:[{code:"invalid_action",description:"Arquivo inválido: extensão não suportada."}]},400);
   }
@@ -303,4 +305,26 @@ test("expired uncertain isolated attempt is held for review, not silently recrea
  const again=await worker.fetch(req(),cfg);assert.equal(again.status,409);
  assert.equal((await again.json()).status,"attempt_review_required");assert.equal(m.provider().length,1);assert.equal(m.rows.length,1);
  assert.equal(m.rows[0].state,"ready");
+});
+
+test("isolated signed checkout observes paid unique subscription only via exact provider external reference",async t=>{
+ let reference,sub={id:"sub_test",status:"ACTIVE",deleted:false,billingType:"CREDIT_CARD",cycle:"MONTHLY",value:199.9};
+ const payment={id:"pay_test",subscription:"sub_test",value:199.9,status:"CONFIRMED",deleted:false};
+ const m=mock(t,{subscriptionList:u=>{reference=u.searchParams.get("externalReference");return {object:"list",hasMore:false,data:[{...sub,externalReference:reference}]};},subscriptionPayments:u=>{assert.equal(u.searchParams.get("subscription"),sub.id);return {object:"list",hasMore:false,data:[payment]};}});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const body=await(await worker.fetch(check,cfg)).json();
+ assert.equal(reference,"bd-sandbox-"+created.attempt.id);assert.equal(body.paymentConfirmed,true);assert.equal(body.accessGranted,false);assert.equal(m.rows[0].state,"ready");
+ payment.checkoutSession=other;assert.equal((await(await worker.fetch(check,cfg)).json()).paymentConfirmed,false);
+ delete payment.checkoutSession;sub.cycle="YEARLY";assert.equal((await(await worker.fetch(check,cfg)).json()).paymentConfirmed,false);
+});
+test("fallback refuses mismatching external reference and ambiguous subscription list",async t=>{
+ let list={object:"list",hasMore:false,data:[{id:"sub_test",externalReference:"other",status:"ACTIVE",deleted:false,billingType:"CREDIT_CARD",cycle:"MONTHLY",value:199.9}]};
+ const m=mock(t,{subscriptionList:list});
+ const created=await(await worker.fetch(req(),cfg)).json();
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ assert.equal((await(await worker.fetch(check,cfg)).json()).paymentConfirmed,false);
+ list.data[0].externalReference="bd-sandbox-"+created.attempt.id;list.data.push({...list.data[0],id:"sub_other"});
+ assert.equal((await(await worker.fetch(check,cfg)).json()).paymentConfirmed,false);
+ assert.equal(m.calls.filter(c=>c.url.includes("/v3/payments?subscription=")).length,0);
 });

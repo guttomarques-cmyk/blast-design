@@ -135,32 +135,54 @@ async function rowSummary(ctx,row){
   if(valid&&Date.parse(row.expires_at)<=Date.now())result.state="expired";
   return result;
 }
+// Conservative read-only correlation for recurring Checkout implementations that
+// do not attach checkoutSession to the generated payment. The provider must
+// independently return the unique external reference issued for this signed row.
+async function lookupPaymentList(ctx,path,params){
+  const response=await fetch(SANDBOX_API+path+"?"+new URLSearchParams(params),{method:"GET",headers:{accept:"application/json",access_token:ctx.key,"User-Agent":"BLAST-DESIGN-Sandbox"},redirect:"manual",signal:AbortSignal.timeout(8000)});
+  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error("provider");}
+  const list=await response.json();
+  if(list?.object!=="list"||!Array.isArray(list.data))throw Error("list");
+  return list;
+}
+const exactAmount=(p,row)=>typeof p.value==="number"&&Number.isFinite(p.value)&&Math.round(p.value*100)===row.amount_cents;
+const providerSubId=id=>typeof id==="string"&&/^sub_[A-Za-z0-9_-]{1,100}$/.test(id);
+const fullyPaid=p=>["CONFIRMED","RECEIVED"].includes(p.status)&&p.deleted!==true;
 async function observePayment(ctx,row){
   // A client-created or altered row cannot query arbitrary provider data.
   // Never reopen a reservation, create a payment or write to the ledger here.
   if(!await verifiedCheckout(ctx,row))return error(409,"unverified_attempt","Tentativa não validada para conciliação.");
-  const query=new URLSearchParams({checkoutSession:row.checkout_id,limit:"20",offset:"0"});
-  let response;
-  try{
-    response=await fetch(SANDBOX_API+"/payments?"+query,{method:"GET",headers:{accept:"application/json",access_token:ctx.key,"User-Agent":"BLAST-DESIGN-Sandbox"},redirect:"manual",signal:AbortSignal.timeout(8000)});
-  }catch{return error(503,"payment_unavailable","Não foi possível consultar a cobrança de teste.");}
-  if(!response.ok){
-    if(response.body)await response.body.cancel().catch(()=>{});
-    return error(502,"payment_unavailable","O Asaas não confirmou a consulta de cobranças. Confira a permissão PAYMENT:READ.");
-  }
-  const result=await response.json();
-  if(result?.object!=="list"||!Array.isArray(result.data))return error(502,"payment_unavailable","Resposta de pagamentos não reconhecida.");
-  if(result.hasMore===true)return json({status:"payment_not_confirmed",paymentConfirmed:false,message:"O Asaas retornou uma consulta incompleta. Nenhum pagamento foi confirmado."});
+  let result;
+  try{result=await lookupPaymentList(ctx,"/payments",{checkoutSession:row.checkout_id,limit:"20",offset:"0"});}
+  catch{return error(502,"payment_unavailable","O Asaas não confirmou a consulta de cobranças. Confira a permissão PAYMENT:READ.");}
+  if(result.hasMore!==false)return json({status:"payment_not_confirmed",paymentConfirmed:false,message:"O Asaas retornou uma consulta incompleta. Nenhum pagamento foi confirmado."});
   const linked=result.data.filter(p=>p&&p.checkoutSession===row.checkout_id);
-  const matches=linked.filter(p=>typeof p.subscription==="string"&&p.subscription.startsWith("sub_")&&typeof p.value==="number"&&Number.isFinite(p.value)&&Math.round(p.value*100)===row.amount_cents&&["CONFIRMED","RECEIVED"].includes(p.status));
-  // A positive observation is not a durable entitlement. Refunds/cancellation and subsequent renewals require webhooks.
-  // Mixed, duplicate or conflicting records are deliberately not considered a unique confirmation.
-  const confirmed=linked.length===1&&matches.length===1&&matches[0].deleted!==true;
-  const message=confirmed?"Cobrança recorrente de teste observada como paga no Asaas. Nenhum acesso liberado.":
+  const matches=linked.filter(p=>providerSubId(p.subscription)&&exactAmount(p,row)&&fullyPaid(p));
+  let confirmed=linked.length===1&&matches.length===1;
+  let message=confirmed?"Cobrança recorrente de teste observada como paga no Asaas. Nenhum acesso liberado.":
     linked.length===0?"Nenhuma cobrança foi localizada para este checkout no Asaas.":
     linked.length>1?"Mais de uma cobrança vinculada ao checkout. Conciliação manual necessária.":
     "Cobrança localizada, mas pagamento recorrente e valor ainda não foram confirmados.";
-  return json({status:confirmed?"payment_observed":"payment_not_confirmed",paymentConfirmed:confirmed,message});
+  // Do not broaden the lookup for a legacy row, an inconsistent list, or a
+  // conflicting checkout payment. The fallback is strictly read-only.
+  if(ctx.scope==="isolated"&&result.data.length===0){
+    try{
+      const reference="bd-sandbox-"+row.id;
+      const subList=await lookupPaymentList(ctx,"/subscriptions",{externalReference:reference,limit:"2",offset:"0"});
+      if(subList.hasMore!==false||subList.data.length>1){
+        message="Não foi possível vincular uma única assinatura pela referência externa.";
+      }else if(subList.data.length===1){
+        const s=subList.data[0],cycle=row.period==="annual"?"YEARLY":"MONTHLY";
+        if(s&&s.externalReference===reference&&providerSubId(s.id)&&s.status==="ACTIVE"&&s.deleted===false&&s.billingType==="CREDIT_CARD"&&s.cycle===cycle&&exactAmount(s,row)){
+          const payments=await lookupPaymentList(ctx,"/payments",{subscription:s.id,limit:"20",offset:"0"});
+          const p=payments.data[0];
+          confirmed=payments.hasMore===false&&payments.data.length===1&&p&&p.subscription===s.id&&typeof p.id==="string"&&/^pay_[A-Za-z0-9_-]{1,100}$/.test(p.id)&&(!p.checkoutSession||p.checkoutSession===row.checkout_id)&&(!p.externalReference||p.externalReference===reference)&&exactAmount(p,row)&&fullyPaid(p);
+          message=confirmed?"Cobrança recorrente de teste observada como paga pela referência externa da assinatura. Nenhum acesso liberado.":"Assinatura vinculada pela referência externa, mas cobrança única paga ainda não confirmada.";
+        }else message="Assinatura retornada sem vínculo inequívoco com a tentativa assinada.";
+      }
+    }catch{message="Não foi possível consultar a assinatura pela referência externa. Confira SUBSCRIPTION:READ; nenhum pagamento foi confirmado.";}
+  }
+  return json({status:confirmed?"payment_observed":"payment_not_confirmed",paymentConfirmed:!!confirmed,message});
 }
 async function getOpen(ctx){
   const result=await db(ctx,"GET",{state:openStates,order:"created_at.desc",limit:"1"});
