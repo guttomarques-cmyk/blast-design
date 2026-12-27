@@ -1,0 +1,236 @@
+// Commercial workspaces are deliberately online-only. They never use bdStorage,
+// legacy ownership keys, offline queues, or a global administrative workspace.
+import {bindPhotoPicker,appendPhotoAttachments} from "./photo-attachments.js";
+import {COST_FIELDS,summarizeCosts} from "./cost-record-summary.js";
+
+export const COMMERCIAL_MODULES=Object.freeze([
+ "Ficha do Projeto","Bancadas","Perfuração","Controle de Qualidade da Perfuração",
+ "Comparativo Planejado × Executado","Carregamento","Pós-Detonação",
+ "Sismografia","Gestão de Custos"
+]);
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isObject=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const limitText=(v,n=160)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
+const validRevision=n=>Number.isInteger(n)&&n>0;
+const statusError={
+ denied:"Acesso não autorizado ou cobertura financeira indisponível. Atualize sua sessão.",
+ invalid:"Dados inválidos ou arquivo acima do limite de 2 MB por registro.",
+ conflict:"O registro mudou em outra sessão. Recarregue antes de salvar.",
+ limit:"Limite de projetos ativos do plano atingido."
+};
+export const isPhoto=p=>isObject(p)&&typeof p.nome==="string"&&typeof p.data==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/i.test(p.data);
+export function decodeMemberships(value) {
+ if(!isObject(value)||value.operationalAccessGranted!==false||!Array.isArray(value.memberships))throw Error("Resposta de autorização inválida.");
+ if(value.status==="not_enrolled"||value.status==="existing_profile")return [];
+ if(value.status!=="account_only")throw Error("Conta comercial indisponível.");
+ const seen=new Set();
+ return value.memberships.map(m=>{
+  if(!isObject(m)||!UUID.test(m.accountId)||seen.has(m.accountId)||!["profissional","empresarial","corporativo"].includes(m.planId)||
+   !["owner","manager","member","viewer"].includes(m.role)||!["verified","pending","past_due","canceled","refunded","suspended","review_required"].includes(m.billingState))throw Error("Vínculo comercial inválido.");
+  seen.add(m.accountId);
+  const entry={accountId:m.accountId,planId:m.planId,role:m.role,billingState:m.billingState};
+  if(isObject(m.limits)&&isObject(m.usage)){
+   const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+   if(validCount(m.limits.seats)&&(m.limits.projects===null||validCount(m.limits.projects))&&validCount(m.limits.analyses)&&
+      ["seats","projects","analyses"].every(k=>validCount(m.usage[k]))){
+     entry.limits={seats:m.limits.seats,projects:m.limits.projects,analyses:m.limits.analyses};
+     entry.usage={seats:m.usage.seats,projects:m.usage.projects,analyses:m.usage.analyses};
+   }
+  }
+  return entry;
+ });
+}
+export function decodeProject(value) {
+ if(!isObject(value)||!UUID.test(value.projectId)||!limitText(value.title)||typeof value.archived!=="boolean"||!validRevision(value.revision))throw Error("Projeto inválido.");
+ return {projectId:value.projectId,title:value.title,archived:value.archived,revision:value.revision};
+}
+export function decodeRecord(value) {
+ if(!isObject(value)||!UUID.test(value.id)||!isObject(value.payload)||!validRevision(value.revision)||typeof value.createdAt!=="string")throw Error("Registro inválido.");
+ return {id:value.id,payload:value.payload,revision:value.revision,createdAt:value.createdAt};
+}
+function checkCursor(v){if(v!==null&&!UUID.test(v))throw Error("Paginação inválida.");return v;}
+export function createCommercialApi(client,assertCurrent) {
+ const call=async(name,args)=>{
+  assertCurrent();
+  const {data,error}=await client.rpc(name,args);
+  assertCurrent();
+  if(error)throw Error("Não foi possível confirmar a operação na nuvem. Nenhum sucesso foi presumido.");
+  if(!isObject(data)||typeof data.status!=="string")throw Error("Resposta do servidor inválida.");
+  if(statusError[data.status])throw Error(statusError[data.status]);
+  return data;
+ };
+ return {
+  async projects(account,after=null){
+   if(!UUID.test(account))throw Error("Conta inválida.");
+   const r=await call("bd_commercial_project_request",{p_account:account,p_action:"list",p_after:after,p_limit:50});
+   if(r.status!=="ok"||r.operationalAccessGranted!==false||!Array.isArray(r.projects)||typeof r.canWrite!=="boolean"||typeof r.canArchive!=="boolean")throw Error("Lista inválida.");
+   return {rows:r.projects.map(decodeProject),next:checkCursor(r.nextCursor),canWrite:r.canWrite,canArchive:r.canArchive};
+  },
+  async project(account,action,project,title=null,revision=null){
+   if(!UUID.test(account)||!UUID.test(project)||!["create","rename","archive"].includes(action))throw Error("Solicitação inválida.");
+   const r=await call("bd_commercial_project_request",{p_account:account,p_action:action,p_project:project,p_title:title,p_revision:revision});
+   if(!["created","renamed","archived","existing"].includes(r.status)||r.operationalAccessGranted!==false)throw Error("Alteração não confirmada.");
+   const item=decodeProject(r.project);if(item.projectId!==project)throw Error("Identificação do projeto não confere.");return item;
+  },
+  async records(account,project,module,after=null){
+   if(!UUID.test(account)||!UUID.test(project)||!COMMERCIAL_MODULES.includes(module))throw Error("Escopo inválido.");
+   const r=await call("bd_commercial_module_request",{p_account:account,p_project:project,p_module:module,p_action:"list",p_after:after,p_limit:5});
+   if(r.status!=="ok"||!Array.isArray(r.records)||typeof r.canWrite!=="boolean"||typeof r.canArchive!=="boolean")throw Error("Resposta de registros inválida.");
+   return {rows:r.records.map(decodeRecord),next:checkCursor(r.nextCursor),canWrite:r.canWrite,canArchive:r.canArchive};
+  },
+  async record(account,project,module,action,id,payload=null,revision=null){
+   if(!UUID.test(account)||!UUID.test(project)||!UUID.test(id)||!COMMERCIAL_MODULES.includes(module)||!["create","update","archive"].includes(action))throw Error("Escopo inválido.");
+   if(payload!==null&&(!isObject(payload)||new TextEncoder().encode(JSON.stringify(payload)).length>2*1024*1024))throw Error(statusError.invalid);
+   const r=await call("bd_commercial_module_request",{p_account:account,p_project:project,p_module:module,p_action:action,p_record:id,p_payload:payload,p_revision:revision});
+   if(!["created","existing","updated","archived"].includes(r.status))throw Error("Alteração não confirmada.");
+   const item=decodeRecord(r.record);if(item.id!==id)throw Error("Identificação do registro não confere.");return item;
+  }
+ };
+}
+const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
+const button=(text,fn,cls="app-btn secondary")=>{const b=el("button",text,cls);b.type="button";b.addEventListener("click",fn);return b;};
+const planLabel={profissional:"Profissional",empresarial:"Empresarial",corporativo:"Corporativo"};
+const roleLabel={owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor"};
+const billingLabel={verified:"Cobertura verificada",pending:"Pagamento pendente",past_due:"Pagamento em atraso",canceled:"Cancelado",refunded:"Estornado",suspended:"Suspenso",review_required:"Verificação necessária"};
+function printableValue(v){return typeof v==="string"||typeof v==="number"||typeof v==="boolean"?String(v):"";}
+function recordCard(item,fields) {
+ const card=el("article",undefined,"app-panel");
+ card.append(el("strong",new Date(item.createdAt).toLocaleString("pt-BR")+" · rev. "+item.revision));
+ const list=el("dl");
+ for(const [id,label] of fields){
+  const value=printableValue(item.payload[id]);
+  if(value.trim()){list.append(el("dt",label),el("dd",value));}
+ }
+ card.append(list);
+ if(Array.isArray(item.payload.fotos))for(const photo of item.payload.fotos.filter(isPhoto).slice(0,4)){
+  const fig=el("figure");const img=el("img");img.src=photo.data;img.alt="Fotografia do registro";img.style.cssText="max-width:100%;max-height:240px;object-fit:contain";fig.append(img,el("figcaption",photo.nome));card.append(fig);
+ }
+ return card;
+}
+export function mountCommercialWorkspace({host,client,actor,memberships,fields,renderFields,onLogout,isCurrent}) {
+ let disposed=false,version=0,busy=false;
+ let account=null,project=null,mode="accounts",moduleName=null;
+ let projectRows=[],projectNext=null,moduleRows=[],moduleNext=null,access={canWrite:false,canArchive:false};
+ let draftId=null,editItem=null,formDirty=false;
+ const assertCurrent=()=>{if(disposed||!host.isConnected||!isCurrent(actor)||!navigator.onLine)throw Error("A sessão mudou ou a conexão foi interrompida. Reconecte para acessar os dados comerciais.");};
+ const api=createCommercialApi(client,assertCurrent);
+ const check=(v)=>{assertCurrent();if(v!==version)throw Error("A tela mudou.");};
+ const status=el("p",undefined,"app-feedback");status.setAttribute("role","status");
+ const body=el("div",undefined,"app-page"); const head=el("div",undefined,"app-page-head");
+ host.className="app-page";host.style.cssText="max-width:1120px;margin:0 auto;padding:1rem;min-height:100vh";
+ const title=el("h1","BLAST DESIGN"); const info=el("p","Ambiente comercial · conexão obrigatória");
+ const left=el("div");left.append(title,info);
+ const logout=button("Sair",onLogout);
+ head.append(left,logout);host.replaceChildren(head,status,body);
+ function setStatus(msg){status.textContent=msg;}
+ function clearData(){projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
+ function clearView(){version++;clearData();body.replaceChildren();}
+ function confirmLeave(){return !formDirty||window.confirm("Há dados não confirmados no formulário. Sair sem salvar?");}
+ function offline(){clearView();mode="offline";setStatus("Sem internet. Os dados comerciais não são armazenados no aparelho. Reconecte para consultar ou salvar.");}
+ function online(){if(!disposed){showAccounts();setStatus("Conexão restabelecida. Escolha a conta novamente.");}}
+ window.addEventListener("offline",offline);window.addEventListener("online",online);
+ const safe=async(fn)=>{if(busy)return;busy=true;const v=version;try{await fn();}catch(e){if(v===version&&!disposed)setStatus(e.message||"Não foi possível concluir.");}finally{busy=false;}};
+ function showAccounts(){
+  clearView();account=null;project=null;moduleName=null;mode="accounts";
+  if(!navigator.onLine){offline();return;}
+  body.append(el("h2","Escolha sua conta comercial"));
+  for(const m of memberships){
+   const card=el("section",undefined,"app-panel");
+   card.append(el("h3",planLabel[m.planId]),el("p",roleLabel[m.role]+" · "+billingLabel[m.billingState]),el("small","Conta "+m.accountId.slice(0,8)));
+   if(m.limits&&m.usage)card.append(el("p","Cotas na entrada · Usuários: "+m.usage.seats+" / "+m.limits.seats+" · Projetos: "+m.usage.projects+" / "+(m.limits.projects??"ilimitados")+" · Análises reservadas: "+m.usage.analyses+" / "+m.limits.analyses));
+   card.append(button("Acessar projetos",()=>void openAccount(m),"app-btn"));body.append(card);
+  }
+ }
+ async function openAccount(m){
+  if(busy)return;clearView();account=m;project=null;mode="projects";setStatus("Consultando projetos…");
+  const v=version;await safe(async()=>{const r=await api.projects(m.accountId);check(v);projectRows=r.rows;projectNext=r.next;access=r;renderProjects();setStatus("Projetos consultados na nuvem.");});
+  if(v===version&&body.childElementCount===0)body.append(button("← Contas",showAccounts));
+ }
+ function renderProjects(){
+  body.replaceChildren(button("← Contas",()=>{if(!busy)showAccounts();}),el("h2","Projetos · "+planLabel[account.planId]));
+  if(access.canWrite){
+   const form=el("form",undefined,"app-panel");const input=el("input");input.required=true;input.maxLength=160;input.placeholder="Nome do projeto";input.setAttribute("aria-label","Nome do projeto");
+   const submit=el("button","Criar projeto","app-btn");submit.type="submit";form.append(input,submit);
+   let id=null;form.onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;id??=crypto.randomUUID();const a=account,desired=input.value.trim();void safe(async()=>{const saved=await api.project(a.accountId,"create",id,desired);projectRows=[...projectRows.filter(p=>p.projectId!==saved.projectId),saved];id=null;renderProjects();setStatus("Projeto criado e vaga confirmada.");});};body.append(form);
+  }else body.append(el("p","Somente consulta dos metadados. Alterações exigem cobertura verificada e permissão de edição."));
+  for(const p of projectRows){
+   const card=el("section",undefined,"app-panel");card.append(el("h3",p.title),el("p",p.archived?"Arquivado":"Ativo"),button("Abrir projeto",()=>openProject(p),"app-btn"));
+   if(access.canWrite&&!p.archived)card.append(button("Renomear",()=>{const value=window.prompt("Novo nome do projeto",p.title)?.trim();if(!value||value.length>160)return;void safe(async()=>{const saved=await api.project(account.accountId,"rename",p.projectId,value,p.revision);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);renderProjects();setStatus("Nome atualizado.");});}));
+   if(access.canArchive&&!p.archived)card.append(button("Arquivar",()=>{if(!window.confirm("Arquivar o projeto e liberar sua vaga? Os registros serão preservados."))return;void safe(async()=>{const saved=await api.project(account.accountId,"archive",p.projectId,null,p.revision);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);renderProjects();setStatus("Projeto arquivado.");});}));
+   body.append(card);
+  }
+  if(!projectRows.length)body.append(el("p","Nenhum projeto cadastrado."));
+  if(projectNext)body.append(button("Carregar mais projetos",()=>void safe(async()=>{const r=await api.projects(account.accountId,projectNext);projectRows.push(...r.rows);projectNext=r.next;access=r;renderProjects();})));
+ }
+ function openProject(p){
+  if(busy||!confirmLeave())return;clearView();project=p;mode="modules";moduleName=null;setStatus(p.archived?"Projeto arquivado. Consulta sujeita à cobertura vigente.":"Selecione um módulo. Os dados ficam na conta e no projeto indicados.");
+  body.append(button("← Projetos",()=>void openAccount(account)),el("h2",p.title));
+  const grid=el("div",undefined,"app-report-grid");
+  for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
+  body.append(grid);
+  body.append(el("p","Os módulos especializados, o Portal do Cliente e a execução offline ainda não estão disponibilizados neste ambiente comercial."));
+ }
+ async function openModule(name){
+  if(busy||!confirmLeave())return;const a=account,p=project;clearView();moduleName=name;mode="records";setStatus("Validando cobertura e permissões…");
+  const v=version;await safe(async()=>{const r=await api.records(a.accountId,p.projectId,name);check(v);moduleRows=r.rows;moduleNext=r.next;access=r;renderModule();setStatus("Dados consultados na nuvem.");});
+  if(v===version&&body.childElementCount===0)body.append(button("← Projeto",()=>openProject(p)));
+ }
+ function renderModule(){
+  const name=moduleName,sourceName=name==="Ficha do Projeto"?"Projetos":name,fs=fields[sourceName];body.replaceChildren(button("← Projeto",()=>openProject(project)),el("h2",name),el("p",project.title));
+  if(access.canWrite){
+   const form=el("form",undefined,"app-panel");const heading=el("h3",editItem?"Editar registro":"Novo registro");
+   const formFields=el("div");
+   // HTML is exclusively produced from the application's predefined field schema.
+   formFields.innerHTML=renderFields(sourceName,fs);
+   const actions=el("div",undefined,"app-actions");const submit=el("button","Salvar na nuvem","app-btn");submit.type="submit";
+   actions.append(submit,button("Cancelar edição",()=>{if(!busy&&confirmLeave()){editItem=null;draftId=null;formDirty=false;renderModule();}}));
+   form.append(heading,formFields,actions);body.append(form);
+   const photos=bindPhotoPicker(form.querySelector('[name="fotos"]'));
+   if(editItem)for(const [id] of fs){const input=form.elements.namedItem(id),value=printableValue(editItem.payload[id]);if(input&&id!=="fotos")input.value=value;}
+   form.addEventListener("input",()=>{formDirty=true;});form.addEventListener("change",()=>{formDirty=true;});
+   form.onsubmit=e=>{
+    e.preventDefault();if(busy)return;const a=account,p=project,n=moduleName,v=version,existing=editItem;
+    draftId??=crypto.randomUUID();const id=existing?.id||draftId;submit.disabled=true;
+    void safe(async()=>{
+     try{
+      const values=Object.fromEntries(new FormData(form).entries());delete values.fotos;
+      const payload={};for(const [field,,type] of fs)if(type!=="photos"&&typeof values[field]==="string")payload[field]=values[field];
+      const nextPhotos=await photos.photos();check(v);
+      if(nextPhotos.length||existing?.payload.fotos)payload.fotos=appendPhotoAttachments((existing?.payload.fotos||[]).filter(isPhoto),nextPhotos);
+      if(!Object.values(payload).some(x=>Array.isArray(x)?x.length:typeof x==="string"&&x.trim()))throw Error("Preencha os dados ou adicione uma fotografia.");
+      if(n==="Gestão de Custos"){
+       const totals=summarizeCosts(Object.fromEntries([...COST_FIELDS,"producaoToneladas"].map(k=>[k,payload[k]])));
+       if(totals.invalid.length)throw Error("Confira os valores de custos e produção.");
+       payload.custoTotalApurado=totals.total;payload.custoSubtotalInformado=totals.partial;payload.custoPorToneladaApurado=totals.perTon;
+      }
+      const saved=await api.record(a.accountId,p.projectId,n,existing?"update":"create",id,payload,existing?.revision||null);check(v);
+      moduleRows=[saved,...moduleRows.filter(x=>x.id!==saved.id)];draftId=null;editItem=null;formDirty=false;renderModule();setStatus("Registro confirmado na nuvem.");
+     }finally{if(form.isConnected)submit.disabled=false;}
+    });
+   };
+  }else body.append(el("p","Consulta somente. Não há permissão para editar."));
+  const heading=el("h3","Registros de "+name);body.append(heading);
+  if(!moduleRows.length)body.append(el("p","Nenhum registro."));
+  for(const item of moduleRows){
+   const card=recordCard(item,fs);
+   if(access.canWrite)card.append(button("Editar",()=>{if(!busy&&confirmLeave()){editItem=item;draftId=null;formDirty=false;renderModule();body.scrollIntoView();}}));
+   if(access.canArchive)card.append(button("Arquivar registro",()=>{if(!window.confirm("Arquivar este registro?"))return;void safe(async()=>{await api.record(account.accountId,project.projectId,moduleName,"archive",item.id,null,item.revision);moduleRows=moduleRows.filter(x=>x.id!==item.id);renderModule();setStatus("Registro arquivado.");});}));
+   body.append(card);
+  }
+  if(moduleNext)body.append(button("Carregar mais registros",()=>{if(!confirmLeave())return;void safe(async()=>{const r=await api.records(account.accountId,project.projectId,name,moduleNext);moduleRows.push(...r.rows.filter(x=>!moduleRows.some(y=>y.id===x.id)));moduleNext=r.next;access=r;formDirty=false;editItem=null;draftId=null;renderModule();});}));
+  if(moduleRows.length)body.append(button("Imprimir registros carregados / PDF",()=>printRecords(project.title,name,moduleRows,fs),"app-btn"));
+ }
+ function printRecords(projectTitle,name,items,fs){
+  try{assertCurrent();}catch(e){setStatus(e.message);return;}
+  const print=window.open("","_blank");
+  if(!print){setStatus("Permita a abertura do documento para imprimir.");return;}
+  // Only trusted markup and DOM text; no data interpolated into HTML or script.
+  const doc=print.document;doc.title="BLAST DESIGN · "+name;
+  const style=doc.createElement("style");style.textContent="body{font:14px Arial;margin:24px;color:#111}h1{font-size:22px}article{border-top:1px solid #aaa;padding:12px 0;break-inside:avoid}dt{font-weight:bold}dd{margin:0 0 8px}img{max-width:480px!important;max-height:280px!important}@media print{button{display:none}}";doc.head.append(style);
+  doc.body.append(doc.createTextNode("BLAST DESIGN · "+projectTitle),doc.adoptNode(el("h1",name)));
+  for(const item of items)doc.body.append(doc.adoptNode(recordCard(item,fs)));
+  const b=doc.createElement("button");b.textContent="Imprimir / salvar PDF";b.onclick=()=>print.print();doc.body.append(b);
+ }
+ showAccounts();
+ return ()=>{disposed=true;version++;clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
+}

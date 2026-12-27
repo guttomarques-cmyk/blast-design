@@ -78,6 +78,97 @@ try{
  assert.equal(unexpectedRequests,0);
  await commercial.close();
  console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");
+ // Commercial identity and project-scoped operational forms: synthetic Auth and API only.
+ const online=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+ const fixtureOrigin="https://biqsdwzdkxdyqkzvaalr.supabase.co";
+ const actor="33333333-3333-4333-8333-333333333333",accountId="10000000-0000-4000-8000-000000000001";
+ const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
+ const epoch=Math.floor(Date.now()/1000);
+ const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
+ let projectFixture=null,recordFixture=null,recordSaves=0;
+ const unexpected=[];
+ const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
+ await online.route("**/*",async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.origin===fixtureOrigin){
+   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
+   const respond=(body,status=200)=>route.fulfill({status,headers:cors,contentType:"application/json",body:JSON.stringify(body)});
+   if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureUser});
+   if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
+   if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers:cors});
+   if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId,planId:"profissional",role:"owner",billingState:"verified",limits:{seats:1,projects:10,analyses:20},usage:{seats:1,projects:0,analyses:0}}]});
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_project_request"&&req.method()==="POST"){
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);
+    if(p.p_action==="list")return respond({status:"ok",projects:projectFixture?[projectFixture]:[],nextCursor:null,canWrite:true,canArchive:true,operationalAccessGranted:false});
+    if(p.p_action==="create"){
+     projectFixture={projectId:p.p_project,title:p.p_title,archived:false,revision:1};
+     return respond({status:"created",project:projectFixture,operationalAccessGranted:false});
+    }
+   }
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_module_request"&&req.method()==="POST"){
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,projectFixture.projectId);assert.equal(p.p_module,"Sismografia");
+    if(p.p_action==="list")return respond({status:"ok",records:recordFixture?[recordFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
+    if(p.p_action==="create"||p.p_action==="update"){
+     assert.equal(p.p_payload.bancada,"Bancada fixture");
+     assert.equal(p.p_payload.fotos.length,1);
+     assert.match(p.p_payload.fotos[0].data,/^data:image\/jpeg;base64,/);
+     if(p.p_action==="update")assert.equal(p.p_revision,1);
+     recordSaves++;
+     recordFixture={id:p.p_record,payload:p.p_payload,revision:recordSaves,createdAt:"2026-01-01T00:00:00Z"};
+     return respond({status:p.p_action==="create"?"created":"updated",record:recordFixture});
+    }
+   }
+   unexpected.push(req.method()+" "+u.pathname);return route.abort();
+  }
+  if(req.resourceType()==="image"&&u.origin!==origin)return route.abort();
+  if(u.origin!==origin||u.pathname.startsWith("/api/")){unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();}
+  return route.continue();
+ });
+ const op=await online.newPage();await op.goto(origin,{waitUntil:"load"});
+ await op.locator("#bd-auth-form").waitFor();
+ await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+ await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+ await op.locator('#bd-auth-form button[type="submit"]').click();
+ const panel=op.locator("#bd-commercial-workspace");
+ await panel.getByText("Escolha sua conta comercial").waitFor();
+ assert.equal(await op.locator("#open-projects").isVisible(),false);
+ await panel.getByRole("button",{name:"Acessar projetos"}).click();
+ await panel.getByLabel("Nome do projeto").fill("Projeto online fixture");
+ await panel.getByRole("button",{name:"Criar projeto",exact:true}).click();
+ await panel.getByText("Projeto online fixture",{exact:true}).waitFor();
+ await panel.getByRole("button",{name:"Abrir projeto"}).click();
+ await panel.getByRole("button",{name:"Sismografia",exact:true}).click();
+ await panel.locator('input[name="bancada"]').waitFor();
+ await panel.locator('input[name="bancada"]').fill("Bancada fixture");
+ await panel.locator('input[name="ppv"]').fill("1.5");
+ const imageFixture=await op.evaluate(()=>{const c=document.createElement("canvas");c.width=128;c.height=96;const x=c.getContext("2d");x.fillStyle="#456";x.fillRect(0,0,128,96);return c.toDataURL("image/png").split(",")[1]});
+ await panel.locator('input[name="fotos"]').setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from(imageFixture,"base64")});
+ await panel.locator("[data-photo-list] img").waitFor();
+ await panel.getByRole("button",{name:"Salvar na nuvem",exact:true}).click();
+ await panel.getByText("Registro confirmado na nuvem.",{exact:true}).waitFor();
+ assert.equal(recordSaves,1);assert.equal(recordFixture.payload.ppv,"1.5");
+ await panel.getByRole("button",{name:"Editar",exact:true}).click();
+ await panel.locator('input[name="ppv"]').fill("2.0");
+ await panel.getByRole("button",{name:"Salvar na nuvem",exact:true}).click();
+ await op.waitForFunction(()=>document.querySelector("#bd-commercial-workspace")?.textContent.includes("rev. 2"));
+ assert.equal(recordSaves,2);assert.equal(recordFixture.payload.ppv,"2.0");assert.equal(recordFixture.payload.fotos.length,1);
+ const [commercialPDF]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Imprimir registros carregados / PDF"}).click()]);
+ await commercialPDF.getByText("Sismografia",{exact:true}).waitFor();
+ await commercialPDF.locator("figure img").waitFor();
+ assert.equal(await commercialPDF.locator("figure img").count(),1);
+ await commercialPDF.close();
+ await online.setOffline(true);
+ await panel.getByText("Sem internet.",{exact:false}).waitFor();
+ assert.equal(await panel.getByText("Bancada fixture",{exact:true}).count(),0);
+ await online.setOffline(false);
+ await panel.getByText("Escolha sua conta comercial").waitFor();
+ await panel.getByRole("button",{name:"Sair",exact:true}).click();
+ await op.locator("#bd-auth-form").waitFor();assert.equal(await panel.count(),0);
+ assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
+ await online.close();
+ console.log("Browser smoke: login comercial, projeto, registro, fotografia, edição, impressão, perda de conexão e logout sem APIs legadas aprovados.");
+
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
  // never connect to the real project, user accounts or client data.
  const demo=await browser.newContext({serviceWorkers:"allow",acceptDownloads:true,viewport:{width:412,height:915},isMobile:true,hasTouch:true});
@@ -184,3 +275,4 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+

@@ -34,6 +34,7 @@ import {recordSummary,recordPage} from "./record-list.js";
 import {COST_FIELDS,summarizeCosts,costRecordsCsv} from "./cost-record-summary.js";
 import {engineeringDraftKey,parseEngineeringDraft} from "./engineering-draft.js";
 import {bindPhotoPicker, appendPhotoAttachments} from "./photo-attachments.js";
+import {decodeMemberships,mountCommercialWorkspace} from "./commercial-online-workspace.js";
 import { OFFLINE_QUEUE_KEY, parseRecordList, persistOperationalChange, enqueuePendingOperation, updatePendingQueue, acknowledgeOperation, markOperationFailed, createQueueSynchronizer, mergeOperationalRecords } from "./record-integrity.js";
 
 const app = document.getElementById("app");
@@ -42,6 +43,9 @@ const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
 let interfaceIniciada = false;
 let workspaceAuthorized = false;
+let disposeCommercialWorkspace=null;
+let validatedLegacyAdmin=null;
+function closeCommercialWorkspace(){if(disposeCommercialWorkspace){disposeCommercialWorkspace();disposeCommercialWorkspace=null;}document.getElementById("bd-commercial-workspace")?.remove();}
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
 function falhaDeConexao(error){
@@ -54,7 +58,7 @@ async function enfileirarOperacao(operacao){
  atualizarStatusConexao();
 }
 async function enviarOperacao(item,ownerId){
- if(usuarioAtual?.id!==ownerId)throw new Error("Sessão alterada.");
+ if(usuarioAtual?.id!==ownerId||validatedLegacyAdmin!==ownerId)throw new Error("Sessão alterada.");
  let resposta;
  if(item.entity==="engineering-library"){
   resposta=item.action==="delete"
@@ -74,7 +78,7 @@ const executarSincronizacao=createQueueSynchronizer({
  send:enviarOperacao,isOnline:()=>navigator.onLine,currentOwner:()=>usuarioAtual?.id,isNetworkError:falhaDeConexao
 });
 async function sincronizarFilaOffline(){
- if(DEMO_MODE||!navigator.onLine||!usuarioAtual?.id)return;
+ if(DEMO_MODE||!navigator.onLine||!usuarioAtual?.id||validatedLegacyAdmin!==usuarioAtual.id)return;
  try{await executarSincronizacao(usuarioAtual.id);}
  catch(error){console.error("BLAST DESIGN: fila local preservada; não foi possível confirmar a sincronização.",error);}
  atualizarStatusConexao();
@@ -789,6 +793,8 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
+ validatedLegacyAdmin=null;
+ closeCommercialWorkspace();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
  if(app)app.replaceChildren();if(painel)painel.hidden=true;
  document.body.classList.remove("bd-client-only");
@@ -812,6 +818,7 @@ function adicionarControleSessao(){
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 function iniciarInterface(){
+ closeCommercialWorkspace();
  workspaceAuthorized=true;
  adicionarControleSessao();
  if(interfaceIniciada){atualizarStatusConexao();restoreWorkspace();return;}
@@ -857,6 +864,7 @@ function restoreWorkspace(){
  }
 
 function mostrarPortalCliente(){
+ closeCommercialWorkspace();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
  document.body.classList.add("bd-client-only");
  if(shell)shell.hidden=false;
@@ -865,6 +873,7 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
+ validatedLegacyAdmin=null;
  const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
  const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
  try{
@@ -879,9 +888,28 @@ async function validarAcessoDaConta(){
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
- if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
+ if(!profile){
+  if(!navigator.onLine)throw new Error("O acesso comercial requer internet.");
+  const {data,error}=await supabase.rpc("bd_commercial_my_account_status");
+  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
+  if(error)throw new Error("Não foi possível consultar o cadastro comercial.");
+  const memberships=decodeMemberships(data);
+  if(!memberships.length)throw new Error("Perfil não configurado. Solicite acesso ao administrador.");
+  closeCommercialWorkspace();workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
+  if(app)app.replaceChildren();if(painel)painel.hidden=true;if(shell)shell.hidden=true;
+  document.body.classList.remove("bd-client-only");
+  const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
+  const host=document.createElement("main");host.id="bd-commercial-workspace";document.body.append(host);
+  disposeCommercialWorkspace=mountCommercialWorkspace({host,client:supabase,actor:ownerAtValidation,memberships,
+   fields:CAMPOS,renderFields:renderCampos,isCurrent:actor=>usuarioAtual?.id===actor,
+   onLogout:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}
+  });
+  return;
+ }
+ if(!profile.active)throw new Error("Perfil desativado. Solicite acesso ao administrador.");
  if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");
+ validatedLegacyAdmin=ownerAtValidation;
  document.body.classList.remove("bd-client-only");
  await carregarRegistrosSupabase();
  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante o carregamento.");
@@ -898,3 +926,4 @@ async function iniciarAutenticado(){
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+
