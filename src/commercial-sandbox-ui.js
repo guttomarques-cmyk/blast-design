@@ -19,6 +19,8 @@ const checkoutStatus=document.querySelector("#checkout-status");
 const checkoutHistory=document.querySelector("#checkout-history");
 const checkoutList=document.querySelector("#checkout-history-list");
 const historyStatus=document.querySelector("#checkout-history-status");
+const legacyList=document.querySelector("#legacy-history-list");
+const legacyStatus=document.querySelector("#legacy-history-status");
 
 let checkoutBusy=false;
 let checkoutEnabled=false;
@@ -36,17 +38,17 @@ async function checkoutRequest(method,body,epoch,query=""){
   const response=await fetch("/api/comercial/checkout"+query,{method,headers:{authorization:"Bearer "+session.access_token,...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:"no-store",signal:AbortSignal.timeout(35000)});
   return {response,result:await response.json()};
 }
-function renderAttempts(attempts){
-  checkoutList.replaceChildren();
+function renderAttempts(attempts,scope,target){
+  target.replaceChildren();
   const states={creating:"Preparando",ready:"Checkout criado · pagamento não confirmado",unknown:"Resultado não confirmado",rejected:"Solicitação recusada",expired:"Prazo do checkout encerrado"};
-  if(!attempts.length){checkoutList.textContent="Nenhuma tentativa registrada.";return;}
+  if(!attempts.length){target.textContent="Nenhuma tentativa registrada.";return;}
   for(const item of attempts){
     const card=document.createElement("article");card.className="checkout-attempt";
     const name=document.createElement("strong");
     name.textContent=(PLANS.find(p=>p.id===item.planId)?.name||"Plano")+" · "+formatBRL(item.amountCents)+" / "+(item.period==="annual"?"ano":"mês");
     const detail=document.createElement("p");detail.textContent=states[item.state]||"Estado não confirmado";
     card.append(name,detail);
-    if(item.link&&safeCheckoutLink(item.link)){
+    if(scope==="isolated"&&item.link&&safeCheckoutLink(item.link)){
       const a=document.createElement("a");a.className="secondary";a.href=item.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Abrir checkout Sandbox";card.append(a);
     }
     if(item.reconcileAvailable===true){
@@ -54,30 +56,38 @@ function renderAttempts(attempts){
       verify.onclick=async()=>{
         const epoch=sessionEpoch;verify.disabled=true;detail.textContent="Consultando cobrança no Asaas…";
         try{
-          const {result}=await checkoutRequest("GET",null,epoch,"?reconcile="+encodeURIComponent(item.id));
+          const {result}=await checkoutRequest("GET",null,epoch,"?scope="+scope+"&reconcile="+encodeURIComponent(item.id));
           if(epoch===sessionEpoch)detail.textContent=result.message||"Pagamento não confirmado.";
         }catch{if(epoch===sessionEpoch)detail.textContent="Pagamento não confirmado. Tente mais tarde.";}
         finally{verify.disabled=false;}
       };card.append(verify);
     }
-    checkoutList.append(card);
+    target.append(card);
   }
 }
 async function refreshHistory(){
   if(!eligible())return;
   const epoch=sessionEpoch;
   checkoutEnabled=false;createCheckout.disabled=true;
-  historyStatus.textContent="Consultando minhas tentativas…";
-  try{
-    const {response,result}=await checkoutRequest("GET",null,epoch);
-    if(epoch!==sessionEpoch)return;
-    if(!response.ok||result.environment!=="sandbox"||!Array.isArray(result.attempts))throw Error("history");
-    renderAttempts(result.attempts);
-    checkoutEnabled=result.checkoutEnabled===true;
-    createCheckout.disabled=!checkoutEnabled||checkoutBusy;
-    const ledgerMessages={missing:"A variável BD_SANDBOX_LEDGER_SECRET não está disponível nesta implantação.",legacy_format:"A chave do histórico está no formato JWT antigo; use a chave secreta dedicada sb_secret_.",invalid_format:"A chave cadastrada não tem o formato sb_secret_.",rejected:"O Supabase recusou a credencial do histórico.",unavailable:"O Supabase não confirmou a consulta técnica da credencial.",verified:"Credencial do histórico autenticada no Supabase."};
-    historyStatus.textContent=checkoutEnabled?"":(ledgerMessages[result.ledgerSecretStatus]||"Segredo do histórico não confirmado.")+" Criação suspensa até aprovação técnica."
-  }catch{if(epoch===sessionEpoch)historyStatus.textContent="Não foi possível consultar o histórico. Tente atualizar.";}
+  historyStatus.textContent="Consultando banco de teste isolado…";
+  legacyStatus.textContent="Consultando histórico anterior…";
+  const refresh=async(scope,target,info)=>{
+    try{
+      const {response,result}=await checkoutRequest("GET",null,epoch,"?scope="+scope);
+      if(epoch!==sessionEpoch)return;
+      if(!response.ok||result.environment!=="sandbox"||result.scope!==scope||!Array.isArray(result.attempts)){
+        target.replaceChildren();
+        info.textContent=result.message||"Não foi possível consultar o histórico. Tente atualizar.";
+        return;
+      }
+      renderAttempts(result.attempts,scope,target);
+      if(scope==="legacy"){info.textContent="Somente consulta; novas tentativas não são gravadas aqui.";return;}
+      checkoutEnabled=result.checkoutEnabled===true;
+      createCheckout.disabled=!checkoutEnabled||checkoutBusy;
+      info.textContent=checkoutEnabled?"Banco isolado autenticado e pronto para testes.":"Criação de checkout de teste suspensa.";
+    }catch{if(epoch===sessionEpoch){target.replaceChildren();info.textContent="Não foi possível consultar o histórico. Tente atualizar.";}}
+  };
+  await Promise.all([refresh("isolated",checkoutList,historyStatus),refresh("legacy",legacyList,legacyStatus)]);
 }
 document.querySelector("#refresh-checkouts").onclick=refreshHistory;
 createCheckout.onclick=async()=>{
@@ -87,7 +97,7 @@ createCheckout.onclick=async()=>{
   checkoutBusy=true;createCheckout.disabled=true;
   checkoutStatus.textContent="Criando checkout no Asaas Sandbox…";
   try{
-    const {response,result}=await checkoutRequest("POST",{planId,period:requestedPeriod},epoch);
+    const {response,result}=await checkoutRequest("POST",{planId,period:requestedPeriod},epoch,"?scope=isolated");
     if(epoch!==sessionEpoch)return;
     if(result.environment!=="sandbox")throw Error("environment");
     checkoutStatus.textContent=result.message||"Resultado não confirmado. Atualize o histórico.";
@@ -147,7 +157,7 @@ async function showAdmin(session){
   sessionUser=null;
   checkoutEnabled=false;createCheckout.disabled=true;
   admin.hidden=true;authStatus.hidden=false;
-  checkoutControls.hidden=true;checkoutHistory.hidden=true;checkoutList.replaceChildren();checkoutStatus.textContent="";historyStatus.textContent="";
+  checkoutControls.hidden=true;checkoutHistory.hidden=true;checkoutList.replaceChildren();legacyList.replaceChildren();checkoutStatus.textContent="";historyStatus.textContent="";legacyStatus.textContent="";
   status.textContent="";
   if(!session?.user?.id||!session.access_token)return;
   // Presentation only. The API independently checks the live session and admin role.

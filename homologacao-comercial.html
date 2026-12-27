@@ -49,11 +49,16 @@
       <p id="connection-status" role="status" aria-live="polite"></p>
     </section>
     <section class="admin" id="checkout-history" hidden>
-      <h2>Minhas tentativas de contratação (Sandbox)</h2>
-      <p>Somente testes vinculados à tua conta. Nenhuma tentativa ou retorno do checkout confirma pagamento ou libera acesso.</p>
+      <h2>Checkouts do banco isolado (Sandbox)</h2>
+      <p>Somente testes da identidade de homologação autorizada. Nenhuma tentativa ou retorno do checkout confirma pagamento ou libera acesso.</p>
       <button type="button" class="secondary" id="refresh-checkouts">Atualizar histórico</button>
       <p id="checkout-history-status" role="status"></p>
       <div id="checkout-history-list"></div>
+      <details>
+        <summary>Histórico anterior · somente consulta</summary>
+        <p id="legacy-history-status" role="status"></p>
+        <div id="legacy-history-list"></div>
+      </details>
     </section>
     <footer>BLAST DESIGN · Os planos nesta página são propostas, não ofertas disponíveis para contratação.</footer>
     </div>

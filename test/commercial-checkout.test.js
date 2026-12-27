@@ -1,33 +1,41 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHmac,hkdfSync} from "node:crypto";
+import {LIFECYCLE_PROJECT_REF} from "../src/commercial-sandbox-origin.js";
 import worker from "../worker.js";
 import {PREVIEW_ORIGIN,SANDBOX_API,checkoutPayload,validSandboxLink,checkoutLinkFromResponse} from "../functions/api/comercial/checkout.js";
 import {quotePlan} from "../src/commercial-plans.js";
 const owner="11111111-1111-4111-8111-111111111111";
+const actor="44444444-4444-4444-8444-444444444444";
 const other="22222222-2222-4222-8222-222222222222";
 const checkoutId="33333333-3333-4333-8333-333333333333";
 const link="https://sandbox.asaas.com/checkoutSession/show/"+checkoutId;
 const ledgerFixture="sb_secret_fixture_only";
-const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API,BD_SANDBOX_LEDGER_SECRET:ledgerFixture,BD_SANDBOX_CHECKOUT_ENABLED:"1"};
+const cfg={ASAAS_API_KEY:"test-secret",ASAAS_API_URL:SANDBOX_API,BD_SANDBOX_LEDGER_SECRET:"sb_secret_legacy_fixture",BD_SANDBOX_CHECKOUT_ENABLED:"1",BD_SANDBOX_ISOLATED_CHECKOUT_ENABLED:"1",BD_SANDBOX_LIFECYCLE_PROJECT_REF:LIFECYCLE_PROJECT_REF,BD_SANDBOX_LIFECYCLE_DB_SECRET:ledgerFixture,BD_SANDBOX_CHECKOUT_ACTOR_ID:actor,BD_SANDBOX_CHECKOUT_OWNER_ID:owner};
 const j=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
-const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((opts.origin??PREVIEW_ORIGIN)+"/api/comercial/checkout",{
+const req=(body={planId:"profissional",period:"monthly"},opts={})=>new Request((opts.origin??PREVIEW_ORIGIN)+"/api/comercial/checkout"+(opts.scope===null?"":"?scope="+(opts.scope??"isolated")),{
  method:opts.method??"POST",headers:{authorization:opts.noAuth?"":"Bearer fixture",origin:opts.headerOrigin??PREVIEW_ORIGIN,"content-type":"application/json"},
  ...(opts.method==="GET"?{}:{body:JSON.stringify(body)})
 });
-function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,paymentList=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200}={}){
+function mock(t,{role="admin",active=true,upstreamStatus=200,url=link,dbFail=false,payment=null,paymentList=null,checkoutResponse=null,providerError={private:"test-secret"},imageFallback=false,ledgerProbeStatus=200,adminId=actor,legacyRows=[]}={}){
  const calls=[],rows=[];
  t.mock.method(globalThis,"fetch",async (input,options)=>{
   const u=new URL(input);calls.push({url:String(u),options});
-  if(u.pathname==="/auth/v1/user")return j({id:owner});
+  if(u.pathname==="/auth/v1/user"){assert.equal(u.hostname,"biqsdwzdkxdyqkzvaalr.supabase.co");return j({id:adminId});}
   if(u.pathname.endsWith("/bd_profiles"))return j([{role,active}]);
   if(u.pathname.endsWith("/bd_commercial_sandbox_checkouts")){
+    if(u.hostname==="biqsdwzdkxdyqkzvaalr.supabase.co"){
+      assert.equal(options.method,"GET");assert.equal(options.headers.authorization,"Bearer fixture");assert.notEqual(options.headers.apikey,ledgerFixture);assert.equal(u.searchParams.get("owner_id"),"eq."+adminId);
+      return j(legacyRows.filter(r=>r.owner_id===adminId&&(!u.searchParams.has("id")||u.searchParams.get("id")==="eq."+r.id)));
+    }
+    assert.equal(u.hostname,LIFECYCLE_PROJECT_REF+".supabase.co");
     if(options.method==="HEAD"){
       assert.equal(options.headers.apikey,ledgerFixture);assert.equal(options.headers.authorization,undefined);assert.equal(u.searchParams.get("select"),"id");assert.equal(u.searchParams.get("limit"),"0");assert.equal(u.searchParams.get("owner_id"),"eq."+owner);
       return new Response(null,{status:dbFail?503:ledgerProbeStatus});
     }
     if(options.method==="GET"){
-      assert.equal(options.headers.authorization,"Bearer fixture");
-      assert.notEqual(options.headers.apikey,ledgerFixture);
+      assert.equal(options.headers.authorization,undefined);
+      assert.equal(options.headers.apikey,ledgerFixture);
       assert.equal(u.searchParams.get("owner_id"),"eq."+owner);
     }else{
       assert.equal(options.headers.apikey,ledgerFixture);
@@ -130,7 +138,7 @@ test("invalid provider ID holds attempt and prevents duplicate creation",async t
 test("payment observation requires signed owner-bound attempt, matched checkout, amount and confirmed recurring payment; no access",async t=>{
  const m=mock(t,{payment:{checkoutSession:checkoutId,subscription:"sub_fixture",value:199.9,status:"RECEIVED",customer:"private-fixture"}});
  const created=await(await worker.fetch(req(),cfg)).json();
- const check=id=>new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+id,{headers:{authorization:"Bearer fixture"}});
+ const check=id=>new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+id,{headers:{authorization:"Bearer fixture"}});
  const verified=await(await worker.fetch(check(created.attempt.id),cfg)).json();
  assert.equal(verified.status,"payment_observed");assert.equal(verified.paymentConfirmed,true);assert.equal(verified.accessGranted,false);assert(!JSON.stringify(verified).includes("private-fixture"));
  const foreign=await worker.fetch(check(other),cfg);assert.equal(foreign.status,404);
@@ -140,7 +148,7 @@ test("payment observation requires signed owner-bound attempt, matched checkout,
 test("paid callback, wrong amount or unconfirmed status cannot grant or claim payment",async t=>{
  const m=mock(t,{payment:{checkoutSession:checkoutId,subscription:"sub_fixture",value:1,status:"RECEIVED"}});
  const created=await(await worker.fetch(req(),cfg)).json();
- const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
  const result=await(await worker.fetch(check,cfg)).json();
  assert.equal(result.paymentConfirmed,false);assert.equal(result.accessGranted,false);assert.equal(result.status,"payment_not_confirmed");
 });
@@ -184,25 +192,25 @@ test("uses the provider ID for the fixed Sandbox URL and rejects invalid IDs, re
 test("server ledger secret required before a new checkout; read-only history still available",async t=>{
  const m=mock(t);
  for(const secret of [undefined,"","test-secret","sb_publishable_fixture","Bearer sb_secret_fixture_only"]){
-  const result=await worker.fetch(req(),{...cfg,BD_SANDBOX_LEDGER_SECRET:secret});
+  const result=await worker.fetch(req(),{...cfg,BD_SANDBOX_LIFECYCLE_DB_SECRET:secret});
   assert.equal(result.status,503);assert.equal((await result.json()).status,"ledger_unavailable");
  }
  assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
- assert.equal((await worker.fetch(req(null,{method:"GET"}),{...cfg,BD_SANDBOX_LEDGER_SECRET:undefined})).status,200);
+ assert.equal((await worker.fetch(req(null,{method:"GET",scope:"legacy"}),{...cfg,BD_SANDBOX_LIFECYCLE_DB_SECRET:undefined})).status,200);
 });
-test("server key is confined to ledger writes and never returned or forwarded",async t=>{
+test("server key is confined to isolated ledger requests and never returned or forwarded",async t=>{
  const m=mock(t);
  const result=await worker.fetch(req(),cfg);
  assert.equal(result.status,201);
  assert(!JSON.stringify(await result.json()).includes(ledgerFixture));
  for(const c of m.calls){
-   if(c.url.includes("/bd_commercial_sandbox_checkouts")&&c.options.method!=="GET")assert.equal(c.options.headers.apikey,ledgerFixture);
+   if(c.url.includes(LIFECYCLE_PROJECT_REF+".supabase.co/rest/v1/bd_commercial_sandbox_checkouts")){assert.equal(c.options.headers.apikey,ledgerFixture);assert.equal(c.options.headers.authorization,undefined);}
    else assert(!JSON.stringify(c.options.headers).includes(ledgerFixture));
  }
 });
 
  test("checkout paused by default, no write or provider call; read-only history remains available",async t=>{
- const m=mock(t);const env={...cfg,BD_SANDBOX_CHECKOUT_ENABLED:undefined};
+ const m=mock(t);const env={...cfg,BD_SANDBOX_ISOLATED_CHECKOUT_ENABLED:undefined};
  const response=await worker.fetch(req(),env);assert.equal(response.status,503);assert.equal((await response.json()).status,"checkout_paused");assert.equal(m.provider().length,0);assert.equal(m.rows.length,0);
  const history=await(await worker.fetch(req(null,{method:"GET"}),env)).json();assert.equal(history.checkoutEnabled,false);assert.equal(history.ledgerSecretConfigured,true);
  });
@@ -210,7 +218,7 @@ test("server key is confined to ledger writes and never returned or forwarded",a
  test("read-only server credential diagnostic distinguishes missing, legacy, malformed, rejected and accepted without provider or mutations",async t=>{
  const m=mock(t,{ledgerProbeStatus:403});
  for(const [key,status] of [[undefined,"missing"],["eyJfixture","legacy_format"],["wrong_fixture","invalid_format"],[ledgerFixture,"rejected"]]){
-   const r=await(await worker.fetch(req(null,{method:"GET"}),{...cfg,BD_SANDBOX_LEDGER_SECRET:key})).json();assert.equal(r.ledgerSecretStatus,status);assert.equal(r.checkoutEnabled,false);assert(!JSON.stringify(r).includes(ledgerFixture));
+   const r=await(await worker.fetch(req(null,{method:"GET"}),{...cfg,BD_SANDBOX_LIFECYCLE_DB_SECRET:key})).json();assert.equal(r.ledgerSecretStatus,status);assert.equal(r.checkoutEnabled,false);assert(!JSON.stringify(r).includes(ledgerFixture));
  }
  const result=await worker.fetch(req(),cfg);assert.equal(result.status,503);assert.equal(m.rows.length,0);assert.equal(m.provider().length,0);
  });
@@ -225,13 +233,13 @@ test("expired signed checkout can be reconciled without reopening or creating an
  assert.equal(history.attempts[0].reconcileAvailable,true);
  assert.equal(history.attempts[0].link,undefined);
  const before=m.calls.length;
- const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
  const observed=await(await worker.fetch(check,cfg)).json();
  assert.equal(observed.paymentConfirmed,true);
  assert.equal(observed.accessGranted,false);
  assert.equal(row.state,"expired");
  assert.equal(m.provider().length,1);
- assert(m.calls.slice(before).every(c=>c.options.method==="GET"||c.options.method===undefined));
+ assert(m.calls.slice(before).every(c=>["GET","HEAD",undefined].includes(c.options.method)));
  row.proof="tampered";
  const changed=await worker.fetch(check,cfg);assert.equal(changed.status,409);
  const historyAfter=await(await worker.fetch(req(null,{method:"GET"}),cfg)).json();
@@ -243,7 +251,7 @@ test("historical payment observations fail closed when the provider list is inco
  const list={object:"list",data:[paid],hasMore:true};
  const m=mock(t,{paymentList:list});
  const created=await(await worker.fetch(req(),cfg)).json();
- const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=isolated&reconcile="+created.attempt.id,{headers:{authorization:"Bearer fixture"}});
  const incomplete=await(await worker.fetch(check,cfg)).json();
  assert.equal(incomplete.paymentConfirmed,false);assert.equal(incomplete.accessGranted,false);
  list.hasMore=false;list.data.push({...paid,status:"REFUNDED"});
@@ -252,4 +260,47 @@ test("historical payment observations fail closed when the provider list is inco
  list.data=[];const absent=await(await worker.fetch(check,cfg)).json();
  assert.equal(absent.paymentConfirmed,false);assert.match(absent.message,/Nenhuma cobrança/);
  assert.equal(m.provider().length,1);
+});
+
+test("legacy scope and clients with stale URLs cannot write even with flags enabled",async t=>{
+ const m=mock(t);for(const scope of [null,"legacy","foreign"]){
+  const r=await worker.fetch(req(undefined,{scope}),cfg);assert([400,403].includes(r.status));
+ }
+ assert.equal(m.calls.length,0);assert.equal(m.provider().length,0);
+ const legacy=await(await worker.fetch(req(null,{method:"GET",scope:"legacy"}),cfg)).json();
+ assert.equal(legacy.scope,"legacy");assert.equal(legacy.checkoutEnabled,false);assert.equal(legacy.ledgerSecretStatus,"read_only");
+ assert(m.calls.every(c=>!c.url.includes(LIFECYCLE_PROJECT_REF)&&c.options.method!=="POST"&&c.options.method!=="PATCH"));
+});
+test("isolated checkout requires pinned project, distinct fixture identity and authorized live administrator",async t=>{
+ const m=mock(t);
+ for(const env of [
+  {...cfg,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"},
+  {...cfg,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"foreignprojectfixture"},
+  {...cfg,BD_SANDBOX_CHECKOUT_OWNER_ID:actor},
+  {...cfg,BD_SANDBOX_CHECKOUT_ACTOR_ID:other},
+  {...cfg,BD_SANDBOX_LIFECYCLE_DB_SECRET:cfg.BD_SANDBOX_LEDGER_SECRET}
+ ]){
+  assert([403,503].includes((await worker.fetch(req(),env)).status));
+  assert([403,503].includes((await worker.fetch(req(null,{method:"GET"}),env)).status));
+ }
+ assert.equal(m.provider().length,0);assert.equal(m.rows.length,0);
+ assert(m.calls.every(c=>!c.url.includes("/bd_commercial_sandbox_checkouts")));
+});
+test("valid historical signature permits consultation only; the old checkout link is never exposed",async t=>{
+ const row={id:other,owner_id:actor,plan_id:"profissional",period:"monthly",amount_cents:19990,state:"ready",checkout_id:checkoutId,checkout_link:link,created_at:new Date().toISOString(),expires_at:new Date(Date.now()+3900000).toISOString()};
+ const derived=hkdfSync("sha256","test-secret","BLAST-DESIGN:ASAAS:SANDBOX","checkout-record-v1",32);
+ row.proof=createHmac("sha256",derived).update(JSON.stringify([row.owner_id,row.id,row.plan_id,row.period,row.amount_cents,row.checkout_id,row.checkout_link])).digest("hex");
+ const m=mock(t,{legacyRows:[row]});
+ const h=await(await worker.fetch(req(null,{method:"GET",scope:"legacy"}),cfg)).json();
+ assert.equal(h.attempts.length,1);assert.equal(h.attempts[0].reconcileAvailable,true);assert.equal(h.attempts[0].link,undefined);
+ const check=new Request(PREVIEW_ORIGIN+"/api/comercial/checkout?scope=legacy&reconcile="+row.id,{headers:{authorization:"Bearer fixture"}});
+ assert.equal((await worker.fetch(check,cfg)).status,200);assert.equal(m.provider().length,0);
+ assert(m.calls.filter(x=>x.url.includes("bd_commercial_sandbox_checkouts")).every(x=>x.options.method==="GET"&&!x.url.includes(LIFECYCLE_PROJECT_REF)));
+});
+test("expired uncertain isolated attempt is held for review, not silently recreated",async t=>{
+ const m=mock(t);assert.equal((await worker.fetch(req(),cfg)).status,201);
+ m.rows[0].expires_at=new Date(Date.now()-1000).toISOString();
+ const again=await worker.fetch(req(),cfg);assert.equal(again.status,409);
+ assert.equal((await again.json()).status,"attempt_review_required");assert.equal(m.provider().length,1);assert.equal(m.rows.length,1);
+ assert.equal(m.rows[0].state,"ready");
 });

@@ -36,3 +36,9 @@ Operações simuladas: `GET ?tenant=UUID`, `POST {tenantId,id,action}`, ações 
 - Cancelamento/atraso: oferecer consulta de situação e suporte à recuperação; decidir a política sobre leitura/exportação de dados próprios, sem apagar registros. Migrar e validar dados por empresa antes de impor bloqueios no aplicativo real.
 - Validar regressões de todos os módulos e acesso cruzado, incluindo chamadas diretas pela API, portal e offline, além de conciliação de pagamento positivo real no Sandbox. Manter flags de cobrança e de autorização operacional desativadas até a conclusão.
 
+
+## Checkout end-to-end no banco isolado — 27/12/2026
+
+O endpoint `/api/comercial/checkout` exige `scope=isolated` para POST; o histórico legado (`scope=legacy` ou sem parâmetro) fica estritamente GET com RLS e nunca retorna link ativo. Nenhuma nova reserva é gravada no projeto BR. A rota isolada verifica o administrador ativo no Auth operacional e uma lista de permissão de um único UUID (`BD_SANDBOX_CHECKOUT_ACTOR_ID`), além de usar um UUID sintético de Auth exclusivamente no banco isolado (`BD_SANDBOX_CHECKOUT_OWNER_ID`). Os UUIDs de configuração não são enviados ao cliente; nenhum JWT operacional é enviado ao banco de testes. O projeto é fixado no código; apenas a chave dedicada do ciclo comercial pode acessar o ledger isolado, com filtro de proprietário em toda consulta, e a chave não acompanha requisições Asaas.
+
+Configurar os dois UUIDs e `BD_SANDBOX_ISOLATED_CHECKOUT_ENABLED=1` apenas na prévia autorizada depois da validação técnica; `BD_SANDBOX_CHECKOUT_ENABLED=1` também é necessário. Não usar identidade ou cartão reais no Sandbox; não criar cobrança de produção. Se uma reserva ficar incerta ou o prazo acabar, não reabrir automaticamente: consultar o Asaas e revisar o estado antes de qualquer repetição. O webhook e o reconciliador continuam sujeitos a flags independentes e validação externa; pagamento observado não concede acesso operacional.

@@ -1,9 +1,6 @@
 import {SANDBOX_API,verifiedCheckout} from "./checkout.js";
-import {isSandboxOrigin} from "../../../src/commercial-sandbox-origin.js";
-// Owner-approved isolated project; independently audited with no operational tables,
-// users, files or preexisting subscription data. The BR operational database and
-// every unreviewed project are blocked, even if a secret/config is supplied.
-export const LIFECYCLE_PROJECT_REF="mzoxzumlpdvekeqqihov";
+import {isSandboxOrigin,LIFECYCLE_PROJECT_REF} from "../../../src/commercial-sandbox-origin.js";
+export {LIFECYCLE_PROJECT_REF};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const resource=(kind,id)=>typeof id==="string"&&(kind==="payment"?/^pay_[A-Za-z0-9_-]{1,100}$/:/^sub_[A-Za-z0-9_-]{1,100}$/).test(id);
 const events=new Set(["PAYMENT_CREATED","PAYMENT_UPDATED","PAYMENT_CONFIRMED","PAYMENT_RECEIVED","PAYMENT_OVERDUE","PAYMENT_DELETED","PAYMENT_RESTORED","PAYMENT_REFUNDED","PAYMENT_PARTIALLY_REFUNDED","PAYMENT_REFUND_IN_PROGRESS","PAYMENT_CHARGEBACK_REQUESTED","PAYMENT_CHARGEBACK_DISPUTE","PAYMENT_AWAITING_CHARGEBACK_REVERSAL","PAYMENT_RECEIVED_IN_CASH_UNDONE","PAYMENT_ANTICIPATED","PAYMENT_DUNNING_RECEIVED","PAYMENT_DUNNING_REQUESTED","SUBSCRIPTION_CREATED","SUBSCRIPTION_UPDATED","SUBSCRIPTION_INACTIVATED","SUBSCRIPTION_DELETED"]);
