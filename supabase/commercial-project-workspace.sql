@@ -24,7 +24,7 @@ revoke all on bd_commercial_private.projects from public,anon,authenticated,serv
 -- plan. Prior analysis usage remains historical; no new reservations are allowed
 -- once that month's new limit is reached.
 create or replace function public.bd_commercial_check_plan_change()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare seat_cap integer; project_cap integer;
 begin
  if new.plan_id=old.plan_id then return new;end if;
@@ -36,7 +36,7 @@ begin
   raise exception 'archive active projects before changing plan' using errcode='23514';
  end if;
  return new;
-end $;
+end $$;
 revoke all on function public.bd_commercial_check_plan_change() from public,anon,authenticated,service_role;
 
 -- Every request derives the actor from the authenticated session. The account is

@@ -90,12 +90,12 @@ begin
 end $$;
 reset role;
 set local role service_role;
-do $ begin
+do $$ begin
  begin
   update public.bd_commercial_accounts set plan_id='profissional' where id='30000000-0000-4000-8000-000000000005';
   raise exception 'downgrade allowed excess active projects';
  exception when check_violation then null;end;
-end $;
+end $$;
 update public.bd_commercial_accounts set billing_status='past_due' where id='30000000-0000-4000-8000-000000000001';
 update public.bd_commercial_account_members set active=false where account_id='30000000-0000-4000-8000-000000000002' and user_id=md5('workspace-user-5')::uuid;
 reset role;
