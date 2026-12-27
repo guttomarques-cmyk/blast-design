@@ -104,6 +104,57 @@ try{
   assert.equal(await lp.locator("#checkout-history").isVisible(),false);
   assert.equal(external,0,"anonymous preview must not contact real services");
   await lab.close();
+  // Exercise the actual login-to-account entry with a synthetic Auth session.
+  // All requests, including the pinned official Auth origin, are intercepted;
+  // this test never logs into the real project or enables its commercial flag.
+  if(process.env.VITE_BD_COMMERCIAL_ACCOUNT_PREVIEW==="1"){
+   const account=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+   const fixtureOrigin="https://biqsdwzdkxdyqkzvaalr.supabase.co";
+   const actor="33333333-3333-4333-8333-333333333333";
+   const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
+   const epoch=Math.floor(Date.now()/1000);
+   const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
+   let statusCalls=0,unexpected=0;
+   const headers={"access-control-allow-origin":PREVIEW_ORIGIN,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
+   await account.route("**/*",async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin===fixtureOrigin){
+     if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+     const respond=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
+     if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureUser});
+     if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
+     if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers});
+     if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
+     if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST"){
+      statusCalls++;assert.deepEqual(req.postDataJSON()??{},{});
+      return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified"}]});
+     }
+     unexpected++;return route.abort();
+    }
+    if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){unexpected++;return route.abort();}
+    const file=join(root,u.pathname==="/"?"index.html":u.pathname);
+    if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
+    return route.fulfill({path:file,contentType:types[extname(file)]||"application/octet-stream"});
+   });
+   const ap=await account.newPage();
+   await ap.goto(PREVIEW_ORIGIN+"/",{waitUntil:"load"});
+   await ap.locator("#bd-auth-form").waitFor();
+   await ap.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+   await ap.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+   await ap.locator('#bd-auth-form button[type="submit"]').click();
+   await ap.locator("#bd-commercial-account").waitFor();
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Profissional/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/não libera acesso aos módulos/i);
+   assert.equal(await ap.locator("#bd-auth-gate").isVisible(),false);
+   assert.equal(await ap.locator("#open-projects").isVisible(),false);
+   assert.equal(await ap.locator("#open-client-portal").isVisible(),false);
+   assert.equal(statusCalls,1);assert.equal(unexpected,0);
+   await ap.locator("#bd-commercial-account button").click();
+   await ap.locator("#bd-auth-form").waitFor();
+   assert.equal(await ap.locator("#bd-commercial-account").count(),0);
+   await account.close();
+   console.log("Browser smoke: identidade comercial autenticada por fixture sem acesso operacional.");
+  }
  }
  await commercial.close();
  console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");
