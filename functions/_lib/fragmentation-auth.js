@@ -56,3 +56,27 @@ export async function requireFragmentationAdmin(request, fetchImpl = fetch) {
 
   return { ok: true, userId: user.id };
 }
+
+
+// Commercial access always uses explicit account AND project scope. A caller
+// cannot substitute a legacy profile, customer portal membership, or sandbox.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export async function requireAnalysisAccess(request,fetchImpl=fetch){
+ const account=request.headers.get("x-bd-account"),project=request.headers.get("x-bd-project");
+ if(!account&&!project)return requireFragmentationAdmin(request,fetchImpl);
+ const token=(request.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1];
+ if(!token||!UUID.test(account||"")||!UUID.test(project||""))return {ok:false,response:json({error:"Escopo comercial inválido."},403)};
+ const headers={apikey:SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"};
+ const check=async reserve=>{
+  try{
+   const r=await fetchImpl(SUPABASE_URL+"/rest/v1/rpc/bd_commercial_analysis_request",{method:"POST",headers,body:JSON.stringify({p_account:account,p_project:project,p_reserve:reserve})});
+   if(!r.ok)return {ok:false,response:json({error:"Não foi possível confirmar a autorização comercial."},403)};
+   const answer=await r.json();
+   if(answer.status===(reserve?"reserved":"ok"))return {ok:true};
+   return {ok:false,response:json({error:answer.status==="limit"?"Cota mensal de IA atingida.":"Projeto, plano ou permissão indisponível."},answer.status==="limit"?429:403)};
+  }catch{return {ok:false,response:json({error:"Não foi possível conferir a cota de IA."},503)};}
+ };
+ const access=await check(false);if(!access.ok)return access;
+ // The provider handler calls reserve only after validating the request.
+ return {ok:true,userId:"commercial:"+account,reserve:()=>check(true)};
+}

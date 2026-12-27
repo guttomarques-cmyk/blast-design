@@ -1,4 +1,4 @@
-import { requireFragmentationAdmin as requireEngineeringAdmin } from "../../_lib/fragmentation-auth.js";
+import { requireAnalysisAccess as requireEngineeringAdmin } from "../../_lib/fragmentation-auth.js";
 import { ENGINEERING_AI_MODEL,validateReviewSnapshot,reviewEvidence,validateModelReview } from "../../../src/engineering-ai-contract.js";
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const PROMPT="Você é um assistente de revisão de registros administrativos. Selecione as evidências mais importantes de documentação, rastreabilidade, inconsistência e completude contábil. Não invente fatos, não emita aprovação ou instruções técnicas. Escolha de 2 a 4 IDs existentes por prioridade, sem duplicação. Se doc_blockers existir, deve ser o primeiro. Selecione conclusion: documentacao, contabilidade, historico ou integrada; os IDs devem sustentar a conclusão, e integrada exige duas categorias distintas. Responda exclusivamente JSON com ordered_ids (array de IDs) e conclusion (string). Não inclua texto livre.";
@@ -27,6 +27,7 @@ export function createEngineeringReviewHandler({authorize=requireEngineeringAdmi
   if(pending.has(key)||recent.has(key))return json({error:"Aguarde antes de solicitar outra revisão.",code:"cooldown"},429,{"retry-after":"15"});
   pending.add(key);recent.set(key,time);
   try{
+   if(access.reserve){const allowance=await access.reserve();if(!allowance.ok)return allowance.response;}
    const result=await env.AI.run(ENGINEERING_AI_MODEL,{messages:[{role:"system",content:PROMPT},{role:"user",content:JSON.stringify(evidence)}],response_format:{type:"json_object"},max_completion_tokens:1000,temperature:0.2,store:false});
    const review=validateModelReview(result,evidence);
    return json({provider:"Cloudflare Workers AI",model:ENGINEERING_AI_MODEL,createdAt:new Date(now()).toISOString(),review});
@@ -37,3 +38,4 @@ export function createEngineeringReviewHandler({authorize=requireEngineeringAdmi
 const handler=createEngineeringReviewHandler();
 export const onRequestGet=handler;
 export const onRequestPost=handler;
+

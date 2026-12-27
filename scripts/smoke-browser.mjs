@@ -85,7 +85,7 @@ try{
  const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
- let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner";
+ let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null;
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
  await online.route("**/*",async route=>{
@@ -119,7 +119,12 @@ try{
     }
    }
    if(u.pathname==="/rest/v1/rpc/bd_commercial_module_request"&&req.method()==="POST"){
-    const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,projectFixture.projectId);assert.equal(p.p_module,"Sismografia");
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,projectFixture.projectId);
+    if(p.p_module!=="Sismografia"){
+     if(p.p_action==="list")return respond({status:"ok",records:p.p_module==="Rascunho de Engenharia"&&draftFixture?[draftFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
+     if(p.p_module==="Rascunho de Engenharia"&&p.p_action==="create"){draftFixture={id:p.p_record,payload:p.p_payload,revision:1,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"created",record:draftFixture});}
+     assert.fail("Unexpected specialized action "+p.p_module+" "+p.p_action);
+    }
     if(p.p_action==="list")return respond({status:"ok",records:recordFixture?[recordFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
     if(p.p_action==="create"||p.p_action==="update"){
      assert.equal(p.p_payload.bancada,"Bancada fixture");
@@ -171,6 +176,19 @@ try{
  assert.equal(await commercialPDF.locator("figure img").count(),1);
  await commercialPDF.close();
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"Engenharia Inteligente",exact:true}).click();
+ await panel.locator("#ei-form").waitFor();
+ await panel.locator('#ei-form input[name="responsavel"]').fill("Bancada especializada");
+ await panel.locator("#ei-draft-save").click();
+ await panel.getByText("Rascunho salvo na nuvem.",{exact:false}).waitFor();
+ assert.equal(draftFixture.payload.fields.responsavel,"Bancada especializada");
+ op.once("dialog",d=>d.accept());await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"Engenharia de Fragmentação",exact:true}).click();
+ const specializedFrame=op.frameLocator('iframe[title="Engenharia de Fragmentação"]');
+ await specializedFrame.locator("#project").waitFor();
+ await specializedFrame.getByText("Nenhuma análise salva neste escopo.",{exact:true}).waitFor();
+ assert.equal(await specializedFrame.locator("#project").inputValue(),"Projeto online fixture");
+ op.once("dialog",d=>d.accept());await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Portal do Cliente",exact:true}).click();
  await panel.getByLabel("E-mail confirmado do convidado").fill("customer@example.invalid");
  await panel.getByRole("button",{name:"Gerar código para cliente"}).click();

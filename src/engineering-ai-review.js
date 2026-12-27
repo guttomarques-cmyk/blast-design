@@ -1,7 +1,7 @@
 import {supabase} from "./supabase.js";
 import {makeReviewSnapshot,ENGINEERING_AI_MODEL} from "./engineering-ai-contract.js";
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node;};
-export function mountEngineeringReview(out,report,history){
+export function mountEngineeringReview(out,report,history,commercial=null){
  const heading=out.querySelector(".app-section-heading");if(!heading)return;
  const panel=el("section","","ei-panel ei-no-print");panel.setAttribute("aria-label","Revisão assistida por IA");
  panel.append(el("h3","Revisão assistida por IA"),el("p","A IA interpreta e prioriza um resumo de completude, histórico documental, fontes e consistência contábil. Não envia nomes, notas, fotografias, valores monetários ou parâmetros operacionais. As evidências são verificadas pelo sistema; a conclusão exige revisão humana."));
@@ -11,16 +11,16 @@ export function mountEngineeringReview(out,report,history){
  let pending=false;
  button.addEventListener("click",async()=>{
   if(pending)return;
-  if(sessionStorage.getItem("bd-demo-active")==="1"){status.textContent="A revisão por IA requer uma conta administrativa ativa e não está disponível em demonstração.";return;}
+  if(!commercial&&sessionStorage.getItem("bd-demo-active")==="1"){status.textContent="A revisão por IA requer uma conta administrativa ativa e não está disponível em demonstração.";return;}
   let snapshot;try{snapshot=makeReviewSnapshot(report,history);}catch{status.textContent="Resumo inconsistente. Revise os dados e gere a análise novamente.";return;}
-  if(!window.confirm("Enviar somente o resumo agregado à Cloudflare Workers AI? A solicitação usa a cota de IA da sua conta Cloudflare."))return;
+  if(!window.confirm("Enviar somente o resumo agregado à Cloudflare Workers AI? A solicitação consome uma análise da cota disponível."))return;
   pending=true;button.disabled=true;button.textContent="Analisando...";status.textContent="Consultando o modelo real. Aguarde.";
   results.hidden=true;results.replaceChildren();
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),35000);
   try{
-   const {data,error}=await supabase.auth.getSession();const token=data?.session?.access_token;
+   commercial?.check();const {data,error}=await supabase.auth.getSession();commercial?.check();const token=data?.session?.access_token;
    if(error||!token)throw Error("Entre com sua conta administrativa para usar a IA.");
-   const response=await fetch("/api/engenharia/revisao",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify(snapshot),signal:controller.signal,cache:"no-store"});
+   const response=await fetch("/api/engenharia/revisao",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token,...(commercial?{"x-bd-account":commercial.accountId,"x-bd-project":commercial.projectId}:{})},body:JSON.stringify(snapshot),signal:controller.signal,cache:"no-store"});
    let body;try{body=await response.json();}catch{throw Error("A integração de IA não está disponível neste ambiente.");}
    if(!response.ok)throw Error(typeof body?.error==="string"?body.error:"Não foi possível consultar a IA.");
    if(body?.model!==ENGINEERING_AI_MODEL||body?.provider!=="Cloudflare Workers AI"||!Array.isArray(body?.review?.findings)||!body.review.findings.length)throw Error("Resposta da IA não reconhecida.");
@@ -49,3 +49,4 @@ export function mountEngineeringReview(out,report,history){
   finally{clearTimeout(timer);pending=false;button.disabled=false;button.textContent="Analisar registros com IA";}
  });
 }
+

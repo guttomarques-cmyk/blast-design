@@ -9,6 +9,8 @@ export const COMMERCIAL_MODULES=Object.freeze([
  "Comparativo Planejado × Executado","Carregamento","Pós-Detonação",
  "Sismografia","Gestão de Custos"
 ]);
+const SPECIALIZED_MODULES=["Engenharia Inteligente","Engenharia de Fragmentação","Biblioteca Técnica","Rascunho de Engenharia"];
+const validModule=name=>COMMERCIAL_MODULES.includes(name)||SPECIALIZED_MODULES.includes(name);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isObject=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const limitText=(v,n=160)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
@@ -74,13 +76,13 @@ export function createCommercialApi(client,assertCurrent) {
    const item=decodeProject(r.project);if(item.projectId!==project)throw Error("Identificação do projeto não confere.");return item;
   },
   async records(account,project,module,after=null){
-   if(!UUID.test(account)||!UUID.test(project)||!COMMERCIAL_MODULES.includes(module))throw Error("Escopo inválido.");
+   if(!UUID.test(account)||!UUID.test(project)||!validModule(module))throw Error("Escopo inválido.");
    const r=await call("bd_commercial_module_request",{p_account:account,p_project:project,p_module:module,p_action:"list",p_after:after,p_limit:5});
    if(r.status!=="ok"||!Array.isArray(r.records)||typeof r.canWrite!=="boolean"||typeof r.canArchive!=="boolean")throw Error("Resposta de registros inválida.");
    return {rows:r.records.map(decodeRecord),next:checkCursor(r.nextCursor),canWrite:r.canWrite,canArchive:r.canArchive};
   },
   async record(account,project,module,action,id,payload=null,revision=null){
-   if(!UUID.test(account)||!UUID.test(project)||!UUID.test(id)||!COMMERCIAL_MODULES.includes(module)||!["create","update","archive"].includes(action))throw Error("Escopo inválido.");
+   if(!UUID.test(account)||!UUID.test(project)||!UUID.test(id)||!validModule(module)||!["create","update","archive"].includes(action))throw Error("Escopo inválido.");
    if(payload!==null&&(!isObject(payload)||new TextEncoder().encode(JSON.stringify(payload)).length>2*1024*1024))throw Error(statusError.invalid);
    const r=await call("bd_commercial_module_request",{p_account:account,p_project:project,p_module:module,p_action:action,p_record:id,p_payload:payload,p_revision:revision});
    if(!["created","existing","updated","archived"].includes(r.status))throw Error("Alteração não confirmada.");
@@ -176,8 +178,15 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   const grid=el("div",undefined,"app-report-grid");
   for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
+  for(const name of SPECIALIZED_MODULES.slice(0,2))body.append(button(name,()=>void openSpecialized(name),"app-btn secondary"));
   if(!p.archived&&["owner","manager"].includes(account.role)&&account.planId!=="profissional")body.append(button("Portal do Cliente",()=>openSharing(account,"portal",p)));
-  body.append(el("p","Os módulos especializados e a execução offline ainda não estão disponibilizados neste ambiente comercial."));
+  body.append(el("p","Croqui de Perfuração e execução offline ainda não estão disponibilizados neste ambiente comercial."));
+ }
+ async function openSpecialized(name){
+  if(busy||!confirmLeave())return;const a=account,p=project;clearView();mode="specialized";const v=version;setStatus("Consultando dados especializados do projeto…");
+  body.append(button("← Projeto",()=>openProject(p)));
+  try{const {mountSpecialized}=await import("./commercial-specialized.js");check(v);disposeSharing=mountSpecialized({host:body,client,api,account:a,project:p,name,check:()=>check(v),onBack:()=>openProject(p),notify:setStatus});}
+  catch(e){if(v===version)setStatus(e.message);}
  }
  async function openModule(name){
   if(busy||!confirmLeave())return;const a=account,p=project;clearView();moduleName=name;mode="records";setStatus("Validando cobertura e permissões…");
