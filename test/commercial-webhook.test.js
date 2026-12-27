@@ -97,3 +97,21 @@ test("pending receipt schedules a background read only after persistent queue in
   assert.equal(response.status,200);assert.ok(work);await work;
  }finally{globalThis.fetch=old;}
 });
+
+test("isolated receipt-only preview persists minimal event without processing or granting access",async()=>{
+ const old=globalThis.fetch;let count=0;
+ try{
+  globalThis.fetch=async(raw,opts)=>{
+   count++;assert.match(raw,/^https:\/\/mzoxzumlpdvekeqqihov\.supabase\.co\/rest\/v1\/rpc\/bd_sb_enqueue$/);
+   assert.deepEqual(JSON.parse(opts.body),{p_id:e.id,p_kind:e.kind,p_resource:e.resource,p_event:e.event});
+   return json("pending");
+  };
+  const receiptEnv={...env,BD_SANDBOX_LIFECYCLE_ENABLED:"0",BD_SANDBOX_WEBHOOK_RECEIPT_ONLY:"1"};
+  const response=await onRequestPost({request:req(),env:receiptEnv,waitUntil(){throw Error("must not schedule");}});
+  assert.equal(response.status,200);assert.equal((await response.json()).accessGranted,false);assert.equal(count,1);
+  assert.equal((await onRequestPost({request:req("https://blast-design-br.pages.dev"),env:receiptEnv})).status,404);
+  assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,"wrong"),env:receiptEnv})).status,403);
+  assert.equal((await onRequestPost({request:req(),env:{...receiptEnv,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,404);
+  assert.equal(count,1);
+ }finally{globalThis.fetch=old;}
+});

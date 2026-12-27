@@ -27,19 +27,22 @@ export function eventPointer(body){
  // Never retain customer, card or other webhook payload fields.
  return {id:body.id,kind,resource:id,event:body.event};
 }
-export function sandboxLifecycleSettings(env){
- if(env.BD_SANDBOX_LIFECYCLE_ENABLED!=="1")return null;
+function isolatedProviderSettings(env){
  const key=env.ASAAS_API_KEY?.trim(), ledger=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim();
  const project=env.BD_SANDBOX_LIFECYCLE_PROJECT_REF?.trim();
  if(project!==LIFECYCLE_PROJECT_REF||ledger===env.BD_SANDBOX_LEDGER_SECRET?.trim())return null;
  if(env.ASAAS_API_URL?.trim().replace(/\/$/,"")!==SANDBOX_API||!key||!/^sb_secret_[A-Za-z0-9_-]+$/.test(ledger||""))return null;
  return {key,ledger,db:"https://"+project+".supabase.co/rest/v1/"};
 }
+export function sandboxLifecycleSettings(env){
+ return env.BD_SANDBOX_LIFECYCLE_ENABLED==="1"?isolatedProviderSettings(env):null;
+}
 function settings(request,env){
  if(!isSandboxOrigin(new URL(request.url).origin))return null;
- const ctx=sandboxLifecycleSettings(env),token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
+ const receiptOnly=env.BD_SANDBOX_WEBHOOK_RECEIPT_ONLY==="1"&&env.BD_SANDBOX_LIFECYCLE_ENABLED==="0";
+ const ctx=receiptOnly?isolatedProviderSettings(env):sandboxLifecycleSettings(env),token=env.BD_SANDBOX_WEBHOOK_TOKEN?.trim();
  if(!ctx||typeof token!=="string"||token.length<32||token.length>256||token===ctx.key||token===ctx.ledger)return null;
- return {...ctx,token};
+ return {...ctx,token,receiptOnly};
 }
 async function db(ctx,path,body){
  const r=await fetch(ctx.db+path,{method:body?"POST":"GET",headers:{apikey:ctx.ledger,accept:"application/json","content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",signal:AbortSignal.timeout(8000)});
@@ -123,7 +126,7 @@ export async function onRequestPost({request,env,waitUntil}){
   const state=await rpc(ctx,"bd_sb_enqueue",{p_id:e.id,p_kind:e.kind,p_resource:e.resource,p_event:e.event});
   if(state==="conflict")return reply(409,"conflict");
   if(state!=="pending"&&state!=="done")return reply(503,"unavailable");
-  if(state==="pending"){
+  if(state==="pending"&&!ctx.receiptOnly){
    if(typeof waitUntil!=="function")return reply(503,"worker_unavailable");
    // Any worker failure leaves the durable pointer pending for a subsequent delivery/replay.
    waitUntil(retryEventById(ctx,e.id).catch(()=>{}));
