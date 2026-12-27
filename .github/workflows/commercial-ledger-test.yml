@@ -15,6 +15,8 @@ on:
       - 'scripts/commercial-production-preflight-ci.mjs'
       - 'supabase/commercial-account-identity.sql'
       - 'supabase/test-commercial-account-identity.sql'
+      - 'supabase/commercial-account-capacity.sql'
+      - 'supabase/test-commercial-account-capacity.sql'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -63,3 +65,8 @@ jobs:
         env:
           PGPASSWORD: local-fixture-only
         run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-account-identity.sql
+
+      - name: Validate commercial capacity, revocation and plan limits
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-account-capacity.sql

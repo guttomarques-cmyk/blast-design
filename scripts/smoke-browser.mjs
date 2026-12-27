@@ -127,7 +127,7 @@ try{
      if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
      if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST"){
       statusCalls++;assert.deepEqual(req.postDataJSON()??{},{});
-      return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified"}]});
+      return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified",limits:{seats:1,projects:10,analyses:20},usage:{seats:1,projects:2,analyses:3}}]});
      }
      unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();
     }
@@ -149,6 +149,9 @@ try{
    await ap.locator('#bd-auth-form button[type="submit"]').click();
    await ap.locator("#bd-commercial-account").waitFor();
    assert.match(await ap.locator("#bd-commercial-account").innerText(),/Profissional/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Usuários ativos: 1 \/ 1/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Projetos reservados: 2 \/ 10/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Análises reservadas no mês: 3 \/ 20/);
    assert.match(await ap.locator("#bd-commercial-account").innerText(),/não libera acesso aos módulos/i);
    assert.equal(await ap.locator("#bd-auth-gate").isVisible(),false);
    assert.equal(await ap.locator("#open-projects").isVisible(),false);

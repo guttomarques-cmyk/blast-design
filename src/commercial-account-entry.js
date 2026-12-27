@@ -1,6 +1,7 @@
 // Read-only commercial account entry. Does not elevate a role, unlock a workspace,
 // authorize any operational action, or read operational records.
 import {isSandboxOrigin} from "./commercial-sandbox-origin.js";
+import {PLANS as PLAN_CATALOG} from "./commercial-plans.js";
 const PLANS=Object.freeze({profissional:"Profissional",empresarial:"Empresarial",corporativo:"Corporativo"});
 const ROLES=Object.freeze({owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor"});
 const STATES=Object.freeze({pending:"Aguardando pagamento",verified:"Pagamento verificado",past_due:"Pagamento em atraso",canceled:"Cancelado",refunded:"Estornado",suspended:"Suspenso",review_required:"Validação necessária"});
@@ -16,8 +17,13 @@ export function parseCommercialAccount(value){
  for(const m of value.memberships){
   if(!m||typeof m.accountId!=="string"||!uuid.test(m.accountId)||
     seen.has(m.accountId.toLowerCase())||!own(PLANS,m.planId)||!own(ROLES,m.role)||!own(STATES,m.billingState))return null;
+  const plan=PLAN_CATALOG.find(p=>p.id===m.planId),limits=m.limits,usage=m.usage;
+  if(!plan||!limits||limits.seats!==plan.seats||limits.projects!==plan.projects||limits.analyses!==plan.aiAnalyses||!usage||
+     !["seats","projects","analyses"].every(k=>Number.isSafeInteger(usage[k])&&usage[k]>=0))return null;
   seen.add(m.accountId.toLowerCase());
-  accounts.push({accountId:m.accountId,plan:PLANS[m.planId],role:ROLES[m.role],billingState:STATES[m.billingState]});
+  accounts.push({accountId:m.accountId,plan:PLANS[m.planId],role:ROLES[m.role],billingState:STATES[m.billingState],
+   limits:{seats:limits.seats,projects:limits.projects,analyses:limits.analyses},
+   usage:{seats:usage.seats,projects:usage.projects,analyses:usage.analyses}});
  }
  return accounts;
 }
@@ -40,7 +46,15 @@ export function renderCommercialAccount(accounts,{onSignOut,doc=document}={}){
   const card=doc.createElement("div");card.className="app-panel";
   const title=doc.createElement("strong");title.textContent=membership.plan;
   const desc=doc.createElement("p");desc.textContent=membership.role+" • "+membership.billingState;
-  card.append(title,desc);section.append(card);
+  card.append(title,desc);
+  const quota=doc.createElement("ul");quota.setAttribute("aria-label","Limites comerciais");
+  for(const [label,key] of [["Usuários ativos","seats"],["Projetos reservados","projects"],["Análises reservadas no mês","analyses"]]){
+   const row=doc.createElement("li");
+   row.textContent=label+": "+membership.usage[key]+" / "+(membership.limits[key]===null?"Ilimitado":membership.limits[key]);
+   quota.append(row);
+  }
+  const note=doc.createElement("small");note.textContent="Reservas de capacidade em homologação; não são registros nem análises dos módulos.";
+  card.append(quota,note);section.append(card);
  }
  const plans=doc.createElement("a");plans.href="/planos.html";plans.textContent="Consultar planos";
  const logout=doc.createElement("button");logout.type="button";logout.className="app-btn secondary";logout.textContent="Sair";
