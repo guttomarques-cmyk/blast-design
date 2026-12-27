@@ -1,0 +1,50 @@
+// Read-only commercial account entry. Does not elevate a role, unlock a workspace,
+// authorize any operational action, or read operational records.
+import {isSandboxOrigin} from "./commercial-sandbox-origin.js";
+const PLANS=Object.freeze({profissional:"Profissional",empresarial:"Empresarial",corporativo:"Corporativo"});
+const ROLES=Object.freeze({owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor"});
+const STATES=Object.freeze({pending:"Aguardando pagamento",verified:"Pagamento verificado",past_due:"Pagamento em atraso",canceled:"Cancelado",refunded:"Estornado",suspended:"Suspenso",review_required:"Validação necessária"});
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const own=(map,v)=>typeof v==="string"&&Object.hasOwn(map,v);
+export function commercialEntryEnabled({flag,origin,online,hasProfile}){
+ return flag==="1"&&isSandboxOrigin(origin)&&online===true&&hasProfile===false;
+}
+export function parseCommercialAccount(value){
+ if(!value||value.status!=="account_only"||value.operationalAccessGranted!==false||
+  !Array.isArray(value.memberships)||!value.memberships.length||value.memberships.length>50)return null;
+ const seen=new Set(),accounts=[];
+ for(const m of value.memberships){
+  if(!m||typeof m.accountId!=="string"||!uuid.test(m.accountId)||
+    seen.has(m.accountId.toLowerCase())||!own(PLANS,m.planId)||!own(ROLES,m.role)||!own(STATES,m.billingState))return null;
+  seen.add(m.accountId.toLowerCase());
+  accounts.push({accountId:m.accountId,plan:PLANS[m.planId],role:ROLES[m.role],billingState:STATES[m.billingState]});
+ }
+ return accounts;
+}
+export async function fetchCommercialAccount(supabase){
+ const {data,error}=await supabase.rpc("bd_commercial_my_account_status");
+ if(error)throw Error("Não foi possível consultar a assinatura.");
+ return parseCommercialAccount(data);
+}
+export function clearCommercialAccount(doc=document){doc.getElementById("bd-commercial-account")?.remove();}
+export function renderCommercialAccount(accounts,{onSignOut,doc=document}={}){
+ clearCommercialAccount(doc);
+ const section=doc.createElement("section");
+ section.id="bd-commercial-account";section.className="bd-auth-card";
+ section.setAttribute("aria-label","Minha assinatura");
+ const heading=doc.createElement("h1");heading.textContent="Minha assinatura";
+ const intro=doc.createElement("p");intro.className="bd-auth-copy";
+ intro.textContent="Consulta comercial em homologação. O estado da assinatura não libera acesso aos módulos.";
+ section.append(heading,intro);
+ for(const membership of accounts){
+  const card=doc.createElement("div");card.className="app-panel";
+  const title=doc.createElement("strong");title.textContent=membership.plan;
+  const desc=doc.createElement("p");desc.textContent=membership.role+" • "+membership.billingState;
+  card.append(title,desc);section.append(card);
+ }
+ const plans=doc.createElement("a");plans.href="/planos.html";plans.textContent="Consultar planos";
+ const logout=doc.createElement("button");logout.type="button";logout.className="app-btn secondary";logout.textContent="Sair";
+ logout.addEventListener("click",onSignOut);section.append(plans,logout);
+ doc.body.prepend(section);
+ return section;
+}
