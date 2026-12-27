@@ -31,7 +31,7 @@ begin
  if lease is null then raise exception 'standalone claim absent';end if;
  if public.bd_sb_finish_event('evt_standalone',pg_catalog.gen_random_uuid(),'ignored_non_recurring') then raise exception 'wrong lease ignored event';end if;
  if not public.bd_sb_finish_event('evt_standalone',lease,'ignored_non_recurring') then raise exception 'standalone not disposed';end if;
- if not exists(select 1 from public.bd_sb_events where id='evt_standalone' and processed_at is not null and result='ignored_non_recurring' and last_outcome='ignored_non_recurring' and lease_id is null) then raise exception 'standalone audit absent';end if;
+ if not exists(select 1 from public.bd_sb_events e where e.id='evt_standalone' and e.processed_at is not null and e.result='ignored_non_recurring' and e.last_outcome='ignored_non_recurring' and e.lease_id is null) then raise exception 'standalone audit absent';end if;
  if public.bd_sb_enqueue('evt_standalone','payment','pay_standalone','PAYMENT_CREATED')<>'done' then raise exception 'standalone duplicate not idempotent';end if;
  if exists(select 1 from public.bd_sb_payments where id='pay_standalone') then raise exception 'standalone changed ledger';end if;
  perform public.bd_sb_enqueue('evt_bound','payment','pay_a','PAYMENT_CREATED');
