@@ -133,7 +133,9 @@ try{
     }
     // The existing dashboard contains a static external hero image. Block it,
     // and distinguish it from any unexpected API or operational-data request.
-    if(req.resourceType()==="image"&&u.origin==="https://www.diariousach.cl"&&u.pathname.endsWith("/Axinntus-camion-minero-mineria-1024x640.jpg"))return route.abort();
+    if(req.resourceType()==="image"&&(
+     (u.origin==="https://www.diariousach.cl"&&u.pathname.endsWith("/Axinntus-camion-minero-mineria-1024x640.jpg"))||
+     (u.origin==="https://images.pexels.com"&&u.pathname==="/photos/41335348/pexels-photo-41335348.jpeg")))return route.abort();
     if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();}
     const file=join(root,u.pathname==="/"?"index.html":u.pathname);
     if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
