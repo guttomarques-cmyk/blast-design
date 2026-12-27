@@ -50,7 +50,7 @@ export async function reconcileTenant(ctx,job){
 export async function reconcileBatch(env){
  if(env.BD_SANDBOX_RECONCILE_ENABLED!=="1")return {status:"disabled"};
  const ctx=sandboxLifecycleSettings(env);if(!ctx)return {status:"disabled"};
- const tally={status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,errors:0};
+ const tally={status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,ignored:0,errors:0};
  // Limit concurrent traffic to the provider, and reserve capacity for both
  // webhook recovery and periodic snapshots. No creation/charge POSTs to Asaas.
  const jobs=await rpc(ctx,"bd_sb_claim_events",{p_limit:3,p_event_id:null});
@@ -65,6 +65,7 @@ export async function reconcileBatch(env){
   if(r.status==="rejected")tally.errors++;
   else if(r.value==="applied"||r.value==="done")tally.applied++;
   else if(r.value==="unmatched")tally.unmatched++;
+  else if(r.value==="ignored_non_recurring")tally.ignored++;
   else tally.retry++;
  }
  return tally;

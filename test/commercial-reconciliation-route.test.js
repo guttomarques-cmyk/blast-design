@@ -24,7 +24,7 @@ test("valid scheduler emits bounded count-only response and never grants use",as
  globalThis.fetch=async(url,opt)=>{assert.equal(new URL(url).hostname,LIFECYCLE_PROJECT_REF+".supabase.co");assert.equal(opt.headers.apikey,"sb_secret_fixture");seen.push(new URL(url).pathname);return Response.json([]);};
  try{
   const r=await onRequestPost({request:req(),env});assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{environment:"sandbox",operationalAccessGranted:false,status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,errors:0});
+  assert.deepEqual(await r.json(),{environment:"sandbox",operationalAccessGranted:false,status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,ignored:0,errors:0});
   assert.deepEqual(seen,["/rest/v1/rpc/bd_sb_claim_events","/rest/v1/rpc/bd_sb_claim_tenants"]);
  }finally{globalThis.fetch=old;}
 });

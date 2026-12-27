@@ -25,6 +25,23 @@ begin
  if not public.bd_sb_finish_event('evt10',lease,'applied') then raise exception 'finish failed';end if;
  if exists(select 1 from public.bd_sb_events where id='evt10' and processed_at is not null) then raise exception 'ack fabricated application';end if;
 
+ -- Standalone creations are auditable, terminal, and cannot affect subscriptions.
+ perform public.bd_sb_enqueue('evt_standalone','payment','pay_standalone','PAYMENT_CREATED');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_standalone') x;
+ if lease is null then raise exception 'standalone claim absent';end if;
+ if public.bd_sb_finish_event('evt_standalone',pg_catalog.gen_random_uuid(),'ignored_non_recurring') then raise exception 'wrong lease ignored event';end if;
+ if not public.bd_sb_finish_event('evt_standalone',lease,'ignored_non_recurring') then raise exception 'standalone not disposed';end if;
+ if not exists(select 1 from public.bd_sb_events where id='evt_standalone' and processed_at is not null and result='ignored_non_recurring' and last_outcome='ignored_non_recurring' and lease_id is null) then raise exception 'standalone audit absent';end if;
+ if public.bd_sb_enqueue('evt_standalone','payment','pay_standalone','PAYMENT_CREATED')<>'done' then raise exception 'standalone duplicate not idempotent';end if;
+ if exists(select 1 from public.bd_sb_payments where id='pay_standalone') then raise exception 'standalone changed ledger';end if;
+ perform public.bd_sb_enqueue('evt_bound','payment','pay_a','PAYMENT_CREATED');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_bound') x;
+ if public.bd_sb_finish_event('evt_bound',lease,'ignored_non_recurring') then raise exception 'bound payment skipped';end if;
+ if exists(select 1 from public.bd_sb_events where id='evt_bound' and processed_at is not null) then raise exception 'bound event marked processed';end if;
+ perform public.bd_sb_enqueue('evt_subscription_guard','subscription','sub_a','SUBSCRIPTION_CREATED');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_subscription_guard') x;
+ if public.bd_sb_finish_event('evt_subscription_guard',lease,'ignored_non_recurring') then raise exception 'subscription skipped';end if;
+
  -- Periodic refresh detects paid cycle and a missed renewal; cannot cross tenant.
  select x.reconcile_lease into lease from public.bd_sb_claim_tenants(2) x where x.id=a;
  -- SQL returns and claims both rows, even if the outer query filters to one.

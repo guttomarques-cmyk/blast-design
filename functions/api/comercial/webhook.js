@@ -79,6 +79,12 @@ export async function processEvent(ctx,e){
   if(!Array.isArray(tenant)||tenant.length!==1||tenant[0].id!==rows[0].tenant_id||!resource("subscription",tenant[0].subscription_id))return "unmatched";
   p={id:e.resource,subscription:tenant[0].subscription_id,dueDate:rows[0].due_date,value:tenant[0].amount_cents/100,status:"DELETED"};
  }
+ // Only a current, authenticated Asaas read can classify an unrelated standalone
+ // creation. Never infer this from the webhook body, amount, or missing resource.
+ if(e.event==="PAYMENT_CREATED"&&p.object==="payment"&&p.id===e.resource&&
+    p.subscription==null&&p.checkoutSession===null&&p.paymentLink===null&&p.externalReference===null&&
+    p.deleted===false&&p.status==="PENDING"&&date(p.dueDate)&&cents(p.value)!==null)
+  return "ignored_non_recurring";
  if(p.id!==e.resource||!resource("subscription",p.subscription)||!date(p.dueDate)||cents(p.value)===null||typeof p.status!=="string")return "unmatched";
  const s=subSnapshot(await provider(ctx,"/subscriptions/"+p.subscription),p.subscription);
  const tenants=await db(ctx,"bd_sb_tenants?"+new URLSearchParams({subscription_id:"eq."+p.subscription,select:"id,subscription_id",limit:"2"}));
@@ -123,10 +129,11 @@ export async function processClaimedEvent(ctx,job){
  let outcome="retry";
  try{
   const result=await processEvent(ctx,{id:job.id,kind:job.kind,resource:job.resource_id,event:job.event_name});
-  if(["applied","done","unmatched"].includes(result))outcome=result;
+  if(["applied","done","unmatched","ignored_non_recurring"].includes(result))outcome=result;
  }catch{/* Retry outcome is deliberately generic; no PII or provider response logged. */}
- await rpc(ctx,"bd_sb_finish_event",{p_id:job.id,p_lease:job.lease_id,p_outcome:outcome});
- return outcome;
+ const acknowledged=await rpc(ctx,"bd_sb_finish_event",{p_id:job.id,p_lease:job.lease_id,p_outcome:outcome});
+ // A rejected or expired lease is not proof that the disposition was persisted.
+ return acknowledged===true?outcome:"retry";
 }
 export async function onRequestPost({request,env,waitUntil}){
  const ctx=settings(request,env);if(!ctx)return reply(404,"disabled");

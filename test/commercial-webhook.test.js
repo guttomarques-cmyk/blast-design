@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {onRequestPost,eventPointer,processEvent} from "../functions/api/comercial/webhook.js";
+import {onRequestPost,eventPointer,processEvent,processClaimedEvent} from "../functions/api/comercial/webhook.js";
 import {createHmac,hkdfSync} from "node:crypto";
 import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
 const env={BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_WEBHOOK_TOKEN:"fixture-webhook-token-not-real-12345678",ASAAS_API_KEY:"fixture-provider-key",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LEDGER_SECRET:"sb_secret_existing_ledger_fixture",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture_only",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"};
@@ -140,5 +140,39 @@ test("trusted direct payment checkout binding permits subscription-specific inde
   list=[{...list[0],checkoutSession:"44444444-4444-4444-8444-444444444444"}];assert.equal(await processEvent(ctx,e),"unmatched");
   list=[{id:e.resource,subscription:"sub_a",value:199.9}];direct={...direct,checkoutSession:null};assert.equal(await processEvent(ctx,e),"unmatched");
   assert.equal(applied,1);
+ }finally{globalThis.fetch=old;}
+});
+
+test("standalone pending payment is ignored only after an authoritative read and accepted durable lease disposition",async()=>{
+ const old=globalThis.fetch;
+ const job={id:"evt_nonrecurring",kind:"payment",resource_id:"pay_standalone",event_name:"PAYMENT_CREATED",lease_id:"11111111-1111-4111-8111-111111111111"};
+ const payment={object:"payment",id:job.resource_id,checkoutSession:null,paymentLink:null,externalReference:null,deleted:false,status:"PENDING",value:250,dueDate:"2026-12-28"};
+ let authoritative=payment,ack=true,seen=[];
+ try{
+  globalThis.fetch=async(raw,opt)=>{
+   const url=new URL(raw);
+   seen.push(url.pathname);
+   if(url.hostname==="api-sandbox.asaas.com"){
+    assert.equal(opt.method,"GET");
+    assert.equal(opt.headers.access_token,ctx.key);
+    assert.equal(url.pathname,"/v3/payments/pay_standalone");
+    return json(authoritative);
+   }
+   assert.equal(url.pathname,"/rest/v1/rpc/bd_sb_finish_event");
+   assert.equal(opt.headers.apikey,ctx.ledger);
+   const body=JSON.parse(opt.body);
+   assert.equal(body.p_id,job.id);assert.equal(body.p_lease,job.lease_id);
+   assert.equal(body.p_outcome,authoritative===payment?"ignored_non_recurring":"unmatched");
+   return json(ack);
+  };
+  assert.equal(await processClaimedEvent(ctx,job),"ignored_non_recurring");
+  assert.deepEqual(seen,["/v3/payments/pay_standalone","/rest/v1/rpc/bd_sb_finish_event"]);
+  ack=false;
+  assert.equal(await processClaimedEvent(ctx,job),"retry");
+  ack=true;
+  for(const changed of [{checkoutSession:"not-null"},{externalReference:"unknown"},{status:"RECEIVED"},{deleted:true},{id:"pay_wrong"},{object:"other"},{checkoutSession:undefined},{paymentLink:"unknown"}]){
+   authoritative={...payment,...changed};
+   assert.equal(await processClaimedEvent(ctx,job),"unmatched");
+  }
  }finally{globalThis.fetch=old;}
 });

@@ -83,5 +83,5 @@ test("scheduled batch takes bounded durable claims and reports counts, not tenan
   const u=new URL(raw);
   if(u.pathname.endsWith("/bd_sb_claim_events")){assert.equal(JSON.parse(opt.body).p_limit,3);return json([]);}
   assert.match(u.pathname,/bd_sb_claim_tenants$/);assert.equal(JSON.parse(opt.body).p_limit,2);return json([]);
- },async()=>assert.deepEqual(await reconcileBatch(env),{status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,errors:0}));
+ },async()=>assert.deepEqual(await reconcileBatch(env),{status:"ok",events:0,tenants:0,applied:0,retry:0,unmatched:0,ignored:0,errors:0}));
 });
