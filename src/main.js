@@ -800,10 +800,11 @@ function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos.html" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
+ if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar conta para resgatar convite</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos.html" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form");
  form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
+ const createAccount=document.getElementById("bd-create-invite-account");if(createAccount)createAccount.onclick=async()=>{if(!form.reportValidity())return;const values=new FormData(form),message=document.getElementById("bd-auth-message");createAccount.disabled=true;try{const {data,error}=await supabase.auth.signUp({email:values.get("email"),password:values.get("password"),options:{emailRedirectTo:location.origin+"/"}});if(error)throw error;if(data.session){usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}else message.textContent="Confira seu e-mail e confirme o cadastro. Depois entre e resgate o código recebido.";}catch(err){message.textContent="Não foi possível criar a conta: "+err.message;}finally{createAccount.disabled=false;}};
  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
 }
 function adicionarControleSessao(){
@@ -894,14 +895,14 @@ async function validarAcessoDaConta(){
   if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
   if(error)throw new Error("Não foi possível consultar o cadastro comercial.");
   const memberships=decodeMemberships(data);
-  if(!memberships.length)throw new Error("Perfil não configurado. Solicite acesso ao administrador.");
+  
   closeCommercialWorkspace();workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
   if(app)app.replaceChildren();if(painel)painel.hidden=true;if(shell)shell.hidden=true;
   document.body.classList.remove("bd-client-only");
   const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
   const host=document.createElement("main");host.id="bd-commercial-workspace";document.body.append(host);
   disposeCommercialWorkspace=mountCommercialWorkspace({host,client:supabase,actor:ownerAtValidation,memberships,
-   fields:CAMPOS,renderFields:renderCampos,isCurrent:actor=>usuarioAtual?.id===actor,
+   fields:CAMPOS,renderFields:renderCampos,isCurrent:actor=>usuarioAtual?.id===actor,onMembershipChanged:validarAcessoDaConta,
    onLogout:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}
   });
   return;

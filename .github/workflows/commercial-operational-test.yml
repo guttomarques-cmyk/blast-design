@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'supabase/commercial-operational-records.sql'
+      - 'supabase/commercial-team-portal.sql'
       - 'supabase/test-commercial-operational-records.sql'
       - 'supabase/deployments/**'
       - '.github/workflows/commercial-operational-test.yml'
