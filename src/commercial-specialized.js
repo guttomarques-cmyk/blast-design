@@ -65,7 +65,7 @@ export function mountSpecialized({host,client,api,account,project,name,check,onB
     }catch(e){reply({ok:false,error:e.message});}
    };
    window.addEventListener("message",messageHandler);area.append(frame);
-   const source=import.meta.env.DEV?import("../fragmentacao.html?raw"):import(/* @vite-ignore */ "/fragmentacao-embed.js");
+   const embedUrl="/fragmentacao-embed.js";const source=import.meta.env.DEV?import("../fragmentacao.html?raw"):import(/* @vite-ignore */ embedUrl);
    const {default:html}=await source;scoped();if(typeof html!=="string")throw Error("Documento do módulo inválido.");frame.srcdoc=html;
   }
  };
