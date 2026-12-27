@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {onRequestGet,onRequestPost} from "../functions/api/comercial/conta.js";
 import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
 const actor="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222",tenant="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",id="33333333-3333-4333-8333-333333333333";
-const env={BD_SANDBOX_ENTITLEMENTS_ENABLED:"1",BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"abcdefghijklmnopqrst",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture",BD_SANDBOX_LIFECYCLE_PUBLISHABLE_KEY:"sb_publishable_fixture",ASAAS_API_KEY:"provider-fixture",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3"};
+const env={BD_SANDBOX_ENTITLEMENTS_ENABLED:"1",BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture",BD_SANDBOX_LIFECYCLE_PUBLISHABLE_KEY:"sb_publishable_fixture",ASAAS_API_KEY:"provider-fixture",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3"};
 const jwt="aaa.bbb.ccc";
 const headers={authorization:"Bearer "+jwt,origin:PREVIEW_ORIGIN,"content-type":"application/json"};
 const get=(origin=PREVIEW_ORIGIN,head=headers)=>new Request(origin+"/api/comercial/conta?tenant="+tenant,{headers:head});
@@ -17,7 +17,7 @@ test("quota endpoint denies official host, missing flag, original database and f
   assert.equal((await onRequestGet({request:get("https://blast-design-br.pages.dev"),env})).status,404);
   assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_ENTITLEMENTS_ENABLED:"0"}})).status,404);
   assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,503);
-  assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"}})).status,503);
+  assert.equal((await onRequestGet({request:get(),env:{...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"unreviewedprojectabc"}})).status,503);
   assert.equal((await onRequestPost({request:post({tenantId:tenant,id,action:"allocate_ai"},{...headers,origin:"https://example.org"}),env})).status,403);
   assert.equal((await onRequestGet({request:get(PREVIEW_ORIGIN,{}),env})).status,401);
  });
@@ -25,7 +25,7 @@ test("quota endpoint denies official host, missing flag, original database and f
 });
 test("JWT validated only against isolated Auth; RPC actor comes only from provider identity",async()=>{
  await withFetch(async(raw,opt)=>{
-  const u=new URL(raw);assert.equal(u.hostname,"abcdefghijklmnopqrst.supabase.co");
+  const u=new URL(raw);assert.equal(u.hostname,"mzoxzumlpdvekeqqihov.supabase.co");
   if(u.pathname==="/auth/v1/user"){assert.equal(opt.headers.apikey,env.BD_SANDBOX_LIFECYCLE_PUBLISHABLE_KEY);assert.equal(opt.headers.authorization,"Bearer "+jwt);return json({id:actor,aud:"authenticated",is_anonymous:false});}
   assert.equal(u.pathname,"/rest/v1/rpc/bd_sb_account_status");assert.equal(opt.headers.apikey,env.BD_SANDBOX_LIFECYCLE_DB_SECRET);assert.equal(opt.headers.authorization,undefined);
   assert.deepEqual(JSON.parse(opt.body),{p_tenant:tenant,p_actor:actor});return json(account);

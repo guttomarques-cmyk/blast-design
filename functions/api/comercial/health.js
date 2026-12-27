@@ -1,11 +1,24 @@
 import { requireFragmentationAdmin } from "../../_lib/fragmentation-auth.js";
 
 import {isSandboxOrigin} from "../../../src/commercial-sandbox-origin.js";
+import {sandboxLifecycleSettings,rpc} from "./webhook.js";
 
 const SANDBOX = "https://api-sandbox.asaas.com/v3";
 const headers = {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"};
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});
-const state=(status,message,http=200,connected=false)=>json({environment:"sandbox",status,connected,checkoutEnabled:false,message},http);
+const state=(status,message,http=200,connected=false,extra={})=>json({environment:"sandbox",status,connected,checkoutEnabled:false,message,...extra},http);
+
+// Read-only preflight can verify a dedicated secret before enabling any writes.
+// The override is local to the settings check; it does not enable the webhook or cron.
+async function isolatedDatabaseStatus(env){
+  const ctx=sandboxLifecycleSettings({...env,BD_SANDBOX_LIFECYCLE_ENABLED:"1"});
+  if(!ctx)return "not_configured";
+  try{
+    const result=await rpc(ctx,"bd_sb_reconciliation_health",{});
+    const keys=["pending_events","retry_events","stale_tenants","refresh_due"];
+    return keys.every(k=>Number.isSafeInteger(result?.[k])&&result[k]>=0)?"verified":"unavailable";
+  }catch{return "unavailable";}
+}
 
 // Read-only diagnostic. The browser cannot choose the destination or operation.
 // Never forward provider bodies, tokens, balances, or customer information.
@@ -36,7 +49,7 @@ export async function onRequestGet({request,env}){
     }
     const result=await response.json();
     if(result?.object!=="list"||!Array.isArray(result.data)) return state("invalid_response","A resposta do Asaas não confirmou uma listagem válida.",502);
-    return state("connected","Conexão autenticada com o Asaas Sandbox confirmada. Nenhuma cobrança foi criada.",200,true);
+    return state("connected","Conexão autenticada com o Asaas Sandbox confirmada. Nenhuma cobrança foi criada.",200,true,{isolatedDatabaseStatus:await isolatedDatabaseStatus(env)});
   }catch(error){
     if(error?.name==="TimeoutError"||error?.name==="AbortError") return state("timeout","Tempo de consulta esgotado. Tente novamente.",504);
     return state("unavailable","Não foi possível concluir a consulta ao Asaas Sandbox.",502);

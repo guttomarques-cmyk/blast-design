@@ -171,7 +171,8 @@ check.onclick=async()=>{
     const result=await response.json();
     if(epoch!==sessionEpoch)return;
     if(response.ok&&result.connected===true&&result.environment==="sandbox"&&result.checkoutEnabled===false){
-      status.textContent="Conexão autenticada confirmada. Nenhuma cobrança criada.";
+      const database={verified:" Banco isolado de assinaturas autenticado.",not_configured:" Banco isolado ainda não configurado.",unavailable:" Banco isolado ainda não confirmado."};
+      status.textContent="Conexão autenticada confirmada. Nenhuma cobrança criada."+(database[result.isolatedDatabaseStatus]||"");
       return;
     }
     const messages={missing_secret:"Segredo ASAAS_API_KEY ausente nesta implantação. Configure a chave de testes como Segredo no ambiente de Prévia do projeto Cloudflare correto e gere uma nova implantação.",sandbox_required:"Configure ASAAS_API_URL como texto no mesmo ambiente de Prévia: https://api-sandbox.asaas.com/v3.",credential_rejected:"A chave ou a permissão de consulta foi recusada.",rate_limited:"Limite de consultas atingido. Tente mais tarde.",unauthorized:"A conta não tem autorização para este diagnóstico.",timeout:"A consulta excedeu o tempo limite."};

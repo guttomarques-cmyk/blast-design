@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker,{completePaymentSnapshot,reconcileTenant,reconcileBatch} from "../commercial-sandbox-reconciler.js";
-const ctx={key:"test-provider",ledger:"sb_secret_fixture",db:"https://abcdefghijklmnopqrst.supabase.co/rest/v1/"};
-const env={BD_SANDBOX_RECONCILE_ENABLED:"1",BD_SANDBOX_LIFECYCLE_ENABLED:"1",ASAAS_API_KEY:ctx.key,ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LIFECYCLE_DB_SECRET:ctx.ledger,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"abcdefghijklmnopqrst"};
+const ctx={key:"test-provider",ledger:"sb_secret_fixture",db:"https://mzoxzumlpdvekeqqihov.supabase.co/rest/v1/"};
+const env={BD_SANDBOX_RECONCILE_ENABLED:"1",BD_SANDBOX_LIFECYCLE_ENABLED:"1",ASAAS_API_KEY:ctx.key,ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LIFECYCLE_DB_SECRET:ctx.ledger,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"};
 const job={id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",subscription_id:"sub_a",reconcile_lease:"11111111-1111-4111-8111-111111111111"};
 const pay=(id,status="CONFIRMED",subscription="sub_a")=>({id,subscription,status,dueDate:"2026-12-26",value:199.90,customer:"PRIVATE"});
 const json=x=>Response.json(x);
@@ -13,7 +13,7 @@ test("cron is disabled by default, denies active database and production provide
   assert.equal((await reconcileBatch({})).status,"disabled");
   assert.equal((await reconcileBatch({...env,BD_SANDBOX_RECONCILE_ENABLED:"0"})).status,"disabled");
   assert.equal((await reconcileBatch({...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"})).status,"disabled");
-  assert.equal((await reconcileBatch({...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"})).status,"disabled");
+  assert.equal((await reconcileBatch({...env,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"unreviewedprojectabc"})).status,"disabled");
   assert.equal((await reconcileBatch({...env,ASAAS_API_URL:"https://api.asaas.com/v3"})).status,"disabled");
   assert.equal(worker.fetch().status,404);
  });
