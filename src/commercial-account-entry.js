@@ -2,6 +2,7 @@
 // authorize any operational action, or read operational records.
 import {isSandboxOrigin} from "./commercial-sandbox-origin.js";
 import {PLANS as PLAN_CATALOG} from "./commercial-plans.js";
+import {renderCommercialProjectWorkspace} from "./commercial-project-workspace.js";
 const PLANS=Object.freeze({profissional:"Profissional",empresarial:"Empresarial",corporativo:"Corporativo"});
 const ROLES=Object.freeze({owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor"});
 const STATES=Object.freeze({pending:"Aguardando pagamento",verified:"Pagamento verificado",past_due:"Pagamento em atraso",canceled:"Cancelado",refunded:"Estornado",suspended:"Suspenso",review_required:"Validação necessária"});
@@ -33,7 +34,7 @@ export async function fetchCommercialAccount(supabase){
  return parseCommercialAccount(data);
 }
 export function clearCommercialAccount(doc=document){for(const node of doc.querySelectorAll("#bd-commercial-account"))node.remove();}
-export function renderCommercialAccount(accounts,{onSignOut,doc=document}={}){
+export function renderCommercialAccount(accounts,{onSignOut,client,sessionCurrent=()=>false,doc=document}={}){
  clearCommercialAccount(doc);
  const section=doc.createElement("section");
  section.id="bd-commercial-account";section.className="bd-auth-card";
@@ -54,7 +55,17 @@ export function renderCommercialAccount(accounts,{onSignOut,doc=document}={}){
    quota.append(row);
   }
   const note=doc.createElement("small");note.textContent="Reservas de capacidade em homologação; não são registros nem análises dos módulos.";
-  card.append(quota,note);section.append(card);
+  card.append(quota,note);
+  if(client){
+   const open=doc.createElement("button");open.type="button";open.className="app-btn secondary";open.textContent="Gerenciar projetos comerciais";
+   open.addEventListener("click",()=>{
+    if(!section.isConnected||!sessionCurrent())return;
+    open.disabled=true;
+    renderCommercialProjectWorkspace(card,{client,accountId:membership.accountId,sessionCurrent,doc});
+   },{once:true});
+   card.append(open);
+  }
+  section.append(card);
  }
  const plans=doc.createElement("a");plans.href="/planos.html";plans.textContent="Consultar planos";
  const logout=doc.createElement("button");logout.type="button";logout.className="app-btn secondary";logout.textContent="Sair";

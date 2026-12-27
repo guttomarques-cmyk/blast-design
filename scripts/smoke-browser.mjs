@@ -114,7 +114,7 @@ try{
    const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
    const epoch=Math.floor(Date.now()/1000);
    const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
-   let statusCalls=0;const unexpected=[];
+   let statusCalls=0;const unexpected=[];let projectCalls=0;let projectFixture=null;
    const headers={"access-control-allow-origin":PREVIEW_ORIGIN,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
    await account.route("**/*",async route=>{
     const req=route.request(),u=new URL(req.url());
@@ -128,6 +128,27 @@ try{
      if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST"){
       statusCalls++;assert.deepEqual(req.postDataJSON()??{},{});
       return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified",limits:{seats:1,projects:10,analyses:20},usage:{seats:1,projects:2,analyses:3}}]});
+     }
+     if(u.pathname==="/rest/v1/rpc/bd_commercial_project_request"&&req.method()==="POST"){
+      projectCalls++;const params=req.postDataJSON();
+      assert.equal(params.p_account,"10000000-0000-4000-8000-000000000001");
+      assert.deepEqual(Object.keys(params).sort(),["p_account","p_action","p_after","p_limit","p_project","p_revision","p_title"].sort());
+      if(params.p_action==="list")return respond({status:"ok",projects:projectFixture?[projectFixture]:[],nextCursor:null,canWrite:true,canArchive:true,operationalAccessGranted:false});
+      if(params.p_action==="create"){
+       assert.match(params.p_project,/^[0-9a-f-]{36}$/i);assert.equal(params.p_title,"Projeto comercial fixture");
+       projectFixture={projectId:params.p_project,title:params.p_title,archived:false,revision:1};
+       return respond({status:"created",project:projectFixture,operationalAccessGranted:false});
+      }
+      if(params.p_action==="rename"){
+       assert.equal(params.p_project,projectFixture.projectId);assert.equal(params.p_revision,1);
+       projectFixture={...projectFixture,title:params.p_title,revision:2};
+       return respond({status:"renamed",project:projectFixture,operationalAccessGranted:false});
+      }
+      if(params.p_action==="archive"){
+       assert.equal(params.p_project,projectFixture.projectId);assert.equal(params.p_revision,2);
+       projectFixture={...projectFixture,archived:true,revision:3};
+       return respond({status:"archived",project:projectFixture,operationalAccessGranted:false});
+      }
      }
      unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();
     }
@@ -157,7 +178,22 @@ try{
    assert.equal(await ap.locator("#open-projects").isVisible(),false);
    assert.equal(await ap.locator("#open-client-portal").isVisible(),false);
    assert.equal(statusCalls,1);assert.deepEqual(unexpected,[],"unexpected account entry requests");
-   await ap.locator("#bd-commercial-account button").click();
+   assert.equal(projectCalls,0,"project management should open only by explicit user action");
+   await ap.getByRole("button",{name:"Gerenciar projetos comerciais"}).click();
+   const registry=ap.getByRole("region",{name:"Projetos comerciais"});
+   await registry.getByText("Nenhum projeto cadastrado.",{exact:true}).waitFor();
+   await registry.getByLabel("Nome do projeto").fill("Projeto comercial fixture");
+   await registry.getByRole("button",{name:"Criar projeto",exact:true}).click();
+   await registry.getByText("Projeto comercial fixture",{exact:true}).waitFor();
+   await registry.getByLabel("Alterar nome").fill("Projeto renomeado fixture");
+   await registry.getByRole("button",{name:"Salvar nome",exact:true}).click();
+   await registry.getByText("Projeto renomeado fixture",{exact:true}).waitFor();
+   await registry.getByRole("button",{name:"Arquivar projeto",exact:true}).click();
+   await registry.getByText("Arquivado",{exact:true}).waitFor();
+   assert.equal(projectCalls,7);
+   assert.equal(await ap.locator("#open-projects").isVisible(),false);
+   assert.deepEqual(unexpected,[],"commercial registry never accesses legacy records or operational APIs");
+   await ap.getByRole("button",{name:"Sair",exact:true}).click();
    await ap.locator("#bd-auth-form").waitFor();
    await ap.locator("#bd-commercial-account").waitFor({state:"detached"});
    assert.equal(await ap.locator("#bd-commercial-account").count(),0);

@@ -842,7 +842,7 @@ async function validarAcessoDaConta(){
    workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
    if(app)app.replaceChildren();if(painel)painel.hidden=true;if(shell)shell.hidden=true;
    const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
-   renderCommercialAccount(accounts,{onSignOut:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}});
+   renderCommercialAccount(accounts,{client:supabase,sessionCurrent:()=>usuarioAtual?.id===ownerAtValidation,onSignOut:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}});
    return;
   }
  }

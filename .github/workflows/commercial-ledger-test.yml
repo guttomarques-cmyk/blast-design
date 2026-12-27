@@ -17,6 +17,10 @@ on:
       - 'supabase/test-commercial-account-identity.sql'
       - 'supabase/commercial-account-capacity.sql'
       - 'supabase/test-commercial-account-capacity.sql'
+      - 'supabase/commercial-project-workspace.sql'
+      - 'supabase/test-commercial-project-workspace.sql'
+      - 'supabase/commercial-legacy-boundary.sql'
+      - 'supabase/test-commercial-legacy-boundary.sql'
       - '.github/workflows/commercial-ledger-test.yml'
 permissions:
   contents: read
@@ -70,3 +74,13 @@ jobs:
         env:
           PGPASSWORD: local-fixture-only
         run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-account-capacity.sql
+
+      - name: Validate commercial project registry, tenant isolation and quota transaction
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-project-workspace.sql
+
+      - name: Validate legacy owner policies cannot be bypassed by commercial accounts
+        env:
+          PGPASSWORD: local-fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d blast_synthetic -v ON_ERROR_STOP=1 -f supabase/test-commercial-legacy-boundary.sql
