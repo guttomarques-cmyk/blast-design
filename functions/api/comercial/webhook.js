@@ -92,7 +92,19 @@ export async function processEvent(ctx,e){
   if(row.checkout_id!==p.checkoutSession||!uuid.test(row.id)||!uuid.test(row.owner_id)||!await verifiedCheckout({owner:row.owner_id,key:ctx.key},row))return "unmatched";
   const listed=await provider(ctx,"/payments?"+new URLSearchParams({checkoutSession:row.checkout_id,limit:"20",offset:"0"}));
   if(listed?.object!=="list"||listed.hasMore!==false||!Array.isArray(listed.data))return "unmatched";
-  const linked=listed.data.filter(x=>x?.checkoutSession===row.checkout_id);
+  let linked=listed.data.filter(x=>x?.checkoutSession===row.checkout_id);
+  // Asaas recurring checkout can provide checkoutSession on the direct payment
+  // resource while its checkoutSession list filter returns no linked payment.
+  // Retain the independently verified direct payment → signed checkout binding,
+  // and corroborate using the documented subscription-specific list. Never
+  // infer a binding merely from amount, client details or a webhook field.
+  if(linked.length===0){
+   const bySubscription=await provider(ctx,"/payments?"+new URLSearchParams({subscription:p.subscription,limit:"20",offset:"0"}));
+   if(bySubscription?.object!=="list"||bySubscription.hasMore!==false||!Array.isArray(bySubscription.data)||bySubscription.data.length!==1)return "unmatched";
+   const candidate=bySubscription.data[0];
+   if(!candidate||candidate.subscription!==p.subscription||(candidate.checkoutSession&&candidate.checkoutSession!==row.checkout_id))return "unmatched";
+   linked=[candidate];
+  }
   if(linked.length!==1||linked[0].id!==p.id||linked[0].subscription!==p.subscription||cents(linked[0].value)!==row.amount_cents)return "unmatched";
   attempt=row.id;checkout=row.checkout_id;
  }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {onRequestPost,eventPointer,processEvent} from "../functions/api/comercial/webhook.js";
+import {createHmac,hkdfSync} from "node:crypto";
 import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
 const env={BD_SANDBOX_LIFECYCLE_ENABLED:"1",BD_SANDBOX_WEBHOOK_TOKEN:"fixture-webhook-token-not-real-12345678",ASAAS_API_KEY:"fixture-provider-key",ASAAS_API_URL:"https://api-sandbox.asaas.com/v3",BD_SANDBOX_LEDGER_SECRET:"sb_secret_existing_ledger_fixture",BD_SANDBOX_LIFECYCLE_DB_SECRET:"sb_secret_fixture_only",BD_SANDBOX_LIFECYCLE_PROJECT_REF:"mzoxzumlpdvekeqqihov"};
 const e={id:"evt_a&123",kind:"payment",resource:"pay_a",event:"PAYMENT_CONFIRMED"};
@@ -113,5 +114,31 @@ test("isolated receipt-only preview persists minimal event without processing or
   assert.equal((await onRequestPost({request:req(PREVIEW_ORIGIN,"wrong"),env:receiptEnv})).status,403);
   assert.equal((await onRequestPost({request:req(),env:{...receiptEnv,BD_SANDBOX_LIFECYCLE_PROJECT_REF:"biqsdwzdkxdyqkzvaalr"}})).status,404);
   assert.equal(count,1);
+ }finally{globalThis.fetch=old;}
+});
+
+test("trusted direct payment checkout binding permits subscription-specific independent corroboration, not guessed amount",async()=>{
+ const old=globalThis.fetch;const row={id:"11111111-1111-4111-8111-111111111111",owner_id:"22222222-2222-4222-8222-222222222222",plan_id:"profissional",period:"monthly",amount_cents:19990,state:"ready",checkout_id:"33333333-3333-4333-8333-333333333333",checkout_link:"https://sandbox.asaas.com/checkoutSession/show?id=33333333-3333-4333-8333-333333333333"};
+ const key=hkdfSync("sha256",ctx.key,"BLAST-DESIGN:ASAAS:SANDBOX","checkout-record-v1",32);
+ row.proof=createHmac("sha256",Buffer.from(key)).update(JSON.stringify([row.owner_id,row.id,row.plan_id,row.period,row.amount_cents,row.checkout_id,row.checkout_link])).digest("hex");
+ let direct={id:e.resource,subscription:"sub_a",checkoutSession:row.checkout_id,status:"RECEIVED",value:199.9,dueDate:"2026-12-28",deleted:false};
+ let list=[{id:e.resource,subscription:"sub_a",value:199.9,status:"RECEIVED"}],applied=0;
+ try{
+  globalThis.fetch=async(raw,opt)=>{
+   const url=new URL(raw);
+   if(url.pathname.endsWith("/payments/pay_a"))return json(direct);
+   if(url.pathname.endsWith("/subscriptions/sub_a"))return json({id:"sub_a",status:"ACTIVE",value:199.9,cycle:"MONTHLY"});
+   if(url.pathname.endsWith("/bd_sb_tenants"))return json([]);
+   if(url.pathname.endsWith("/bd_commercial_sandbox_checkouts"))return json([row]);
+   if(url.pathname.endsWith("/payments")&&url.searchParams.has("checkoutSession"))return json({object:"list",hasMore:false,data:[]});
+   if(url.pathname.endsWith("/payments")&&url.searchParams.has("subscription"))return json({object:"list",hasMore:false,data:list});
+   if(url.pathname.endsWith("/rpc/bd_sb_apply_payment")){applied++;const body=JSON.parse(opt.body);assert.equal(body.p_attempt,row.id);assert.equal(body.p_checkout,row.checkout_id);assert.equal(body.p_paid,true);return json("applied");}
+   throw Error("unexpected");
+  };
+  assert.equal(await processEvent(ctx,e),"applied");assert.equal(applied,1);
+  list.push({...list[0],id:"pay_other"});assert.equal(await processEvent(ctx,e),"unmatched");assert.equal(applied,1);
+  list=[{...list[0],checkoutSession:"44444444-4444-4444-8444-444444444444"}];assert.equal(await processEvent(ctx,e),"unmatched");
+  list=[{id:e.resource,subscription:"sub_a",value:199.9}];direct={...direct,checkoutSession:null};assert.equal(await processEvent(ctx,e),"unmatched");
+  assert.equal(applied,1);
  }finally{globalThis.fetch=old;}
 });
