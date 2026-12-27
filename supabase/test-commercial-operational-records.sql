@@ -4,15 +4,16 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 create schema auth;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 grant usage on schema auth to anon,authenticated,service_role;
 grant execute on function auth.uid() to anon,authenticated,service_role;
 create table public.bd_profiles(user_id uuid primary key references auth.users,active boolean,role text);
 \ir deployments/20261227223140_commercial_account_project_foundation_dormant.sql
 \ir commercial-operational-records.sql
+\ir commercial-team-portal.sql
 begin;
-insert into auth.users select md5('online-user-'||i)::uuid from generate_series(1,6) i;
+insert into auth.users(id) select md5('online-user-'||i)::uuid from generate_series(1,6) i;
 insert into public.bd_profiles values(md5('online-user-6')::uuid,true,'admin');
 set local role service_role;
 insert into public.bd_commercial_accounts(id,plan_id,active,billing_status,provider_environment,verified_at,coverage_until) values
@@ -94,3 +95,69 @@ end $$;
 reset role;
 rollback;
 select 'commercial operational records: all authorization, tenancy, archive, payment and pagination checks passed' as result;
+-- Independent fixtures for invitations and published documents.
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+ (md5('team-owner')::uuid,'owner@example.test',now()),
+ (md5('team-customer')::uuid,'customer@example.test',now()),
+ (md5('team-other')::uuid,'other@example.test',now()),
+ (md5('team-unverified')::uuid,'unverified@example.test',null),
+ (md5('team-member')::uuid,'member@example.test',now());
+set local role service_role;
+insert into public.bd_commercial_accounts(id,plan_id,active,billing_status,provider_environment,verified_at,coverage_until) values
+ (md5('team-a')::uuid,'empresarial',true,'paid','production',now(),now()+interval '1 month'),
+ (md5('team-b')::uuid,'profissional',true,'paid','production',now(),now()+interval '1 month');
+insert into public.bd_commercial_account_members(account_id,user_id,role,active) values
+ (md5('team-a')::uuid,md5('team-owner')::uuid,'owner',true),
+ (md5('team-b')::uuid,md5('team-other')::uuid,'owner',true);
+reset role;
+set local role authenticated;
+do $$
+declare a uuid:=md5('team-a')::uuid;b uuid:=md5('team-b')::uuid;p uuid:=md5('team-p')::uuid;q uuid:=md5('team-q')::uuid;d uuid:=md5('team-doc')::uuid;
+ code text;badcode text;teamcode text;j jsonb; customer uuid:=md5('team-customer')::uuid;
+begin
+ perform set_config('request.jwt.claim.sub',md5('team-owner')::uuid::text,true);
+ if public.bd_commercial_project_request(a,'create',p,'Shared project')->>'status'<>'created' or public.bd_commercial_project_request(a,'create',q,'Private project')->>'status'<>'created' then raise exception 'project setup';end if;
+ j:=public.bd_commercial_team_request('invite',a,'customer@example.test','portal',p);
+ if j->>'status' is distinct from 'invited' then raise exception 'invite failed %',j;end if;code:=j->>'code';
+ badcode:=public.bd_commercial_team_request('invite',a,'unverified@example.test','portal',p)->>'code';
+ teamcode:=public.bd_commercial_team_request('invite',a,'member@example.test','member')->>'code';
+ if public.bd_commercial_portal_request(a,'publish',p,d,'Report','Shared summary','JVBERi0xLjQ=')->>'status' is distinct from 'published' then raise exception 'publish';end if;
+ if public.bd_commercial_portal_request(a,'publish',q,d,'Private report','PRIVATE',null)->>'status' is distinct from 'published' then raise exception 'publish private';end if;
+ if public.bd_commercial_module_request(a,p,'Sismografia','create',gen_random_uuid(),'{"internal":"SECRET"}')->>'status' is distinct from 'created' then raise exception 'internal record';end if;
+ perform set_config('request.jwt.claim.sub',md5('team-other')::uuid::text,true);
+ if public.bd_commercial_team_request('redeem',p_code=>code)->>'status' is distinct from 'denied' then raise exception 'email boundary';end if;
+ if public.bd_commercial_team_request('invite',b,'customer@example.test','member')->>'status' is distinct from 'denied' then raise exception 'professional quota';end if;
+ perform set_config('request.jwt.claim.sub',md5('team-unverified')::uuid::text,true);
+ if public.bd_commercial_team_request('redeem',p_code=>badcode)->>'status' is distinct from 'denied' then raise exception 'unverified email';end if;
+ perform set_config('request.jwt.claim.sub',customer::text,true);
+ if public.bd_commercial_team_request('redeem',p_code=>code)->>'status' is distinct from 'redeemed' then raise exception 'redemption';end if;
+ if public.bd_commercial_team_request('redeem',p_code=>code)->>'status' is distinct from 'denied' then raise exception 'reused invitation';end if;
+ j:=public.bd_commercial_my_account_status();
+ if j#>>'{memberships,0,role}' is distinct from 'portal' or j#>>'{memberships,0,usage}' is not null then raise exception 'portal classification %',j;end if;
+ if public.bd_commercial_project_request(a,'list')->>'status' is distinct from 'denied' then raise exception 'portal leaked project list';end if;
+ if public.bd_commercial_module_request(a,p,'Sismografia','list')->>'status' is distinct from 'denied' then raise exception 'portal leaked technical records';end if;
+ j:=public.bd_commercial_portal_request(a,'projects');
+ if jsonb_array_length(j->'projects')<>1 or j#>>'{projects,0,id}'<>p::text then raise exception 'portal project scope %',j;end if;
+ if public.bd_commercial_portal_request(a,'list',q)->>'status' is distinct from 'denied' then raise exception 'portal private project';end if;
+ if public.bd_commercial_portal_request(a,'download',q,d)->>'status' is distinct from 'denied' then raise exception 'portal cross-project PDF';end if;
+ if public.bd_commercial_portal_request(a,'download',p,d)->>'pdf' is distinct from 'JVBERi0xLjQ=' then raise exception 'portal PDF';end if;
+ if public.bd_commercial_portal_request(a,'publish',p,gen_random_uuid(),'bad','no',null)->>'status' is distinct from 'denied' then raise exception 'portal write';end if;
+ if public.bd_commercial_team_request('list',a)->>'status' is distinct from 'denied' then raise exception 'portal team info';end if;
+ perform set_config('request.jwt.claim.sub',md5('team-member')::uuid::text,true);
+ if public.bd_commercial_team_request('redeem',p_code=>teamcode)->>'status' is distinct from 'redeemed' then raise exception 'team redemption';end if;
+ if public.bd_commercial_project_request(a,'list')->>'status' is distinct from 'ok' then raise exception 'team project access';end if;
+ if public.bd_commercial_portal_request(a,'list',p)->>'status' is distinct from 'denied' then raise exception 'member portal admin';end if;
+ perform set_config('request.jwt.claim.sub',md5('team-owner')::uuid::text,true);
+ if public.bd_commercial_portal_request(a,'revoke',p,d)->>'status' is distinct from 'revoked' then raise exception 'document revocation';end if;
+ perform set_config('request.jwt.claim.sub',customer::text,true);
+ if public.bd_commercial_portal_request(a,'download',p,d)->>'status' is distinct from 'denied' then raise exception 'revoked document still accessible';end if;
+ perform set_config('request.jwt.claim.sub',md5('team-owner')::uuid::text,true);
+ if public.bd_commercial_team_request('deactivate',a,p_subject=>customer)->>'status' is distinct from 'revoked' then raise exception 'member revocation';end if;
+ perform set_config('request.jwt.claim.sub',customer::text,true);
+ if public.bd_commercial_portal_request(a,'projects')->>'status' is distinct from 'denied' then raise exception 'revoked access';end if;
+ if has_table_privilege('authenticated','bd_commercial_private.portal_documents','SELECT') or has_table_privilege('authenticated','bd_commercial_private.team_invites','SELECT') or has_function_privilege('anon','public.bd_commercial_team_request(text,uuid,text,text,uuid,uuid,text)','EXECUTE') then raise exception 'direct privilege';end if;
+end $$;
+reset role;
+rollback;
+select 'team invite and portal isolation passed' as result;

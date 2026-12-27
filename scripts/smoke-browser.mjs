@@ -85,7 +85,7 @@ try{
  const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
- let projectFixture=null,recordFixture=null,recordSaves=0;
+ let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner";
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
  await online.route("**/*",async route=>{
@@ -97,7 +97,19 @@ try{
    if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
    if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers:cors});
    if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
-   if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId,planId:"profissional",role:"owner",billingState:"verified",limits:{seats:1,projects:10,analyses:20},usage:{seats:1,projects:0,analyses:0}}]});
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId,planId:"empresarial",role:fixtureRole,billingState:"verified",limits:{seats:10,projects:50,analyses:100},usage:{seats:1,projects:0,analyses:0}}]});
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_team_request"&&req.method()==="POST"){
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(fixtureRole,"owner");
+    if(p.p_action==="list")return respond({status:"ok",members:[{id:actor,email:"fixture@example.invalid",role:"owner",active:true}],invites:[]});
+    if(p.p_action==="invite"){assert.equal(p.p_role,"portal");assert.equal(p.p_project,projectFixture.projectId);return respond({status:"invited",code:"a".repeat(64)});}
+   }
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_portal_request"&&req.method()==="POST"){
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);
+    if(p.p_action==="projects")return respond({status:"ok",projects:[{id:projectFixture.projectId,title:projectFixture.title}]});
+    assert.equal(p.p_project,projectFixture.projectId);
+    if(p.p_action==="list")return respond({status:"ok",documents:portalFixture?[portalFixture]:[]});
+    if(p.p_action==="publish"){assert.equal(fixtureRole,"owner");portalFixture={id:p.p_doc,title:p.p_title,summary:p.p_summary,hasPdf:false,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"published"});}
+   }
    if(u.pathname==="/rest/v1/rpc/bd_commercial_project_request"&&req.method()==="POST"){
     const p=req.postDataJSON();assert.equal(p.p_account,accountId);
     if(p.p_action==="list")return respond({status:"ok",projects:projectFixture?[projectFixture]:[],nextCursor:null,canWrite:true,canArchive:true,operationalAccessGranted:false});
@@ -158,6 +170,16 @@ try{
  await commercialPDF.locator("figure img").waitFor();
  assert.equal(await commercialPDF.locator("figure img").count(),1);
  await commercialPDF.close();
+ await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"Portal do Cliente",exact:true}).click();
+ await panel.getByLabel("E-mail confirmado do convidado").fill("customer@example.invalid");
+ await panel.getByRole("button",{name:"Gerar código para cliente"}).click();
+ await panel.getByText("Código válido por 48 horas",{exact:false}).waitFor();
+ await panel.getByLabel("Título",{exact:true}).fill("Relatório do cliente");
+ await panel.getByLabel("Resumo",{exact:true}).fill("Resumo publicado");
+ op.once("dialog",d=>d.accept());
+ await panel.getByRole("button",{name:"Publicar para clientes deste projeto"}).click();
+ await panel.getByText("Relatório do cliente",{exact:true}).waitFor();
  await online.setOffline(true);
  await panel.getByText("Sem internet.",{exact:false}).waitFor();
  assert.equal(await panel.getByText("Bancada fixture",{exact:true}).count(),0);
@@ -165,6 +187,17 @@ try{
  await panel.getByText("Escolha sua conta comercial").waitFor();
  await panel.getByRole("button",{name:"Sair",exact:true}).click();
  await op.locator("#bd-auth-form").waitFor();assert.equal(await panel.count(),0);
+ fixtureRole="portal";
+ await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+ await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+ await op.locator('#bd-auth-form button[type="submit"]').click();
+ await panel.getByRole("button",{name:"Acessar Portal do Cliente"}).click();
+ await panel.getByRole("button",{name:"Projeto online fixture",exact:true}).click();
+ await panel.getByText("Resumo publicado",{exact:true}).waitFor();
+ assert.equal(await panel.getByRole("button",{name:"Publicar para clientes deste projeto"}).count(),0);
+ assert.equal(await panel.getByRole("button",{name:"Sismografia",exact:true}).count(),0);
+ await panel.getByRole("button",{name:"Sair",exact:true}).click();
+ await op.locator("#bd-auth-form").waitFor();
  assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
  await online.close();
  console.log("Browser smoke: login comercial, projeto, registro, fotografia, edição, impressão, perda de conexão e logout sem APIs legadas aprovados.");

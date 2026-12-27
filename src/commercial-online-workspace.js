@@ -1,6 +1,7 @@
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
 // legacy ownership keys, offline queues, or a global administrative workspace.
 import {bindPhotoPicker,appendPhotoAttachments} from "./photo-attachments.js";
+import {mountSharing,inviteRedemption} from "./commercial-sharing.js";
 import {COST_FIELDS,summarizeCosts} from "./cost-record-summary.js";
 
 export const COMMERCIAL_MODULES=Object.freeze([
@@ -26,7 +27,7 @@ export function decodeMemberships(value) {
  const seen=new Set();
  return value.memberships.map(m=>{
   if(!isObject(m)||!UUID.test(m.accountId)||seen.has(m.accountId)||!["profissional","empresarial","corporativo"].includes(m.planId)||
-   !["owner","manager","member","viewer"].includes(m.role)||!["verified","pending","past_due","canceled","refunded","suspended","review_required"].includes(m.billingState))throw Error("Vínculo comercial inválido.");
+   !["owner","manager","member","viewer","portal"].includes(m.role)||!["verified","pending","past_due","canceled","refunded","suspended","review_required"].includes(m.billingState))throw Error("Vínculo comercial inválido.");
   seen.add(m.accountId);
   const entry={accountId:m.accountId,planId:m.planId,role:m.role,billingState:m.billingState};
   if(isObject(m.limits)&&isObject(m.usage)){
@@ -90,7 +91,7 @@ export function createCommercialApi(client,assertCurrent) {
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 const button=(text,fn,cls="app-btn secondary")=>{const b=el("button",text,cls);b.type="button";b.addEventListener("click",fn);return b;};
 const planLabel={profissional:"Profissional",empresarial:"Empresarial",corporativo:"Corporativo"};
-const roleLabel={owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor"};
+const roleLabel={owner:"Titular",manager:"Gestor",member:"Membro",viewer:"Leitor",portal:"Cliente externo"};
 const billingLabel={verified:"Cobertura verificada",pending:"Pagamento pendente",past_due:"Pagamento em atraso",canceled:"Cancelado",refunded:"Estornado",suspended:"Suspenso",review_required:"Verificação necessária"};
 function printableValue(v){return typeof v==="string"||typeof v==="number"||typeof v==="boolean"?String(v):"";}
 function recordCard(item,fields) {
@@ -107,8 +108,8 @@ function recordCard(item,fields) {
  }
  return card;
 }
-export function mountCommercialWorkspace({host,client,actor,memberships,fields,renderFields,onLogout,isCurrent}) {
- let disposed=false,version=0,busy=false;
+export function mountCommercialWorkspace({host,client,actor,memberships,fields,renderFields,onLogout,isCurrent,onMembershipChanged}) {
+ let disposed=false,version=0,busy=false,disposeSharing=null;
  let account=null,project=null,mode="accounts",moduleName=null;
  let projectRows=[],projectNext=null,moduleRows=[],moduleNext=null,access={canWrite:false,canArchive:false};
  let draftId=null,editItem=null,formDirty=false;
@@ -124,7 +125,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  head.append(left,logout);host.replaceChildren(head,status,body);
  function setStatus(msg){status.textContent=msg;}
  function clearData(){projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
- function clearView(){version++;clearData();body.replaceChildren();}
+ function clearView(){version++;if(disposeSharing){disposeSharing();disposeSharing=null;}clearData();body.replaceChildren();}
  function confirmLeave(){return !formDirty||window.confirm("Há dados não confirmados no formulário. Sair sem salvar?");}
  function offline(){clearView();mode="offline";setStatus("Sem internet. Os dados comerciais não são armazenados no aparelho. Reconecte para consultar ou salvar.");}
  function online(){if(!disposed){showAccounts();setStatus("Conexão restabelecida. Escolha a conta novamente.");}}
@@ -134,12 +135,18 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   clearView();account=null;project=null;moduleName=null;mode="accounts";
   if(!navigator.onLine){offline();return;}
   body.append(el("h2","Escolha sua conta comercial"));
+  if(!memberships.length)body.append(el("p","Nenhum vínculo ativo. Resgate um convite para acessar uma conta."));
+  inviteRedemption({host:body,client,check:assertCurrent,onRedeemed:onMembershipChanged,notify:setStatus});
   for(const m of memberships){
    const card=el("section",undefined,"app-panel");
    card.append(el("h3",planLabel[m.planId]),el("p",roleLabel[m.role]+" · "+billingLabel[m.billingState]),el("small","Conta "+m.accountId.slice(0,8)));
    if(m.limits&&m.usage)card.append(el("p","Cotas na entrada · Usuários: "+m.usage.seats+" / "+m.limits.seats+" · Projetos: "+m.usage.projects+" / "+(m.limits.projects??"ilimitados")+" · Análises reservadas: "+m.usage.analyses+" / "+m.limits.analyses));
-   card.append(button("Acessar projetos",()=>void openAccount(m),"app-btn"));body.append(card);
+   card.append(button(m.role==="portal"?"Acessar Portal do Cliente":"Acessar projetos",()=>m.role==="portal"?openSharing(m,"portal"):void openAccount(m),"app-btn"));body.append(card);
   }
+ }
+ function openSharing(m,kind,p=null){
+  if(busy||!confirmLeave())return;clearView();account=m;mode="sharing";const v=version;
+  disposeSharing=mountSharing({host:body,client,account:m,project:p,mode:kind,check:()=>check(v),notify:setStatus,onBack:()=>p?openProject(p):m.role==="portal"?showAccounts():void openAccount(m)});
  }
  async function openAccount(m){
   if(busy)return;clearView();account=m;project=null;mode="projects";setStatus("Consultando projetos…");
@@ -148,6 +155,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  }
  function renderProjects(){
   body.replaceChildren(button("← Contas",()=>{if(!busy)showAccounts();}),el("h2","Projetos · "+planLabel[account.planId]));
+  if(["owner","manager"].includes(account.role)&&account.planId!=="profissional"){body.append(button("Equipe e convites",()=>openSharing(account,"team")));}
   if(access.canWrite){
    const form=el("form",undefined,"app-panel");const input=el("input");input.required=true;input.maxLength=160;input.placeholder="Nome do projeto";input.setAttribute("aria-label","Nome do projeto");
    const submit=el("button","Criar projeto","app-btn");submit.type="submit";form.append(input,submit);
@@ -168,7 +176,8 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   const grid=el("div",undefined,"app-report-grid");
   for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
-  body.append(el("p","Os módulos especializados, o Portal do Cliente e a execução offline ainda não estão disponibilizados neste ambiente comercial."));
+  if(!p.archived&&["owner","manager"].includes(account.role)&&account.planId!=="profissional")body.append(button("Portal do Cliente",()=>openSharing(account,"portal",p)));
+  body.append(el("p","Os módulos especializados e a execução offline ainda não estão disponibilizados neste ambiente comercial."));
  }
  async function openModule(name){
   if(busy||!confirmLeave())return;const a=account,p=project;clearView();moduleName=name;mode="records";setStatus("Validando cobertura e permissões…");
@@ -232,5 +241,5 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   const b=doc.createElement("button");b.textContent="Imprimir / salvar PDF";b.onclick=()=>print.print();doc.body.append(b);
  }
  showAccounts();
- return ()=>{disposed=true;version++;clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
+ return ()=>{disposed=true;version++;if(disposeSharing)disposeSharing();clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
 }
