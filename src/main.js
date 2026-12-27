@@ -22,6 +22,7 @@ function registrarAtualizacaoPWA(){
 }
 registrarAtualizacaoPWA();
 
+import {commercialEntryEnabled,fetchCommercialAccount,renderCommercialAccount,clearCommercialAccount} from "./commercial-account-entry.js";
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
@@ -789,6 +790,7 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
+ clearCommercialAccount();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
  if(app)app.replaceChildren();if(painel)painel.hidden=true;
  document.body.classList.remove("bd-client-only");
@@ -879,6 +881,17 @@ async function validarAcessoDaConta(){
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
+ if(commercialEntryEnabled({flag:import.meta.env.VITE_BD_COMMERCIAL_ACCOUNT_PREVIEW,origin:location.origin,online:navigator.onLine,hasProfile:!!profile})){
+  const accounts=await fetchCommercialAccount(supabase);
+  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação comercial.");
+  if(accounts){
+   workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
+   if(app)app.replaceChildren();if(painel)painel.hidden=true;if(shell)shell.hidden=true;
+   const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
+   renderCommercialAccount(accounts,{client:supabase,sessionCurrent:()=>usuarioAtual?.id===ownerAtValidation,onSignOut:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}});
+   return;
+  }
+ }
  if(!profile||!profile.active)throw new Error("Perfil não configurado ou desativado. Solicite acesso ao administrador.");
  if(profile.role==="client"){if(!navigator.onLine)throw new Error("O Portal do Cliente permanece disponível somente com conexão à internet.");mostrarPortalCliente();return;}
  if(profile.role!=="admin")throw new Error("Perfil sem permissão para acessar o ambiente administrativo.");

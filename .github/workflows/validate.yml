@@ -27,3 +27,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Check first install and offline reload in Chromium
         run: npm run test:browser
+      - name: Build isolated commercial laboratory (opt-in)
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/comercial-homologacao-isolada'
+        env:
+          BD_BUILD_SANDBOX_LAB: '1'
+          VITE_BD_COMMERCIAL_ACCOUNT_PREVIEW: '1'
+        run: npm run build
+      - name: Verify laboratory preview and origin isolation in Chromium
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/comercial-homologacao-isolada'
+        env:
+          BD_BUILD_SANDBOX_LAB: '1'
+          VITE_BD_COMMERCIAL_ACCOUNT_PREVIEW: '1'
+        run: npm run test:browser

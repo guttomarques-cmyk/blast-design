@@ -3,6 +3,7 @@ import {createServer} from "node:http";
 import {createReadStream,existsSync,statSync} from "node:fs";
 import {resolve,join,sep,extname} from "node:path";
 import assert from "node:assert/strict";
+import {PREVIEW_ORIGIN} from "../src/commercial-sandbox-origin.js";
 
 // Exercise the actual static build without credentials, customer data or any
 // connection to backend services. The test uses only a synthetic storage key.
@@ -76,6 +77,134 @@ try{
  await cp.setViewportSize({width:1280,height:900});
  assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.equal(unexpectedRequests,0);
+ const labBuilt=existsSync(join(root,"homologacao-comercial.html"));
+ const labExpected=process.env.CF_PAGES_BRANCH==="fix/comercial-homologacao-isolada"||process.env.BD_BUILD_SANDBOX_LAB==="1";
+ assert.equal(labBuilt,labExpected,"Laboratório deve estar ausente do build padrão");
+ if(labBuilt){
+  await cp.goto(origin+"/homologacao-comercial.html",{waitUntil:"load"});
+  assert.equal(await cp.locator("#lab-content").isVisible(),false);
+  assert.match(await cp.locator("#lab-unavailable").innerText(),/indisponível/);
+  assert.equal(unexpectedRequests,0);
+  // Serve the allowlisted origin entirely from local build fixtures, with all
+  // external requests blocked. No real Supabase session, provider or checkout.
+  const lab=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+  let external=0;
+  await lab.route("**/*",async route=>{
+   const u=new URL(route.request().url());
+   if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){external++;return route.abort();}
+   const file=join(root,u.pathname);
+   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
+   return route.fulfill({path:file,contentType:types[extname(file)]||"application/octet-stream"});
+  });
+  const lp=await lab.newPage();
+  await lp.goto(PREVIEW_ORIGIN+"/homologacao-comercial.html",{waitUntil:"load"});
+  await lp.locator("#lab-content").waitFor();
+  assert.equal(await lp.locator(".plan").count(),3);
+  assert.equal(await lp.locator("#lab-auth-status").isVisible(),true);
+  await lp.locator('[data-plan="profissional"]').click();
+  assert.equal(await lp.locator("#checkout-controls").isVisible(),false);
+  assert.equal(await lp.locator("#admin-panel").isVisible(),false);
+  assert.equal(await lp.locator("#checkout-history").isVisible(),false);
+  assert.equal(external,0,"anonymous preview must not contact real services");
+  await lab.close();
+  // Exercise the actual login-to-account entry with a synthetic Auth session.
+  // All requests, including the pinned official Auth origin, are intercepted;
+  // this test never logs into the real project or enables its commercial flag.
+  if(process.env.VITE_BD_COMMERCIAL_ACCOUNT_PREVIEW==="1"){
+   const account=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+   const fixtureOrigin="https://biqsdwzdkxdyqkzvaalr.supabase.co";
+   const actor="33333333-3333-4333-8333-333333333333";
+   const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
+   const epoch=Math.floor(Date.now()/1000);
+   const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
+   let statusCalls=0;const unexpected=[];let projectCalls=0;let projectFixture=null;
+   const headers={"access-control-allow-origin":PREVIEW_ORIGIN,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
+   await account.route("**/*",async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin===fixtureOrigin){
+     if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+     const respond=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
+     if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureUser});
+     if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
+     if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers});
+     if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
+     if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST"){
+      statusCalls++;assert.deepEqual(req.postDataJSON()??{},{});
+      return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified",limits:{seats:1,projects:10,analyses:20},usage:{seats:1,projects:2,analyses:3}}]});
+     }
+     if(u.pathname==="/rest/v1/rpc/bd_commercial_project_request"&&req.method()==="POST"){
+      projectCalls++;const params=req.postDataJSON();
+      assert.equal(params.p_account,"10000000-0000-4000-8000-000000000001");
+      assert.deepEqual(Object.keys(params).sort(),["p_account","p_action","p_after","p_limit","p_project","p_revision","p_title"].sort());
+      if(params.p_action==="list")return respond({status:"ok",projects:projectFixture?[projectFixture]:[],nextCursor:null,canWrite:true,canArchive:true,operationalAccessGranted:false});
+      if(params.p_action==="create"){
+       assert.match(params.p_project,/^[0-9a-f-]{36}$/i);assert.equal(params.p_title,"Projeto comercial fixture");
+       projectFixture={projectId:params.p_project,title:params.p_title,archived:false,revision:1};
+       return respond({status:"created",project:projectFixture,operationalAccessGranted:false});
+      }
+      if(params.p_action==="rename"){
+       assert.equal(params.p_project,projectFixture.projectId);assert.equal(params.p_revision,1);
+       projectFixture={...projectFixture,title:params.p_title,revision:2};
+       return respond({status:"renamed",project:projectFixture,operationalAccessGranted:false});
+      }
+      if(params.p_action==="archive"){
+       assert.equal(params.p_project,projectFixture.projectId);assert.equal(params.p_revision,2);
+       projectFixture={...projectFixture,archived:true,revision:3};
+       return respond({status:"archived",project:projectFixture,operationalAccessGranted:false});
+      }
+     }
+     unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();
+    }
+    // The existing dashboard contains a static external hero image. Block it,
+    // and distinguish it from any unexpected API or operational-data request.
+    if(req.resourceType()==="image"&&(
+     (u.origin==="https://www.diariousach.cl"&&u.pathname.endsWith("/Axinntus-camion-minero-mineria-1024x640.jpg"))||
+     (u.origin==="https://images.pexels.com"&&u.pathname==="/photos/41335348/pexels-photo-41335348.jpeg")))return route.abort();
+    if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();}
+    const file=join(root,u.pathname==="/"?"index.html":u.pathname);
+    if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
+    return route.fulfill({path:file,contentType:types[extname(file)]||"application/octet-stream"});
+   });
+   const ap=await account.newPage();
+   await ap.goto(PREVIEW_ORIGIN+"/",{waitUntil:"load"});
+   await ap.locator("#bd-auth-form").waitFor();
+   await ap.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+   await ap.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+   await ap.locator('#bd-auth-form button[type="submit"]').click();
+   await ap.locator("#bd-commercial-account").waitFor();
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Profissional/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Usuários ativos: 1 \/ 1/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Projetos reservados: 2 \/ 10/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/Análises reservadas no mês: 3 \/ 20/);
+   assert.match(await ap.locator("#bd-commercial-account").innerText(),/não libera acesso aos módulos/i);
+   assert.equal(await ap.locator("#bd-auth-gate").isVisible(),false);
+   assert.equal(await ap.locator("#open-projects").isVisible(),false);
+   assert.equal(await ap.locator("#open-client-portal").isVisible(),false);
+   assert.equal(statusCalls,1);assert.deepEqual(unexpected,[],"unexpected account entry requests");
+   assert.equal(projectCalls,0,"project management should open only by explicit user action");
+   await ap.getByRole("button",{name:"Gerenciar projetos comerciais"}).click();
+   const registry=ap.getByRole("region",{name:"Projetos comerciais"});
+   await registry.getByText("Nenhum projeto cadastrado.",{exact:true}).waitFor();
+   await registry.getByLabel("Nome do projeto").fill("Projeto comercial fixture");
+   await registry.getByRole("button",{name:"Criar projeto",exact:true}).click();
+   await registry.getByText("Projeto comercial fixture",{exact:true}).waitFor();
+   await registry.getByLabel("Alterar nome").fill("Projeto renomeado fixture");
+   await registry.getByRole("button",{name:"Salvar nome",exact:true}).click();
+   await registry.getByText("Projeto renomeado fixture",{exact:true}).waitFor();
+   await registry.getByRole("button",{name:"Arquivar projeto",exact:true}).click();
+   await registry.getByText("Arquivado",{exact:true}).waitFor();
+   assert.equal(projectCalls,7);
+   assert.equal(await ap.locator("#open-projects").isVisible(),false);
+   assert.deepEqual(unexpected,[],"commercial registry never accesses legacy records or operational APIs");
+   await ap.getByRole("button",{name:"Sair",exact:true}).click();
+   await ap.locator("#bd-auth-form").waitFor();
+   await ap.locator("#bd-commercial-account").waitFor({state:"detached"});
+   assert.equal(await ap.locator("#bd-commercial-account").count(),0);
+   assert.deepEqual(unexpected,[],"unexpected requests on sign-out");
+   await account.close();
+   console.log("Browser smoke: identidade comercial autenticada por fixture sem acesso operacional.");
+  }
+ }
  await commercial.close();
  console.log("Browser smoke: propostas responsivas e ausência de cobrança aprovadas.");
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
