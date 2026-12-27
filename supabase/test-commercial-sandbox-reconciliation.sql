@@ -47,6 +47,11 @@ begin
  if not public.bd_sb_can_use(a,u) or public.bd_sb_can_use(a,v) or public.bd_sb_can_use(b,v) then raise exception 'renewal recovery/isolation';end if;
  if exists(select 1 from public.bd_sb_claim_tenants(2)) then raise exception 'refresh interval ignored';end if;
 
+ -- Missing subscription must deactivate access without rewriting the legitimate paid history.
+ update public.bd_sb_tenants set reconcile_after=clock_timestamp()-interval '1 second' where id=a;
+ select x.reconcile_lease into lease from public.bd_sb_claim_tenants(1) x;
+ if public.bd_sb_apply_reconciliation(a,lease,'sub_a',false,null,null,null,clock_timestamp())<>'applied' then raise exception 'missing subscription';end if;
+ if public.bd_sb_can_use(a,u) or (select count(*) from public.bd_sb_payments where tenant_id=a and paid)<>2 then raise exception 'missing subscription retained access or erased payment history';end if;
  -- Complete lists can revoke previously paid records. A failed refresh does not
  -- mark stale data as freshly verified; it merely schedules a retry.
  update public.bd_sb_tenants set reconcile_after=clock_timestamp()-interval '1 second' where id=a;

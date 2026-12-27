@@ -77,7 +77,7 @@ $$;
 -- Atomic whole-subscription snapshot. Only a previously verified/bound tenant
 -- is eligible. Reject stale snapshots; never combine partial pages and never
 -- turn an ambiguous payment into paid. Provider resources cannot move tenants.
-create function public.bd_sb_apply_reconciliation(
+create or replace function public.bd_sb_apply_reconciliation(
  p_tenant uuid,p_lease uuid,p_subscription text,p_active boolean,
  p_amount integer,p_cycle text,p_payments jsonb,p_checked timestamptz
 ) returns text language plpgsql security invoker set search_path='' as $$
@@ -86,13 +86,23 @@ begin
  if p_checked is null or p_checked>clock_timestamp()+interval '1 minute'
    or p_checked<clock_timestamp()-interval '10 minutes'
    or p_subscription is null or p_subscription !~ '^sub_[A-Za-z0-9_-]{1,100}$'
-   or p_active is null or p_payments is null or jsonb_typeof(p_payments)<>'array'
-   or jsonb_array_length(p_payments)>300 then raise exception 'invalid snapshot'; end if;
+   or p_active is null or (p_payments is null and (p_active or p_amount is not null or p_cycle is not null))
+   or (p_payments is not null and (jsonb_typeof(p_payments)<>'array' or jsonb_array_length(p_payments)>300)) then raise exception 'invalid snapshot'; end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_subscription,0));
  select * into t from public.bd_sb_tenants where id=p_tenant and subscription_id=p_subscription for update;
  if not found or t.reconcile_lease is distinct from p_lease or p_lease is null
    or t.reconcile_lease_until is null or t.reconcile_lease_until<=clock_timestamp() then return 'unmatched'; end if;
  if t.checked_at>=p_checked or exists(select 1 from public.bd_sb_payments where tenant_id=t.id and checked_at>=p_checked) then return 'stale'; end if;
+ -- A deleted subscription is an authoritative access denial, not proof that
+ -- its historical payments were refunded. A NULL list is allowed only for
+ -- the provider's missing-subscription result, and preserves payment history.
+ if p_payments is null then
+   update public.bd_sb_tenants set subscription_active=false,checked_at=p_checked,
+     reconcile_after=clock_timestamp()+interval '12 hours',reconcile_lease=null,
+     reconcile_lease_until=null,reconcile_outcome='applied',reconcile_failures=0
+   where id=t.id;
+   return 'applied';
+ end if;
  if exists(select 1 from jsonb_to_recordset(p_payments) as x(id text,due_date date,amount_cents integer,paid boolean)
    where x.id is null or x.id !~ '^pay_[A-Za-z0-9_-]{1,100}$'
       or x.due_date is null or x.amount_cents is null or x.amount_cents<=0 or x.paid is null)

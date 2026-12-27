@@ -70,12 +70,12 @@ test("incomplete or failed provider recovery does not refresh payment evidence",
   return json(true);
  },async()=>assert.equal(await reconcileTenant(ctx,job),"retry"));
 });
-test("missing subscription produces only inactive snapshot, does not list or create payments",async()=>{
+test("missing subscription produces inactive snapshot without rewriting payment history",async()=>{
  await withFetch(async(raw,opt)=>{
   const u=new URL(raw);
   if(u.pathname.endsWith("/subscriptions/sub_a"))return new Response("",{status:404});
   assert.match(u.pathname,/bd_sb_apply_reconciliation$/);
-  const p=JSON.parse(opt.body);assert.equal(p.p_active,false);assert.deepEqual(p.p_payments,[]);return json("applied");
+  const p=JSON.parse(opt.body);assert.equal(p.p_active,false);assert.equal(p.p_payments,null);return json("applied");
  },async()=>assert.equal(await reconcileTenant(ctx,job),"applied"));
 });
 test("scheduled batch takes bounded durable claims and reports counts, not tenant/customer details",async()=>{

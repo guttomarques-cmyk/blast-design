@@ -38,7 +38,8 @@ export async function reconcileTenant(ctx,job){
   const s=subSnapshot(raw,job.subscription_id);
   // A missing subscription cannot authorize access. Other provider errors
   // leave existing evidence untouched until retry or expiry.
-  const payments=raw===null?[]:await completePaymentSnapshot(ctx,job.subscription_id);
+  // Missing subscription denies access, but is not a refund of historical payments.
+  const payments=raw===null?null:await completePaymentSnapshot(ctx,job.subscription_id);
   const r=await rpc(ctx,"bd_sb_apply_reconciliation",{p_tenant:job.id,p_lease:job.reconcile_lease,p_subscription:job.subscription_id,p_active:s.active,p_amount:s.amount,p_cycle:s.cycle,p_payments:payments,p_checked:checked});
   if(r==="applied")return r;
   if(["stale","unmatched"].includes(r))outcome=r;
