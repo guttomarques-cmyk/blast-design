@@ -114,7 +114,7 @@ try{
    const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"};
    const epoch=Math.floor(Date.now()/1000);
    const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
-   let statusCalls=0,unexpected=0;
+   let statusCalls=0;const unexpected=[];
    const headers={"access-control-allow-origin":PREVIEW_ORIGIN,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
    await account.route("**/*",async route=>{
     const req=route.request(),u=new URL(req.url());
@@ -129,9 +129,12 @@ try{
       statusCalls++;assert.deepEqual(req.postDataJSON()??{},{});
       return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId:"10000000-0000-4000-8000-000000000001",planId:"profissional",role:"owner",billingState:"verified"}]});
      }
-     unexpected++;return route.abort();
+     unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();
     }
-    if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){unexpected++;return route.abort();}
+    // The existing dashboard contains a static external hero image. Block it,
+    // and distinguish it from any unexpected API or operational-data request.
+    if(req.resourceType()==="image"&&u.origin==="https://www.diariousach.cl"&&u.pathname.endsWith("/Axinntus-camion-minero-mineria-1024x640.jpg"))return route.abort();
+    if(u.origin!==PREVIEW_ORIGIN||u.pathname.startsWith("/api/")){unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();}
     const file=join(root,u.pathname==="/"?"index.html":u.pathname);
     if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile())return route.fulfill({status:404,body:"not found"});
     return route.fulfill({path:file,contentType:types[extname(file)]||"application/octet-stream"});
@@ -148,10 +151,12 @@ try{
    assert.equal(await ap.locator("#bd-auth-gate").isVisible(),false);
    assert.equal(await ap.locator("#open-projects").isVisible(),false);
    assert.equal(await ap.locator("#open-client-portal").isVisible(),false);
-   assert.equal(statusCalls,1);assert.equal(unexpected,0);
+   assert.equal(statusCalls,1);assert.deepEqual(unexpected,[],"unexpected account entry requests");
    await ap.locator("#bd-commercial-account button").click();
    await ap.locator("#bd-auth-form").waitFor();
+   await ap.locator("#bd-commercial-account").waitFor({state:"detached"});
    assert.equal(await ap.locator("#bd-commercial-account").count(),0);
+   assert.deepEqual(unexpected,[],"unexpected requests on sign-out");
    await account.close();
    console.log("Browser smoke: identidade comercial autenticada por fixture sem acesso operacional.");
   }

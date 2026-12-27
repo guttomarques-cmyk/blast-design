@@ -26,7 +26,7 @@ export async function fetchCommercialAccount(supabase){
  if(error)throw Error("Não foi possível consultar a assinatura.");
  return parseCommercialAccount(data);
 }
-export function clearCommercialAccount(doc=document){doc.getElementById("bd-commercial-account")?.remove();}
+export function clearCommercialAccount(doc=document){for(const node of doc.querySelectorAll("#bd-commercial-account"))node.remove();}
 export function renderCommercialAccount(accounts,{onSignOut,doc=document}={}){
  clearCommercialAccount(doc);
  const section=doc.createElement("section");
