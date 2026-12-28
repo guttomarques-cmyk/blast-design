@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#111719"><title>Faturamento administrativo | BLAST DESIGN</title></head>
+<body>
+<header class="commercial-header"><a class="brand" href="/"><span class="brand-mark">B</span><span>BLAST <b>DESIGN</b></span></a><a class="secondary" href="/">Voltar ao aplicativo</a></header>
+<main class="commercial-shell billing-shell">
+<section class="billing-intro"><span class="preview">Administração financeira</span><h1>Faturamento administrativo</h1><p>Assinaturas do grupo <strong>BLAST DESIGN - Administrativo</strong>. O Asaas processa as cobranças, as renovações e os cancelamentos; esta tela consulta os registros, sem conceder permissões técnicas.</p></section>
+<section class="admin billing-actions">
+<div><h2>Contratação e gestão</h2><p>Cadastre o cliente no grupo administrativo, acerte o valor e a periodicidade e gerencie a assinatura na página segura do Asaas. Não use este grupo para outras atividades.</p></div>
+<div class="billing-links"><a class="secondary" href="https://www.asaas.com/customerAccountGroup/list" target="_blank" rel="noopener noreferrer">Gerenciar grupo</a><a class="primary" href="https://www.asaas.com/subscription/list" target="_blank" rel="noopener noreferrer">Criar ou gerenciar assinatura no Asaas</a></div>
+</section>
+<section class="admin">
+<div class="billing-section-head"><div><h2>Assinaturas</h2><p id="billing-status" role="status" aria-live="polite">Clique em atualizar para consultar os registros financeiros.</p></div><button id="billing-refresh" class="secondary" type="button">Atualizar</button></div>
+<div class="billing-metrics" id="billing-metrics" hidden></div>
+<div id="billing-list" class="billing-list"></div>
+<div class="billing-pagination" id="billing-pages" hidden><button id="billing-prev" class="secondary" type="button">Anterior</button><span id="billing-page-text"></span><button id="billing-next" class="secondary" type="button">Próxima</button></div>
+</section>
+<section class="admin" id="billing-history" hidden><div class="billing-section-head"><div><h2>Histórico de pagamentos</h2><p id="billing-history-label"></p></div><button id="billing-close-history" class="secondary" type="button">Fechar</button></div><div class="billing-list" id="billing-history-list"></div></section>
+<p class="billing-note">Pagamento confirmado e assinatura ativa não são autorização de acesso aos módulos técnicos. Nenhum pagamento é criado ou cancelado pelo BLAST DESIGN nesta tela. Para alterar a recorrência, utilize o painel Asaas.</p>
+</main><script type="module" src="/src/admin-billing-ui.js"></script></body></html>
