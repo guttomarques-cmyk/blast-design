@@ -263,3 +263,10 @@
  #vista-3d.bd-3d-expanded .bd-3d-wrap svg{height:100%!important}
 }
 @media print{#vista-3d.bd-3d-expanded{position:static;inset:auto;display:block;overflow:visible}}
+
+/* Ampliação da superfície SVG, com rolagem em vez de recorte. */
+#vista-3d .bd-3d-wrap svg,
+#vista-3d.bd-3d-expanded .bd-3d-wrap svg{width:var(--bd-view-width,100%)!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none;aspect-ratio:auto;margin-inline:auto}
+#vista-3d.bd-3d-expanded .bd-3d-wrap{display:block;overflow:auto;min-height:120px}
+#vista-3d .bd-3d-wrap svg[data-zoomed="true"]{touch-action:pan-x pan-y;cursor:default}
+#vista-3d .bd-photo-reference{margin-top:12px}
