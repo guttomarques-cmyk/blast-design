@@ -599,3 +599,9 @@ button { -webkit-tap-highlight-color: transparent; }
 @media(max-width:320px){.bd-topbar .bd-top-actions{grid-template-columns:minmax(0,1fr)}}
 
 @media(max-width:760px){.app-record-table{min-width:0;max-width:100%}.app-table-wrap{min-width:0;max-width:100%}}
+
+/* Expandable, keyboard-accessible field explanations for bench registration. */
+.bd-bench-help { min-width:0; color:var(--bd-muted); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.bd-bench-help summary { cursor:pointer; width:fit-content; max-width:100%; padding:5px 0; }
+.bd-bench-help summary:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.app-field .bd-bench-help small { font-size:12px; }
