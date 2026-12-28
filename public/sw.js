@@ -26,22 +26,25 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
+  // Cloudflare Pages serves the library at its clean canonical URL.
+  // The explicit alias is restricted to this public document.
+  const staticPath = url.pathname === "/biblioteca.html" && STATIC_PATHS.has("/biblioteca") ? "/biblioteca" : url.pathname;
   // Only public build assets are eligible; API, requests with credentials in
   // query strings, and unrelated paths are never cached or redirected.
   if (request.method !== "GET" || url.origin !== self.location.origin || url.search ||
-      !STATIC_PATHS.has(url.pathname) || request.headers.has("Authorization") ||
+      !STATIC_PATHS.has(staticPath) || request.headers.has("Authorization") ||
       request.headers.has("Range")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     // Fingerprinted build assets are immutable and remain consistent with the
     // active service worker's app shell. The next build installs separately.
-    const cached = await cache.match(request);
+    const cached = await cache.match(staticPath);
     if (cached) return cached;
     try {
       const response = await fetch(request);
       if (response.ok && response.type !== "opaque" && !response.redirected &&
           !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "")) {
-        try { await cache.put(request, response.clone()); } catch {}
+        try { await cache.put(staticPath, response.clone()); } catch {}
       }
       return response;
     } catch (error) {
