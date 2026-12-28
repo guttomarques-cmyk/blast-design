@@ -243,3 +243,23 @@
   .app-panel { padding:11px !important; }
   .app-btn, .bd-btn, .bd-tab { max-width:100%; }
 }
+
+/* Croqui: apresentação responsiva; nenhuma alteração na geometria ou nos dados. */
+#vista-3d{min-width:0;max-width:100%}
+#vista-3d .bd-3d-wrap{display:block;overflow:auto;overscroll-behavior:contain;min-width:0;box-sizing:border-box}
+#vista-3d .bd-3d-wrap svg{display:block;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:4/3}
+#vista-3d .bd-actions{display:flex;flex-wrap:wrap;align-items:stretch}
+#vista-3d .bd-actions .bd-btn{min-height:40px;white-space:normal;overflow-wrap:anywhere}
+#vista-3d.bd-3d-hide-labels svg [data-hole-3d] text{display:none}
+#vista-3d.bd-3d-expanded{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;gap:8px;width:100%;max-width:none;background:#171c20;padding:12px;overflow:auto;box-sizing:border-box}
+#vista-3d.bd-3d-expanded .bd-3d-wrap{flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center}
+#vista-3d.bd-3d-expanded .bd-3d-wrap svg{width:100%;height:100%;max-height:100%;min-height:0}
+#vista-3d.bd-3d-expanded .bd-actions{flex:0 0 auto;margin:0}
+#vista-3d.bd-3d-expanded .bd-photo-reference{display:none}
+#vista-3d.bd-3d-expanded .bd-hint{margin:0}
+@media(max-width:560px){
+ #vista-3d .bd-3d-wrap svg{min-height:0!important;height:auto!important}
+ #vista-3d .bd-actions .bd-btn{flex:1 1 110px;font-size:12px}
+ #vista-3d.bd-3d-expanded .bd-3d-wrap svg{height:100%!important}
+}
+@media print{#vista-3d.bd-3d-expanded{position:static;inset:auto;display:block;overflow:visible}}
