@@ -1,5 +1,6 @@
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
 // legacy ownership keys, offline queues, or a global administrative workspace.
+import {mountLegalLibrary} from "./legal-library.js";
 import {bindPhotoPicker,appendPhotoAttachments} from "./photo-attachments.js";
 import {mountSharing,inviteRedemption} from "./commercial-sharing.js";
 import {COST_FIELDS,summarizeCosts} from "./cost-record-summary.js";
@@ -124,14 +125,15 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  const title=el("h1","BLAST DESIGN"); const info=el("p","Ambiente comercial · conexão obrigatória");
  const left=el("div");left.append(title,info);
  const logout=button("Sair",onLogout);
- const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())location.assign("/biblioteca.html");});
+ const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())showLegal();});
  const headActions=el("div",undefined,"app-actions");headActions.append(legalLibrary,logout);head.append(left,headActions);host.replaceChildren(head,status,body);
  function setStatus(msg){status.textContent=msg;}
  function clearData(){projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
  function clearView(){version++;if(disposeSharing){disposeSharing();disposeSharing=null;}clearData();body.replaceChildren();}
  function confirmLeave(){return !formDirty||window.confirm("Há dados não confirmados no formulário. Sair sem salvar?");}
- function offline(){clearView();mode="offline";setStatus("Sem internet. Os dados comerciais não são armazenados no aparelho. Reconecte para consultar ou salvar.");}
- function online(){if(!disposed){showAccounts();setStatus("Conexão restabelecida. Escolha a conta novamente.");}}
+ function showLegal(){clearView();account=null;project=null;moduleName=null;mode="legal";setStatus("Biblioteca pública · consulta independente da conexão.");const library=el("div");library.id="bd-legal-library";body.append(library);mountLegalLibrary(library,{onBack:showAccounts});}
+ function offline(){if(mode==="legal"){setStatus("Sem internet · biblioteca pública disponível.");return;}clearView();mode="offline";setStatus("Sem internet. Os dados comerciais não são armazenados no aparelho. Reconecte para consultar ou salvar.");}
+ function online(){if(!disposed){if(mode==="legal"){setStatus("Conexão restabelecida · biblioteca pública.");return;}showAccounts();setStatus("Conexão restabelecida. Escolha a conta novamente.");}}
  window.addEventListener("offline",offline);window.addEventListener("online",online);
  const safe=async(fn)=>{if(busy)return;busy=true;const v=version;try{await fn();}catch(e){if(v===version&&!disposed)setStatus(e.message||"Não foi possível concluir.");}finally{busy=false;}};
  function showAccounts(){
