@@ -10,7 +10,7 @@ const root=resolve("dist");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
-  const file=join(root,pathname==="/"?"index.html":pathname);
+  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
   }
@@ -62,7 +62,7 @@ try{
   return route.continue();
  });
  const cp=await commercial.newPage();
- await cp.goto(origin+"/planos.html",{waitUntil:"load"});
+ await cp.goto(origin+"/planos",{waitUntil:"load"});
  await cp.locator(".plan").first().waitFor();
  assert.equal(await cp.locator(".plan").count(),3);
  assert(await cp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -143,6 +143,12 @@ try{
   return route.continue();
  });
  const op=await online.newPage();await op.goto(origin,{waitUntil:"load"});
+ await op.locator("#bd-auth-form").waitFor();
+ await op.getByRole("link",{name:"Conheça as propostas de planos"}).click();
+ await op.waitForURL(origin+"/planos");
+ await op.locator(".plan").first().waitFor();
+ assert.equal(await op.locator(".plan").count(),3);
+ await op.getByRole("link",{name:"Entrar no aplicativo"}).click();
  await op.locator("#bd-auth-form").waitFor();
  await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
  await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
