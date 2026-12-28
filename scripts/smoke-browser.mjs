@@ -355,6 +355,12 @@ try{
   assert.equal(await dp.locator("#alternar-rotulos-3d").getAttribute("aria-pressed"),"true");
   await dp.locator("#alternar-rotulos-3d").click();
   assert.equal(await dp.locator("#alternar-rotulos-3d").getAttribute("aria-pressed"),"false");
+  const before=await dp.locator("#modelo-3d").evaluate(el=>({box:el.getAttribute("viewBox"),width:el.getBoundingClientRect().width}));
+  await dp.locator("#zoom3d-mais").click();
+  const after=await dp.locator("#modelo-3d").evaluate(el=>({box:el.getAttribute("viewBox"),width:el.getBoundingClientRect().width}));
+  assert.equal(after.box,before.box,"zoom only changes presentation");
+  assert(after.width>before.width,"zoom enlarges SVG surface");
+  await dp.locator("#resetar-3d").click();
   await dp.locator("#tela-cheia-3d").click();
   assert(await view3d.evaluate(el=>Math.abs(el.getBoundingClientRect().width-innerWidth)<=1&&Math.abs(el.getBoundingClientRect().height-innerHeight)<=1),"3D expanded panel fills viewport");
   await dp.locator("#tela-cheia-3d").click();

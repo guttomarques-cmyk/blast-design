@@ -16,3 +16,10 @@ test("tela cheia e visibilidade são limitadas à apresentação 3D",()=>{
  assert.match(css,/#vista-3d \.bd-actions \.bd-btn\{min-height:40px;white-space:normal/);
  assert.match(css,/@media\(max-width:560px\)/);
 });
+
+test("a área gráfica é enquadrada pelos limites projetados e a ampliação não altera a projeção",()=>{
+ assert.match(js,/svg\.setAttribute\("viewBox",`\$\{vx\} \$\{vy\} \$\{vw\} \$\{vh\}`\)/);
+ assert.match(js,/svg\.style\.setProperty\("--bd-view-width"/);
+ assert.match(js,/modelo3d\?\.style\.removeProperty\("--bd-view-width"\)/);
+ assert.match(css,/width:var\(--bd-view-width,100%\)!important/);
+});
