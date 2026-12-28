@@ -14,3 +14,11 @@ test("informational release has no provider endpoint, session, payment or checko
  assert.doesNotMatch(html,/checkout|asaas|<form/i);
  assert.match(html,/Nenhum pagamento ou assinatura/);
 });
+
+test("menu and login use direct navigation to canonical public plans",()=>{
+ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ const main=readFileSync(new URL("../src/main.js",import.meta.url),"utf8");
+ assert.match(html,/<a id="open-commercial-plans" href="\/planos" hidden>/);
+ assert.match(main,/href="\/planos"[^>]*>Conheça as propostas de planos/);
+ assert.doesNotMatch(main,/commercialLink\.onclick/);
+});

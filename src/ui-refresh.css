@@ -49,15 +49,15 @@ button { -webkit-tap-highlight-color: transparent; }
 .bd-logo { letter-spacing: 1.8px; }
 .bd-brand small { line-height: 1.5; }
 .bd-nav { gap: 5px; }
-.bd-nav button {
+.bd-nav :is(button,a#open-commercial-plans) {
   min-height: 46px;
   border-radius: 9px;
   padding: 11px 12px;
   color: #d2dade;
   transition: background .16s ease, border-color .16s ease, color .16s ease;
 }
-.bd-nav button:hover { background: #252e33; border-color: #3b474e; }
-.bd-nav button.active {
+.bd-nav :is(button,a#open-commercial-plans):hover { background: #252e33; border-color: #3b474e; }
+.bd-nav :is(button,a#open-commercial-plans).active {
   background: linear-gradient(90deg, rgb(242 196 0 / 13%), rgb(242 196 0 / 4%));
   border-color: rgb(242 196 0 / 28%);
   color: #fff;
@@ -240,12 +240,12 @@ button { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 680px) {
   .bd-sidebar { padding: 12px 10px; }
   .bd-nav { gap: 6px; scrollbar-width: thin; }
-  .bd-nav button {
+  .bd-nav :is(button,a#open-commercial-plans) {
     min-height: 44px;
     border: 1px solid #303b41;
     background: #1c2428;
   }
-  .bd-nav button.active { border-color: rgb(242 196 0 / 45%); }
+  .bd-nav :is(button,a#open-commercial-plans).active { border-color: rgb(242 196 0 / 45%); }
   .bd-topbar { min-height: 58px; }
   .bd-content { padding: 16px 14px 24px; }
   .bd-cover { border-radius: 12px; }
