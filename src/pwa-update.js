@@ -10,7 +10,7 @@ export function registerPwaUpdate(){
     notice=document.createElement("aside");
     notice.id="bd-update-notice";
     notice.setAttribute("aria-label","Atualização do aplicativo");
-    notice.style.cssText="position:fixed;z-index:3000;top:12px;right:12px;left:auto;width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:14px;background:#20282d;color:#f6f7f8;border:1px solid #f2c400;border-radius:12px;box-shadow:0 6px 24px #0006;font:13px system-ui,sans-serif";
+    notice.style.cssText="position:fixed;z-index:2147483647;top:12px;right:12px;left:auto;width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:14px;background:#20282d;color:#f6f7f8;border:1px solid #f2c400;border-radius:12px;box-shadow:0 6px 24px #0006;font:13px system-ui,sans-serif";
     const messageNode=document.createElement("p");messageNode.id="bd-update-message";messageNode.setAttribute("role","status");messageNode.style.cssText="margin:0 0 12px;line-height:1.45";
     const action=document.createElement("button");action.id="bd-update-now";action.type="button";action.textContent="Atualizar agora";action.style.cssText="padding:9px 12px;border:0;border-radius:7px;background:#f2c400;color:#171b1e;font-weight:700;cursor:pointer";
     const later=document.createElement("button");later.type="button";later.textContent="Depois";later.style.cssText="margin-left:8px;padding:9px 12px;border:1px solid #a6b0b5;border-radius:7px;background:transparent;color:white;cursor:pointer";
