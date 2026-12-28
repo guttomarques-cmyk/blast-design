@@ -34,17 +34,18 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET" || url.origin !== self.location.origin || url.search ||
       !STATIC_PATHS.has(staticPath) || request.headers.has("Authorization") ||
       request.headers.has("Range")) return;
+  const cacheKey = staticPath === url.pathname ? request : staticPath;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     // Fingerprinted build assets are immutable and remain consistent with the
     // active service worker's app shell. The next build installs separately.
-    const cached = await cache.match(staticPath);
+    const cached = await cache.match(cacheKey);
     if (cached) return cached;
     try {
       const response = await fetch(request);
       if (response.ok && response.type !== "opaque" && !response.redirected &&
           !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "")) {
-        try { await cache.put(staticPath, response.clone()); } catch {}
+        try { await cache.put(cacheKey, response.clone()); } catch {}
       }
       return response;
     } catch (error) {
