@@ -24,6 +24,8 @@ const workerPath = join(root,"sw.js");
 const source = await readFile(workerPath,"utf8");
 hash.update(source);
 const assets = ["/", ...files.map(path => "/" + relative(root,path).split(sep).join("/"))];
+// Pages removes .html from this document URL. Cache the canonical route as well.
+if(assets.includes("/biblioteca.html"))assets.push("/biblioteca");
 const built = source
   .replace('const CACHE_NAME = "blast-design-pwa-dev";', 'const CACHE_NAME = "blast-design-pwa-' + hash.digest("hex").slice(0,20) + '";')
   .replace(/const CORE_ASSETS = \[[^\n]*\];/, "const CORE_ASSETS = " + JSON.stringify(assets) + ";");
