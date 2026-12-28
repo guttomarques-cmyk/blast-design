@@ -1,0 +1,44 @@
+/* Tema de interface, separado das cores semânticas e dos gráficos técnicos. */
+:root {
+ --yellow:#d4af37;
+ --yellow2:#b8952e;
+ --bd-primary:#d4af37;
+ --bd-focus:0 0 0 3px rgb(212 175 55 / 24%);
+ --bd-text:#e8edf0;
+ --bd-muted:#aab5bb;
+ --bd-bg:#121619;
+ --bd-surface:#1a2024;
+ --bd-surface-raised:#242c32;
+ --bd-gold-hover:#ddbd58;
+ --bd-gold-border:rgb(212 175 55 / 36%);
+ --bd-gold-soft:rgb(212 175 55 / 10%);
+}
+body{background-color:var(--bd-bg)}
+/* Ações principais e estado selecionado: o dourado não compete com o conteúdo. */
+.bd-project-shortcut,.bd-hero-primary,.app-btn:not(.secondary):not(.danger):not(.delete),.bd-btn:not(.bd-muted):not(.bd-danger){
+ background:var(--bd-primary);
+ color:#171a1c;
+ border-color:#b8952e
+}
+.bd-project-shortcut:hover,.bd-hero-primary:hover,.app-btn:not(.secondary):not(.danger):not(.delete):hover,.bd-btn:not(.bd-muted):not(.bd-danger):hover{
+ background:var(--bd-gold-hover)
+}
+.bd-nav button.active{background:var(--bd-gold-soft);border-color:var(--bd-gold-border)}
+.bd-nav button.active .bd-nav-icon,.bd-workspace-modules .app-module-symbol{color:var(--bd-primary)}
+.bd-tab.active,.bd-btn.active{outline-color:var(--bd-primary)}
+.module:hover,.module:focus-visible,.bd-shortcut-card:hover{border-color:var(--bd-gold-border)}
+/* Títulos, etiquetas e informações gerais em branco ou cinza. */
+.app-panel h2,.bd-panel h2,.bd-dashboard-section-head h2,.bd-modal-head h2,
+#app .ei-panel h2,.bd-section-head h2,.bd-photo-reference-title{color:var(--bd-text)}
+.app-eyebrow,.app-meta-label,.bd-kicker,.bd-section-kicker,.bd-dashboard-eyebrow,
+.bd-cover-kicker,.bd-hero-kicker,.bd-auth-kicker,#app .ei-kicker{color:var(--bd-muted)}
+.app-form-section-head > span{color:#c5cdd2;border-color:#52606a;background:#283138}
+.bd-project-row td:nth-child(2){color:var(--bd-text)}
+/* Identidade, pequenos ícones e indicadores selecionados. */
+.bd-brand{border-bottom-color:var(--bd-primary);box-shadow:0 10px 28px rgb(0 0 0 / 30%)}
+.bd-brand .bd-logo-yellow,.bd-auth-brand span,.bd-kpi-symbol,.bd-shortcut-icon{color:var(--bd-primary);text-shadow:none}
+.bd-brand:after,.bd-cover-rule,.bd-cover-message:after,.bd-cover-bottom i{background:var(--bd-primary)}
+.bd-shortcut-icon{background:var(--bd-gold-soft)}
+.bd-dashboard-hero:after{background:linear-gradient(180deg,var(--bd-primary),#9d8130)}
+#bd-auth-form input:focus{outline-color:var(--bd-primary);border-color:var(--bd-primary)}
+/* Sem alterações em SVGs, marcadores, legendas, categorias, retardos ou alertas. */
