@@ -1,4 +1,5 @@
 import {registerPwaUpdate} from "./pwa-update.js";
+import {mountLegalLibrary} from "./legal-library.js";
 registerPwaUpdate();
 
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
@@ -676,9 +677,13 @@ function abrirModulo(name, atualizarHistorico=true){
  fragmentationFrame=null;
  if(name==="Carregamento")name="Croqui de Perfuração";
  if(name==="Perfuração"){voltar();return;}
- if(name==="Projetos")projetoAtivoId=null;
+ if(name==="Projetos"||name==="Biblioteca de Normas")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));} 
   marcarNavegacao(name);
+ if(name==="Biblioteca de Normas"){
+  painel.hidden=true;const host=document.createElement("div");host.id="bd-legal-library";app.replaceChildren(host);
+  mountLegalLibrary(host,{onBack:()=>{history.pushState({},"",location.pathname);mostrarPainel();}});window.scrollTo(0,0);return;
+ }
  if(name==="Engenharia de Fragmentação"){
   painel.hidden=true;
   const projeto=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;
@@ -836,7 +841,7 @@ function restoreWorkspace(){
    else mostrarPainel();
    return;
   }
-  if(route.type==="module"&&(CAMPOS[route.module]||["Croqui de Perfuração","Engenharia Inteligente","Engenharia de Fragmentação","Relatórios"].includes(route.module))){
+  if(route.type==="module"&&(CAMPOS[route.module]||["Croqui de Perfuração","Engenharia Inteligente","Engenharia de Fragmentação","Relatórios","Biblioteca de Normas"].includes(route.module))){
    if(route.projectId&&!ler("Projetos").some(p=>p._id===route.projectId)){mostrarPainel();return;}
    projetoAtivoId=route.projectId;abrirModulo(route.module,false);return;
   }
