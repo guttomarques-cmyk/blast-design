@@ -73,4 +73,4 @@ function render(){
 $("search").addEventListener("input",render);
 $("favorite-filter").addEventListener("change",render);
 $("offline-filter").addEventListener("change",render);
-folders();await updateSaved();render();
+folders();void updateSaved().then(render);
