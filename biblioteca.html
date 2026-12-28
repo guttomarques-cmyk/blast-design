@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111518">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/icons/icon-192.svg">
+<title>Biblioteca de Normas e Legislação | BLAST DESIGN</title>
+<link rel="stylesheet" href="/src/legal-library.css">
+</head>
+<body>
+<header class="top"><a class="back" href="/" aria-label="Voltar ao BLAST DESIGN">← BLAST DESIGN</a><span id="connection" role="status"></span></header>
+<main>
+ <div class="heading"><div><p class="overline">BIBLIOTECA TÉCNICA</p><h1>Normas e legislação</h1><p>Consulte as referências oficiais de segurança, saúde e legislação mineral.</p></div><div class="date">Acervo revisado em <strong>28/12/2026</strong></div></div>
+ <section class="stats" aria-label="Acervo"><div><strong>36</strong><span>NRs vigentes</span></div><div><strong>22</strong><span>NRMs no índice</span></div><div><strong>147</strong><span>Portaria COLOG</span></div><div><strong id="saved-count">0</strong><span>PDFs no aparelho</span></div></section>
+ <aside class="notice"><strong>Consulta responsável</strong><p>Verifique a redação vigente, seus anexos e prazos antes de aplicar uma norma. Este catálogo não substitui a publicação oficial. Uma consulta pública não revoga uma norma.</p></aside>
+ <div class="library-layout">
+  <nav aria-label="Pastas da biblioteca" id="folders" class="folders"></nav>
+  <section class="results" aria-label="Documentos">
+   <div class="controls"><label for="search">Pesquisar normas</label><input id="search" type="search" placeholder="Ex.: NR 22, poeira, CIPAMIN, COLOG 147"><div class="filters"><label><input id="favorite-filter" type="checkbox"> Somente favoritos</label><label><input id="offline-filter" type="checkbox"> PDFs salvos</label></div></div>
+   <details class="help"><summary>Como consultar sem internet</summary><p>O catálogo é disponível offline após a instalação do cache do BLAST DESIGN. Abra a fonte oficial, baixe o PDF público permitido e selecione “Salvar PDF no aparelho” na respectiva norma. O arquivo é armazenado somente neste navegador e continuará disponível sem internet, salvo se o navegador limpar os dados. As referências ABNT não aceitam cópias. A edição e autenticidade do PDF importado devem ser verificadas pelo usuário.</p></details>
+   <p id="feedback" role="status" aria-live="polite"></p><p id="count" aria-live="polite"></p>
+   <div id="documents"></div>
+  </section>
+ </div>
+</main>
+<script type="module" src="/src/legal-library-page.js"></script>
+</body></html>
