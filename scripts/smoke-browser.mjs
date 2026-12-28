@@ -306,6 +306,30 @@ try{
  await dp.locator('[data-document="nr-22"]').waitFor();
  await dp.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
  await dp.locator("#open-projects").click();
+ await dp.locator("#form-registro").waitFor();
+ // Check actual shared badges and their titles, without touching project data.
+ const checkSectionHeaders=async(page)=>{
+  const result=await page.locator(".app-form-section-head").evaluateAll(headers=>headers.filter(el=>el.getClientRects().length).map(el=>{
+   const badge=el.querySelector(":scope > span"),title=el.querySelector(":scope > div");
+   if(!badge||!title)return {ok:true};
+   const b=badge.getBoundingClientRect(),t=title.getBoundingClientRect(),p=el.getBoundingClientRect(),range=document.createRange();
+   range.selectNodeContents(badge);
+   const text=range.getBoundingClientRect();
+   const overlap=b.left<t.right-1&&b.right>t.left+1&&b.top<t.bottom-1&&b.bottom>t.top+1;
+   return {label:badge.textContent,ok:!overlap&&b.left>=p.left-1&&b.right<=p.right+1&&text.left>=b.left-1&&text.right<=b.right+1&&text.top>=b.top-1&&text.bottom<=b.bottom+1};
+  }));
+  assert(result.length>0,"section headings present");
+  assert(result.every(item=>item.ok),JSON.stringify(result));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"page fits viewport");
+ };
+ for(const viewport of [{width:360,height:800},{width:768,height:1024},{width:1280,height:900}]){
+  await dp.setViewportSize(viewport);
+  await checkSectionHeaders(dp);
+  assert(await dp.locator(".app-form-section-head > span").filter({hasText:"BIBLIOTECA TÉCNICA"}).isVisible());
+ }
+ await dp.setViewportSize({width:412,height:915});
+ assert(await dp.locator(".bd-topbar").evaluate(el=>getComputedStyle(el).position==="relative"),"mobile bar does not obscure content");
+ console.log("Browser smoke: etiquetas e títulos de Projetos sem cortes ou sobreposição em celular, tablet e desktop.");
  await dp.locator('#form-registro [name="nome"]').fill("Projeto sintético");
  await dp.locator('#form-registro [name="cliente"]').fill("Cliente teste");
  await dp.locator('#form-registro button[type="submit"]').click();
@@ -315,6 +339,7 @@ try{
  await dp.locator("[data-record-query]").fill("sintetico");
  await dp.locator("[data-open-project]").click();
  await dp.locator('[data-workspace-module="Gestão de Custos"]').click();
+ await checkSectionHeaders(dp);
  assert(new URL(dp.url()).hash.includes("projeto="));
  await dp.locator('#form-registro [name="custoPerfuracao"]').fill("100");
  await dp.locator('#form-registro [name="producaoToneladas"]').fill("10");
