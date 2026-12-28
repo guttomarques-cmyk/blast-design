@@ -207,6 +207,13 @@ try{
  const panel=op.locator("#bd-commercial-workspace");
  await panel.getByText("Escolha sua conta comercial").waitFor();
  assert.equal(await op.locator("#open-projects").isVisible(),false);
+ await panel.getByRole("button",{name:"Biblioteca de Normas"}).click();
+ await panel.locator("#bd-legal-library").getByRole("heading",{name:"Normas e legislação"}).waitFor();
+ assert.equal(new URL(op.url()).pathname,"/");
+ await panel.getByRole("searchbox",{name:"Pesquisar normas"}).fill("NR 22");
+ await panel.locator('[data-document="nr-22"]').waitFor();
+ await panel.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
+ await panel.getByText("Escolha sua conta comercial").waitFor();
  await panel.getByRole("button",{name:"Acessar projetos"}).click();
  await panel.getByLabel("Nome do projeto").fill("Projeto online fixture");
  await panel.getByRole("button",{name:"Criar projeto",exact:true}).click();
@@ -291,6 +298,13 @@ try{
  const dp=await demo.newPage();
  await dp.goto(origin+"/?demo=synthetic-browser-test",{waitUntil:"load"});
  await dp.locator("#bd-demo-banner").waitFor({timeout:20000});
+ await dp.locator("#open-legal-library").click();
+ await dp.locator("#bd-legal-library").getByRole("heading",{name:"Normas e legislação"}).waitFor();
+ assert(new URL(dp.url()).hash.includes("modulo="));
+ assert.equal(new URL(dp.url()).pathname,"/");
+ await dp.getByRole("searchbox",{name:"Pesquisar normas"}).fill("NR 22");
+ await dp.locator('[data-document="nr-22"]').waitFor();
+ await dp.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
  await dp.locator("#open-projects").click();
  await dp.locator('#form-registro [name="nome"]').fill("Projeto sintético");
  await dp.locator('#form-registro [name="cliente"]').fill("Cliente teste");
