@@ -24,11 +24,7 @@ function criarBotaoInstalacao() {
   document.body.appendChild(button);
 }
 
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(error => console.error("BLAST DESIGN: falha ao ativar modo instalável.", error));
-  });
-}
+// O registro do service worker é centralizado em src/pwa-update.js.
 
 window.addEventListener("beforeinstallprompt", event => {
   event.preventDefault();

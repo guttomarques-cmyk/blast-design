@@ -5,13 +5,13 @@ import vm from "node:vm";
 import {planLegacyMigration} from "../src/storage.js";
 
 const source = readFileSync(new URL("../public/sw.js",import.meta.url),"utf8");
-function setup() {
-  const handlers = {}, deleted = [], puts = [];
+function setup(windows=[{id:"a"}]) {
+  const handlers = {}, deleted = [], puts = [], messages=[];let skipped=0;
   const entries = new Map();
   const cache = {addAll:async paths=>{for(const path of paths)entries.set(path,new Response("cached"));},
     match:async request=>entries.get(new URL(request.url).pathname),
     put:async (request,response)=>{puts.push(request.url);entries.set(new URL(request.url).pathname,response);}};
-  const self={location:{origin:"https://example.test"},addEventListener:(name,listener)=>{handlers[name]=listener;},clients:{claim:async()=>{}}};
+  const self={location:{origin:"https://example.test"},addEventListener:(name,listener)=>{handlers[name]=listener;},clients:{claim:async()=>{},matchAll:async()=>windows},skipWaiting:async()=>{skipped++;}};
   const caches={open:async()=>cache,keys:async()=>["blast-design-pwa-v3","other-app","blast-design-pwa-dev"],delete:async key=>deleted.push(key)};
   vm.runInNewContext(source,{self,caches,URL,Response,fetch:async()=>{throw new Error("offline");}});
   const lifecycle=async event=>{let pending;handlers[event]({waitUntil:p=>{pending=p;}});await pending;};
@@ -19,7 +19,7 @@ function setup() {
     let result; handlers.fetch({request:{url:new URL(path,self.location.origin).href,method,headers:new Headers(headers),mode},respondWith:p=>{result=p;}});
     return result;
   }
-  return {lifecycle,request,deleted,puts};
+  return {lifecycle,request,deleted,puts,messages,skipped:()=>skipped,apply:async(data)=>{let pending;handlers.message({data,source:{type:"window",id:"a",postMessage:m=>messages.push(m.type)},waitUntil:p=>pending=p});await pending;}};
 }
 test("both service worker sources stay identical",()=>{
   assert.equal(source,readFileSync(new URL("../sw.js",import.meta.url),"utf8"));
@@ -46,4 +46,11 @@ test("legacy migration excludes session tokens, unrelated storage and conflictin
   });
   assert.equal(map.get("sb-project-auth-token"),"session");
   assert.equal(map.get("blast-design-conflict"),"local");
+});
+
+test("service worker update requires explicit request and a single open client",async()=>{
+ const single=setup();await single.lifecycle("install");assert.equal(single.skipped(),0);
+ await single.apply({type:"unexpected"});assert.equal(single.skipped(),0);
+ await single.apply({type:"BD_APPLY_UPDATE"});assert.equal(single.skipped(),1);
+ const several=setup([{id:"a"},{id:"b"}]);await several.apply({type:"BD_APPLY_UPDATE"});assert.equal(several.skipped(),0);assert.deepEqual(several.messages,["BD_UPDATE_BLOCKED"]);
 });
