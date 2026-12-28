@@ -298,6 +298,7 @@ try{
  const dp=await demo.newPage();
  await dp.goto(origin+"/?demo=synthetic-browser-test",{waitUntil:"load"});
  await dp.locator("#bd-demo-banner").waitFor({timeout:20000});
+ assert.equal(await dp.locator("#open-projects").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(212, 175, 55)","primary action uses industrial gold");
  await dp.locator("#open-legal-library").click();
  await dp.locator("#bd-legal-library").getByRole("heading",{name:"Normas e legislação"}).waitFor();
  assert(new URL(dp.url()).hash.includes("modulo="));
@@ -307,6 +308,7 @@ try{
  await dp.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
  await dp.locator("#open-projects").click();
  await dp.locator("#form-registro").waitFor();
+ assert.equal(await dp.locator(".app-panel h2").first().evaluate(el=>getComputedStyle(el).color),"rgb(232, 237, 240)","panel headings use neutral white");
  // Check actual shared badges and their titles, without touching project data.
  const checkSectionHeaders=async(page)=>{
   const result=await page.locator(".app-form-section-head").evaluateAll(headers=>headers.filter(el=>el.getClientRects().length).map(el=>{
