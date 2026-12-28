@@ -15,7 +15,8 @@ const server=createServer((req,res)=>{
    res.setHeader("Content-Type","text/javascript");res.setHeader("Cache-Control","no-store");
    res.end(readFileSync(join(root,"sw.js"),"utf8").replace(/const CACHE_NAME = "([^"]+)";/,'const CACHE_NAME = "$1-test-'+workerRevision+'";'));return;
   }
-  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname);
+  if(pathname==="/biblioteca.html"){res.writeHead(302,{Location:"/biblioteca"});res.end();return;}
+  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname==="/biblioteca"?"biblioteca.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
   }
@@ -51,6 +52,7 @@ try{
  assert(inventory.includes("/fragmentacao.html"));
  assert(inventory.includes("/fragmentacao-embed.js"));
  assert(inventory.includes("/biblioteca.html"));
+ assert(inventory.includes("/biblioteca"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST DESIGN/i);
@@ -59,7 +61,7 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
- await page.goto(origin+"/biblioteca.html",{waitUntil:"load"});
+ await page.goto(origin+"/biblioteca",{waitUntil:"load"});
  await page.locator('[data-document="nr-22"]').waitFor({timeout:10000});
  await page.locator("#search").fill("NR 22");
  const nr22=page.locator('[data-document="nr-22"]');
