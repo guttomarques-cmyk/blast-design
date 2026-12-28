@@ -25,8 +25,8 @@ const source = await readFile(workerPath,"utf8");
 hash.update(source);
 // _headers and _redirects are Cloudflare configuration, not downloadable assets.
 const assets = ["/", ...files.filter(path => !["_headers", "_redirects"].includes(relative(root,path))).map(path => "/" + relative(root,path).split(sep).join("/"))];
-// Pages removes .html from this document URL. Cache the canonical route as well.
-if(assets.includes("/biblioteca.html"))assets.push("/biblioteca");
+// Cloudflare Pages strips .html from these public documents. Cache clean routes too.
+for(const route of ["/biblioteca","/planos"])if(assets.includes(route+".html"))assets.push(route);
 const built = source
   .replace('const CACHE_NAME = "blast-design-pwa-dev";', 'const CACHE_NAME = "blast-design-pwa-' + hash.digest("hex").slice(0,20) + '";')
   .replace(/const CORE_ASSETS = \[[^\n]*\];/, "const CORE_ASSETS = " + JSON.stringify(assets) + ";");

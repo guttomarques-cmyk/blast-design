@@ -26,9 +26,10 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
-  // Cloudflare Pages serves the library at its clean canonical URL.
-  // The explicit alias is restricted to this public document.
-  const staticPath = url.pathname === "/biblioteca.html" && STATIC_PATHS.has("/biblioteca") ? "/biblioteca" : url.pathname;
+  // Explicit aliases for public documents only; no API or query-string caching.
+  const aliases = {"/biblioteca.html":"/biblioteca","/planos.html":"/planos"};
+  const canonical = aliases[url.pathname];
+  const staticPath = canonical && STATIC_PATHS.has(canonical) ? canonical : url.pathname;
   // Only public build assets are eligible; API, requests with credentials in
   // query strings, and unrelated paths are never cached or redirected.
   if (request.method !== "GET" || url.origin !== self.location.origin || url.search ||

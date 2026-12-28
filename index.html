@@ -154,12 +154,15 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
 #open-commercial-plans,#open-legal-library{text-decoration:none;box-sizing:border-box;font-family:inherit}
 </style>
 <link rel="stylesheet" href="/src/theme-industrial-gold.css">
+<link rel="stylesheet" href="/src/workspace-polish.css">
 </head>
 <body>
 <div class="bd-layout">
+<a class="bd-skip-link" href="#bd-main-content">Ir para o conteúdo</a>
 <aside class="bd-sidebar">
  <div class="bd-brand"><div class="bd-logo"><span class="bd-logo-metal">BLAST</span> <span class="bd-logo-yellow">DESIGN</span></div><small>MINING &amp; BLASTING MANAGEMENT</small></div>
- <div><div class="bd-nav-label">MENU PRINCIPAL</div><nav class="bd-nav">
+ <button type="button" id="bd-mobile-menu" aria-expanded="false" aria-controls="bd-sidebar-menu" hidden><span aria-hidden="true">☰</span> Menu</button>
+ <div id="bd-sidebar-menu"><div class="bd-nav-label">MENU PRINCIPAL</div><nav class="bd-nav" aria-label="Menu principal">
   <button class="active" data-home><span class="bd-nav-icon">⌂</span>Dashboard</button>
   <button data-module="Projetos"><span class="bd-nav-icon">▦</span>Projetos</button>
   <button data-module="Bancadas"><span class="bd-nav-icon">▤</span>Bancadas</button>
@@ -177,11 +180,12 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
   <button type="button" id="open-legal-library" data-module="Biblioteca de Normas"><span class="bd-nav-icon" aria-hidden="true">▣</span>Biblioteca de Normas</button>
   <a id="open-commercial-plans" href="/planos" hidden><span class="bd-nav-icon" aria-hidden="true">▣</span>Propostas de planos</a>
  </nav></div>
- <div class="bd-sidebar-foot">PLATAFORMA DE GESTÃO DE MINERAÇÃO<br>Versão de desenvolvimento · 2026</div>
+ <div id="bd-install-slot"></div>
+ <div class="bd-sidebar-foot">PLATAFORMA DE GESTÃO DE MINERAÇÃO</div>
 </aside>
 <div class="bd-main">
  <header class="bd-topbar"><div class="bd-breadcrumb"><span class="bd-topbar-context">ÁREA DE TRABALHO</span><strong id="breadcrumb-current">Dashboard</strong></div><div class="bd-top-actions"><button class="bd-project-shortcut" id="open-projects" type="button"><span aria-hidden="true">▦</span> Meus projetos</button><button class="app-btn secondary" id="open-client-portal" type="button">Portal do cliente</button><span class="bd-status-pill">● Ambiente autenticado</span><div class="bd-user" aria-label="Perfil do usuário">BD</div></div></header>
- <div class="bd-content">
+ <div class="bd-content" id="bd-main-content" role="main" tabindex="-1">
   <div id="painel-original" class="bd-dashboard">
    <section class="bd-dashboard-hero bd-home-hero" aria-labelledby="bd-home-title">
     <div class="bd-dashboard-hero-copy">
@@ -190,6 +194,7 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
      <div class="bd-hero-actions"><button class="bd-hero-primary" data-module="Projetos" type="button">Acessar projetos <span aria-hidden="true">→</span></button></div>
     </div>
    </section>
+   <details class="bd-get-started"><summary>Primeiros passos</summary><ol><li>Abra Meus projetos para criar ou consultar um projeto.</li><li>Salve os registros em cada módulo. Confira o estado da sincronização antes de fechar o aparelho.</li><li>Abra Relatórios no projeto e revise as páginas e anexos antes de imprimir ou salvar em PDF.</li></ol><p>O acesso a serviços online e ao Portal do Cliente requer conexão.</p></details>
    <section class="bd-dashboard-section bd-home-overview" aria-labelledby="bd-kpi-title">
     <div class="bd-dashboard-section-head"><h2 id="bd-kpi-title">Visão geral</h2></div>
     <div class="bd-kpi-grid bd-home-kpis">

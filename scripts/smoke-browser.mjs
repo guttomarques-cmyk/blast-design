@@ -15,7 +15,7 @@ const server=createServer((req,res)=>{
    res.setHeader("Content-Type","text/javascript");res.setHeader("Cache-Control","no-store");
    res.end(readFileSync(join(root,"sw.js"),"utf8").replace(/const CACHE_NAME = "([^"]+)";/,'const CACHE_NAME = "$1-test-'+workerRevision+'";'));return;
   }
-  if(pathname==="/biblioteca.html"){res.writeHead(302,{Location:"/biblioteca"});res.end();return;}
+  if(pathname==="/biblioteca.html"||pathname==="/planos.html"){res.writeHead(302,{Location:pathname.slice(0,-5)});res.end();return;}
   const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname==="/biblioteca"?"biblioteca.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
@@ -53,6 +53,7 @@ try{
  assert(inventory.includes("/fragmentacao-embed.js"));
  assert(inventory.includes("/biblioteca.html"));
  assert(inventory.includes("/biblioteca"));
+ assert(inventory.includes("/planos"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST DESIGN/i);
@@ -61,6 +62,9 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ await page.goto(origin+"/planos",{waitUntil:"load"});
+ await page.locator("#plan-list article").first().waitFor();
+ assert.equal(await page.locator("#plan-list article").count(),3);
  await page.goto(origin+"/biblioteca",{waitUntil:"load"});
  await page.locator('[data-document="nr-22"]').waitFor({timeout:10000});
  await page.locator("#search").fill("NR 22");
@@ -299,7 +303,13 @@ try{
  await dp.goto(origin+"/?demo=synthetic-browser-test",{waitUntil:"load"});
  await dp.locator("#bd-demo-banner").waitFor({timeout:20000});
  assert.equal(await dp.locator("#open-projects").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(212, 175, 55)","primary action uses industrial gold");
+ const mobileNav=dp.locator("#bd-mobile-menu");
+ assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
+ assert.equal(await dp.locator("#open-legal-library").isVisible(),false);
+ await mobileNav.click();
+ assert.equal(await mobileNav.getAttribute("aria-expanded"),"true");
  await dp.locator("#open-legal-library").click();
+ assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
  await dp.locator("#bd-legal-library").getByRole("heading",{name:"Normas e legislação"}).waitFor();
  assert(new URL(dp.url()).hash.includes("modulo="));
  assert.equal(new URL(dp.url()).pathname,"/");
@@ -330,6 +340,9 @@ try{
   assert(await dp.locator(".app-form-section-head > span").filter({hasText:"BIBLIOTECA TÉCNICA"}).isVisible());
  }
  await dp.setViewportSize({width:412,height:915});
+ await mobileNav.click();
+ await mobileNav.press("Escape");
+ assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
  assert(await dp.locator(".bd-topbar").evaluate(el=>getComputedStyle(el).position==="relative"),"mobile bar does not obscure content");
  console.log("Browser smoke: etiquetas e títulos de Projetos sem cortes ou sobreposição em celular, tablet e desktop.");
  await dp.locator('#form-registro [name="nome"]').fill("Projeto sintético");
