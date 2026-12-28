@@ -124,7 +124,8 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  const title=el("h1","BLAST DESIGN"); const info=el("p","Ambiente comercial · conexão obrigatória");
  const left=el("div");left.append(title,info);
  const logout=button("Sair",onLogout);
- head.append(left,logout);host.replaceChildren(head,status,body);
+ const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())location.assign("/biblioteca.html");});
+ const headActions=el("div",undefined,"app-actions");headActions.append(legalLibrary,logout);head.append(left,headActions);host.replaceChildren(head,status,body);
  function setStatus(msg){status.textContent=msg;}
  function clearData(){projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
  function clearView(){version++;if(disposeSharing){disposeSharing();disposeSharing=null;}clearData();body.replaceChildren();}

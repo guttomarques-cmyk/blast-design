@@ -8,6 +8,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), "index.html"),
+        biblioteca: resolve(process.cwd(), "biblioteca.html"),
         fragmentacao: resolve(process.cwd(), "fragmentacao.html"),
         planos: resolve(process.cwd(), "planos.html"),
         diagnosticoFinanceiro: resolve(process.cwd(), "diagnostico-financeiro.html"),

@@ -50,6 +50,7 @@ try{
  assert(inventory.some(p=>p.startsWith("/assets/")&&p.endsWith(".js")));
  assert(inventory.includes("/fragmentacao.html"));
  assert(inventory.includes("/fragmentacao-embed.js"));
+ assert(inventory.includes("/biblioteca.html"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST DESIGN/i);
@@ -58,6 +59,26 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ await page.goto(origin+"/biblioteca.html",{waitUntil:"load"});
+ await page.locator('[data-document="nr-22"]').waitFor({timeout:10000});
+ await page.locator("#search").fill("NR 22");
+ const nr22=page.locator('[data-document="nr-22"]');
+ await nr22.getByRole("button",{name:"Favoritar NR-22"}).click();
+ await nr22.locator('input[type=file]').setInputFiles({name:"nr22-teste.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%%EOF")});
+ await nr22.getByText("PDF importado disponível offline",{exact:false}).waitFor();
+ await page.reload({waitUntil:"load"});
+ await page.locator("#favorite-filter").check();
+ await page.locator("#offline-filter").check();
+ await nr22.getByRole("button",{name:"Baixar PDF salvo"}).waitFor();
+ assert.equal(await page.locator("#documents article").count(),1);
+ const [legalDownload]=await Promise.all([page.waitForEvent("download"),nr22.getByRole("button",{name:"Baixar PDF salvo"}).click()]);
+ assert.equal(legalDownload.suggestedFilename(),"nr-22.pdf");
+ await page.setViewportSize({width:390,height:844});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.locator("#favorite-filter").uncheck();await page.locator("#offline-filter").uncheck();await page.locator("#search").fill("ABNT");
+ await page.locator('[data-document="abnt-9653"]').waitFor();
+ assert.equal(await page.locator('[data-document="abnt-9653"] input[type=file]').count(),0);
+ console.log("Browser smoke: biblioteca, pesquisa, favorito, PDF local, recarga offline e proteção ABNT aprovados.");
  // Real service worker upgrade: no forced refresh, no activation with another window.
  const upgrading=await browser.newContext({serviceWorkers:"allow"});
  await upgrading.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
