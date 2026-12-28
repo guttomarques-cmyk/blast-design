@@ -1,0 +1,3 @@
+# Atualização segura do PWA
+
+O app verifica atualizações ao abrir, recuperar a conexão e voltar à tela. A instalação inicial não recarrega a página. Uma nova versão fica em espera e exibe aviso com ação Atualizar agora. O usuário é avisado para salvar formulários e fechar outras janelas. O worker só aceita ativação antecipada quando a janela solicitante é a única aberta na origem. Não apaga localStorage, IndexedDB, sessão ou fila de dados; a limpeza continua limitada aos caches estáticos antigos. Se não for possível ativar a atualização, o usuário pode fechar e reabrir todas as janelas. A primeira versão com essa melhoria necessita do encerramento das janelas que ainda utilizam o código antigo.

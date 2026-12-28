@@ -5,6 +5,19 @@ const STATIC_PATHS = new Set(CORE_ASSETS);
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS)));
 });
+// Activate early only on explicit user request, and only when there is no
+// other open application window that could contain unsaved data.
+self.addEventListener("message", event => {
+  if (event.data?.type !== "BD_APPLY_UPDATE" || event.source?.type !== "window" || !event.source.id) return;
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    if (!clients.some(client => client.id === event.source.id) || clients.some(client => client.id !== event.source.id)) {
+      event.source.postMessage({type:"BD_UPDATE_BLOCKED"});
+      return;
+    }
+    await self.skipWaiting();
+  })());
+});
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(key => key.startsWith("blast-design-pwa-") && key !== CACHE_NAME).map(key => caches.delete(key))))

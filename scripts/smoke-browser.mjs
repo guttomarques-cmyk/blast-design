@@ -1,6 +1,6 @@
 import {chromium} from "playwright";
 import {createServer} from "node:http";
-import {createReadStream,existsSync,statSync} from "node:fs";
+import {createReadStream,existsSync,statSync,readFileSync} from "node:fs";
 import {resolve,join,sep,extname} from "node:path";
 import assert from "node:assert/strict";
 
@@ -8,8 +8,13 @@ import assert from "node:assert/strict";
 // connection to backend services. The test uses only a synthetic storage key.
 const root=resolve("dist");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
+let workerRevision=1;
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
+  if(pathname==="/sw.js"&&workerRevision>1){
+   res.setHeader("Content-Type","text/javascript");res.setHeader("Cache-Control","no-store");
+   res.end(readFileSync(join(root,"sw.js"),"utf8").replace(/const CACHE_NAME = "([^"]+)";/,'const CACHE_NAME = "$1-test-'+workerRevision+'";'));return;
+  }
   const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
@@ -53,6 +58,29 @@ try{
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
  console.log("Browser smoke: instalação, migração isolada, recarga offline, página adicional e API sem cache aprovados.");
+ // Real service worker upgrade: no forced refresh, no activation with another window.
+ const upgrading=await browser.newContext({serviceWorkers:"allow"});
+ await upgrading.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ const upgradePage=await upgrading.newPage();await upgradePage.goto(origin,{waitUntil:"load"});
+ await upgradePage.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:25000});
+ await upgradePage.evaluate(()=>localStorage.setItem("sb-update-test-token","preserved"));
+ const another=await upgrading.newPage();await another.goto(origin,{waitUntil:"load"});
+ await another.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:25000});
+ workerRevision=2;
+ await upgradePage.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
+ await upgradePage.locator("#bd-update-notice").waitFor({timeout:25000});
+ assert.equal(await upgradePage.evaluate(()=>localStorage.getItem("sb-update-test-token")),"preserved");
+ upgradePage.once("dialog",d=>d.accept());
+ await upgradePage.locator("#bd-update-now").click();
+ await upgradePage.getByText("Ainda há outra janela do BLAST DESIGN aberta.",{exact:false}).waitFor({timeout:15000});
+ await another.close();
+ upgradePage.once("dialog",d=>d.accept());
+ await upgradePage.locator("#bd-update-now").click();
+ await upgradePage.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith("-test-2"))&&(await navigator.serviceWorker.getRegistration())?.waiting===null,null,{timeout:25000});
+ await upgradePage.waitForFunction(()=>localStorage.getItem("sb-update-test-token")==="preserved",null,{timeout:10000});
+ await upgrading.close();
+ workerRevision=1;
+ console.log("Browser smoke: atualização explícita, proteção de outra janela e sessão preservada.");
  // Informational commercial release: no account, API, payment, or checkout.
  const commercial=await browser.newContext({viewport:{width:390,height:844}});
  let unexpectedRequests=0;
