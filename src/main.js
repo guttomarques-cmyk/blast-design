@@ -11,6 +11,7 @@ import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
 import {prepareReportAssets, installReportPrintControls} from "./report-readiness.js";
 import {moduleHash,workspaceRoute,scopedRecords} from "./workspace-navigation.js";
+import {accountTechnician,bindBenchForm} from "./bench-registration.js";
 import {recordSummary,recordPage} from "./record-list.js";
 import {COST_FIELDS,summarizeCosts,costRecordsCsv} from "./cost-record-summary.js";
 import {engineeringDraftKey,parseEngineeringDraft} from "./engineering-draft.js";
@@ -22,6 +23,7 @@ const app = document.getElementById("app");
 const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
 let usuarioAtual = null;
+let perfilAtual = null;
 let interfaceIniciada = false;
 let workspaceAuthorized = false;
 let disposeCommercialWorkspace=null;
@@ -775,7 +777,7 @@ document.getElementById("print").onclick=()=>box.querySelector("#form-pdf").requ
  if(name==="Configurações"){const configuracaoAtual=ler("Configurações").slice().reverse().find(x=>x.emailRelatorios);const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=configuracaoAtual?.emailRelatorios||"gutto.marques@icloud.com";}
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
- const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));if(projetoAtual&&name==="Bancadas"){const campoProjeto=document.querySelector('#form-registro [name="projeto"]');if(campoProjeto){campoProjeto.value=projetoAtual.nome||"";campoProjeto.readOnly=true;}}document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
+ const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));const bancadaForm=name==="Bancadas"?bindBenchForm(formRegistro,{projects:ler("Projetos"),activeProject:projetoAtual?{id:projetoAtual._id,name:projetoAtual.nome||""}:null,technician:accountTechnician(usuarioAtual,perfilAtual)}):null;document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;const linkedBenchProject=bancadaForm?.project();if(bancadaForm){data.projeto=linkedBenchProject?.name||"";if(linkedBenchProject)data._projectId=linkedBenchProject.id;}if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(bancadaForm&&!bancadaForm.hasInput(data)){alert("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");return;}if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
  validatedLegacyAdmin=null;
@@ -861,10 +863,10 @@ function mostrarPortalCliente(){
 }
 async function validarAcessoDaConta(){
  validatedLegacyAdmin=null;
- const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
+ perfilAtual=null;const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
  const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
  try{
-  const resposta=await supabase.from("bd_profiles").select("user_id,role,active").eq("user_id",ownerAtValidation).maybeSingle();
+  const resposta=await supabase.from("bd_profiles").select("user_id,full_name,role,active").eq("user_id",ownerAtValidation).maybeSingle();
   if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
@@ -875,6 +877,7 @@ async function validarAcessoDaConta(){
   if(!profile)throw new Error("Este aparelho ainda não possui perfil validado para uso offline. Conecte-se à internet e entre novamente.");
  }
  if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
+ perfilAtual=profile;
  if(!profile){
   if(!navigator.onLine)throw new Error("O acesso comercial requer internet.");
   const {data,error}=await supabase.rpc("bd_commercial_my_account_status");
@@ -888,7 +891,7 @@ async function validarAcessoDaConta(){
   const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
   const host=document.createElement("main");host.id="bd-commercial-workspace";document.body.append(host);
   disposeCommercialWorkspace=mountCommercialWorkspace({host,client:supabase,actor:ownerAtValidation,memberships,
-   fields:CAMPOS,renderFields:renderCampos,isCurrent:actor=>usuarioAtual?.id===actor,onMembershipChanged:validarAcessoDaConta,
+   fields:CAMPOS,renderFields:renderCampos,technician:accountTechnician(usuarioAtual,perfilAtual),isCurrent:actor=>usuarioAtual?.id===actor,onMembershipChanged:validarAcessoDaConta,
    onLogout:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}
   });
   return;

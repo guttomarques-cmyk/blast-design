@@ -1,5 +1,6 @@
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
 // legacy ownership keys, offline queues, or a global administrative workspace.
+import {bindBenchForm} from "./bench-registration.js";
 import {mountLegalLibrary} from "./legal-library.js";
 import {bindPhotoPicker,appendPhotoAttachments} from "./photo-attachments.js";
 import {mountSharing,inviteRedemption} from "./commercial-sharing.js";
@@ -111,7 +112,7 @@ function recordCard(item,fields) {
  }
  return card;
 }
-export function mountCommercialWorkspace({host,client,actor,memberships,fields,renderFields,onLogout,isCurrent,onMembershipChanged}) {
+export function mountCommercialWorkspace({host,client,actor,memberships,fields,renderFields,technician="",onLogout,isCurrent,onMembershipChanged}) {
  let disposed=false,version=0,busy=false,disposeSharing=null;
  let account=null,project=null,mode="accounts",moduleName=null;
  let projectRows=[],projectNext=null,moduleRows=[],moduleNext=null,access={canWrite:false,canArchive:false};
@@ -208,6 +209,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
    form.append(heading,formFields,actions);body.append(form);
    const photos=bindPhotoPicker(form.querySelector('[name="fotos"]'));
    if(editItem)for(const [id] of fs){const input=form.elements.namedItem(id),value=printableValue(editItem.payload[id]);if(input&&id!=="fotos")input.value=value;}
+   const benchForm=name==="Bancadas"?bindBenchForm(form,{activeProject:{id:project.projectId,name:project.title},technician,editing:Boolean(editItem)}):null;
    form.addEventListener("input",()=>{formDirty=true;});form.addEventListener("change",()=>{formDirty=true;});
    form.onsubmit=e=>{
     e.preventDefault();if(busy)return;const a=account,p=project,n=moduleName,v=version,existing=editItem;
@@ -218,6 +220,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
       const payload={};for(const [field,,type] of fs)if(type!=="photos"&&typeof values[field]==="string")payload[field]=values[field];
       const nextPhotos=await photos.photos();check(v);
       if(nextPhotos.length||existing?.payload.fotos)payload.fotos=appendPhotoAttachments((existing?.payload.fotos||[]).filter(isPhoto),nextPhotos);
+      if(benchForm&&!existing&&!benchForm.hasInput(payload))throw Error("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");
       if(!Object.values(payload).some(x=>Array.isArray(x)?x.length:typeof x==="string"&&x.trim()))throw Error("Preencha os dados ou adicione uma fotografia.");
       if(n==="Gestão de Custos"){
        const totals=summarizeCosts(Object.fromEntries([...COST_FIELDS,"producaoToneladas"].map(k=>[k,payload[k]])));
