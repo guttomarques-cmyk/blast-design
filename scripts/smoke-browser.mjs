@@ -343,6 +343,27 @@ try{
  // Real Chromium PDF rendering using two purely synthetic image fixtures.
  // The mobile-size demonstration has no access to any production service.
  await dp.locator("#ei-back").click();
+ // Presentation-only regression: no drilling data entered or changed.
+ await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
+ await dp.locator('[data-view="3d"]').click();
+ const view3d=dp.locator("#vista-3d");
+ await view3d.waitFor();
+ for(const viewport of [{width:412,height:915},{width:1280,height:900}]){
+  await dp.setViewportSize(viewport);
+  assert(await view3d.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1),"3D panel fits viewport");
+  await dp.locator("#alternar-rotulos-3d").click();
+  assert.equal(await dp.locator("#alternar-rotulos-3d").getAttribute("aria-pressed"),"true");
+  await dp.locator("#alternar-rotulos-3d").click();
+  assert.equal(await dp.locator("#alternar-rotulos-3d").getAttribute("aria-pressed"),"false");
+  await dp.locator("#tela-cheia-3d").click();
+  assert(await view3d.evaluate(el=>Math.abs(el.getBoundingClientRect().width-innerWidth)<=1&&Math.abs(el.getBoundingClientRect().height-innerHeight)<=1),"3D expanded panel fills viewport");
+  await dp.locator("#tela-cheia-3d").click();
+  assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
+ }
+ await dp.setViewportSize({width:412,height:915});
+ await dp.locator("#voltar-painel").click();
+ await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
+ console.log("Browser smoke: apresentação 3D, rótulos e tela cheia no celular e desktop aprovados.");
  // A página estática está protegida contra navegação em iframe. Mesmo assim,
  // a composição local do módulo deve carregar no projeto e inicializar a ponte.
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').click();
