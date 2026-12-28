@@ -23,7 +23,8 @@ for (const path of files) {
 const workerPath = join(root,"sw.js");
 const source = await readFile(workerPath,"utf8");
 hash.update(source);
-const assets = ["/", ...files.map(path => "/" + relative(root,path).split(sep).join("/"))];
+// _headers and _redirects are Cloudflare configuration, not downloadable assets.
+const assets = ["/", ...files.filter(path => !["_headers", "_redirects"].includes(relative(root,path))).map(path => "/" + relative(root,path).split(sep).join("/"))];
 // Pages removes .html from this document URL. Cache the canonical route as well.
 if(assets.includes("/biblioteca.html"))assets.push("/biblioteca");
 const built = source
