@@ -27,7 +27,7 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
   // Explicit aliases for public documents only; no API or query-string caching.
-  const aliases = {"/biblioteca.html":"/biblioteca","/planos.html":"/planos"};
+  const aliases = {"/biblioteca.html":"/biblioteca","/planos.html":"/planos","/fragmentacao.html":"/fragmentacao"};
   const canonical = aliases[url.pathname];
   const staticPath = canonical && STATIC_PATHS.has(canonical) ? canonical : url.pathname;
   // Only public build assets are eligible; API, requests with credentials in

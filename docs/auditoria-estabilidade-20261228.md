@@ -1,0 +1,8 @@
+# Auditoria de manutenção — 28/12/2026
+Base analisada: dee09862e5ceba86c7c12fd353e214589d52affc.
+- Portal: respostas de consultas/Downloads iniciados numa tela anterior não podem continuar na nova tela; a saída limpa a interface antes de aguardar o servidor e apresenta tentativa de recuperação em falha. O envio repetido do mesmo formulário e da mesma edição de permissões é bloqueado enquanto estiver em andamento. As políticas do Supabase seguem como autoridade.
+- Offline: inclui a rota pública canônica /fragmentacao, preservando o endereço legado e a exclusão de APIs, cabeçalhos de autorização e query strings. Teste do service worker e jornada Chromium atualizados.
+- Banco oficial (somente leitura): RLS nas 22 de 22 tabelas públicas e 10 de 10 do Storage; advisor de segurança com 1 WARN de proteção de senha vazada desabilitada. Advisor de desempenho com 23 INFO de índices sem uso observado. Não remover índices recentes/necessários a integridade referencial só por essa métrica. Sem gravar ou migrar registros.
+- Comércio: PR #64 permanece homologação; não confundir teste Sandbox com cobrança real ou ativação de conta. Sem alterar preços, segredos, credenciais, direitos ou checkout.
+- Testes: 225/225 na base; 229/229 após as alterações. Build Vite aprovado; 33 rotas/arquivos previstos no cache. npm audit: zero vulnerabilidades registradas. Execução local em navegador impedida pela ausência do binário Chromium e bloqueio de download do Playwright; CI deve validar antes do merge.
+- Não modifica cálculos técnicos, documentos ou registros de clientes. A auditoria não certifica ausência de falhas; teste autenticado em produção, serviço externo real, conferência visual de todos os módulos e cobrança real permanecem validações distintas.

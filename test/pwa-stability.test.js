@@ -5,15 +5,15 @@ import vm from "node:vm";
 import {planLegacyMigration} from "../src/storage.js";
 
 const source = readFileSync(new URL("../public/sw.js",import.meta.url),"utf8");
-function setup(windows=[{id:"a"}]) {
+function setup(windows=[{id:"a"}],workerSource=source) {
   const handlers = {}, deleted = [], puts = [], messages=[];let skipped=0;
   const entries = new Map();
   const cache = {addAll:async paths=>{for(const path of paths)entries.set(path,new Response("cached"));},
-    match:async request=>entries.get(new URL(request.url).pathname),
+    match:async request=>entries.get(new URL(typeof request==="string"?request:request.url,"https://example.test").pathname)?.clone(),
     put:async (request,response)=>{puts.push(request.url);entries.set(new URL(request.url).pathname,response);}};
   const self={location:{origin:"https://example.test"},addEventListener:(name,listener)=>{handlers[name]=listener;},clients:{claim:async()=>{},matchAll:async()=>windows},skipWaiting:async()=>{skipped++;}};
   const caches={open:async()=>cache,keys:async()=>["blast-design-pwa-v3","other-app","blast-design-pwa-dev"],delete:async key=>deleted.push(key)};
-  vm.runInNewContext(source,{self,caches,URL,Response,fetch:async()=>{throw new Error("offline");}});
+  vm.runInNewContext(workerSource,{self,caches,URL,Response,fetch:async()=>{throw new Error("offline");}});
   const lifecycle=async event=>{let pending;handlers[event]({waitUntil:p=>{pending=p;}});await pending;};
   function request(path,{method="GET",headers={},mode="navigate"}={}) {
     let result; handlers.fetch({request:{url:new URL(path,self.location.origin).href,method,headers:new Headers(headers),mode},respondWith:p=>{result=p;}});
@@ -53,4 +53,13 @@ test("service worker update requires explicit request and a single open client",
  await single.apply({type:"unexpected"});assert.equal(single.skipped(),0);
  await single.apply({type:"BD_APPLY_UPDATE"});assert.equal(single.skipped(),1);
  const several=setup([{id:"a"},{id:"b"}]);await several.apply({type:"BD_APPLY_UPDATE"});assert.equal(several.skipped(),0);assert.deepEqual(several.messages,["BD_UPDATE_BLOCKED"]);
+});
+
+test("rota pública canônica e link legado funcionam offline sem capturar APIs",async()=>{
+ const built=source.replace(/const CORE_ASSETS = \[[^\n]*\];/,'const CORE_ASSETS = ["/","/fragmentacao","/fragmentacao.html"];');
+ const sw=setup(undefined,built);await sw.lifecycle("install");
+ assert.equal(await (await sw.request("/fragmentacao")).text(),"cached");
+ assert.equal(await (await sw.request("/fragmentacao.html")).text(),"cached");
+ assert.equal(sw.request("/fragmentacao?token=example"),undefined);
+ assert.equal(sw.request("/api/fragmentacao/health"),undefined);
 });
