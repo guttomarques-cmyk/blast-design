@@ -22,7 +22,7 @@ test("Indicadores anteriores continuam disponíveis e recolhidos por padrão", (
 });
 
 test("Atalhos visíveis apontam para módulos existentes na navegação", () => {
-  const nav = html.split('<nav class="bd-nav">')[1].split("</nav>")[0];
+  const nav = html.split('<nav class="bd-nav" aria-label="Menu principal">')[1].split("</nav>")[0];
   const allowed = new Set(Array.from(nav.matchAll(/data-module="([^"]+)"/g), x => x[1]));
   const routes = Array.from(visibleHome.matchAll(/data-module="([^"]+)"/g), x => x[1]);
   assert.deepEqual(routes, ["Projetos", "Croqui de Perfuração", "Engenharia Inteligente", "Engenharia de Fragmentação", "Relatórios"]);

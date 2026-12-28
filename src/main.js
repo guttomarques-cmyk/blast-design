@@ -1,4 +1,5 @@
 import {registerPwaUpdate} from "./pwa-update.js";
+import {setupWorkspaceShell} from "./workspace-shell.js";
 import {mountLegalLibrary} from "./legal-library.js";
 registerPwaUpdate();
 
@@ -228,7 +229,7 @@ function atualizarDashboard(){
  Object.entries(metricas).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=value;});
 }
 function marcarNavegacao(name){
- document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>b.classList.toggle("active",name?(b.dataset.module===name):b.hasAttribute("data-home")));
+ document.querySelectorAll(".bd-nav [data-module],.bd-nav [data-home]").forEach(b=>{const active=name?(b.dataset.module===name):b.hasAttribute("data-home");b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
  const crumb=document.getElementById("breadcrumb-current");if(crumb)crumb.textContent=name||"Dashboard";
 }
 function mostrarPainel(){projetoAtivoId=null;fragmentationFrame=null;app.innerHTML="";painel.hidden=false;marcarNavegacao(null);atualizarDashboard();window.scrollTo(0,0);}
@@ -383,7 +384,7 @@ async function salvarItemBibliotecaEngenharia(item){
  const items=ler("Biblioteca Engenharia");
  const index=items.findIndex(existing=>String(existing.id)===String(item.id));
  if(index>=0)items[index]={...items[index],...item};else items.push(item);
- bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(items));
+ await bdStorage.setItemDurable(key("Biblioteca Engenharia"),JSON.stringify(items));
  if(DEMO_MODE)return {synced:false,localOnly:true};
  if(!navigator.onLine){await enfileirarOperacao({entity:"engineering-library",action:"upsert",id:item.id,name:"Biblioteca Engenharia",data:item});return {synced:false,queued:true};}
  try{
@@ -401,7 +402,7 @@ async function salvarItemBibliotecaEngenharia(item){
 async function arquivarItemBibliotecaEngenharia(item){
  const items=ler("Biblioteca Engenharia");
  const index=items.findIndex(existing=>String(existing.id)===String(item.id));
- if(index>=0){items[index]={...items[index],is_active:false,updated_at:new Date().toISOString()};bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(items));}
+ if(index>=0){items[index]={...items[index],is_active:false,updated_at:new Date().toISOString()};await bdStorage.setItemDurable(key("Biblioteca Engenharia"),JSON.stringify(items));}
  if(DEMO_MODE)return {synced:false,localOnly:true};
  if(!navigator.onLine){await enfileirarOperacao({entity:"engineering-library",action:"delete",id:item.id,name:"Biblioteca Engenharia"});return {synced:false,queued:true};}
  try{
@@ -789,7 +790,7 @@ function mostrarAcesso(){
  const form=document.getElementById("bd-auth-form");
  form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
  const createAccount=document.getElementById("bd-create-invite-account");if(createAccount)createAccount.onclick=async()=>{if(!form.reportValidity())return;const values=new FormData(form),message=document.getElementById("bd-auth-message");createAccount.disabled=true;try{const {data,error}=await supabase.auth.signUp({email:values.get("email"),password:values.get("password"),options:{emailRedirectTo:location.origin+"/"}});if(error)throw error;if(data.session){usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}else message.textContent="Confira seu e-mail e confirme o cadastro. Depois entre e resgate o código recebido.";}catch(err){message.textContent="Não foi possível criar a conta: "+err.message;}finally{createAccount.disabled=false;}};
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;button.disabled=false;return;}try{usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent="Falha ao validar a conta: "+err.message;await supabase.auth.signOut();usuarioAtual=null;button.disabled=false;}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;return;}usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{button.disabled=false;}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -797,7 +798,7 @@ function adicionarControleSessao(){
  if(commercialLink)commercialLink.hidden=false;
  const actions=document.querySelector(".bd-top-actions");if(!actions)return;
  if(!document.getElementById("bd-connection-status")){
-  const status=document.createElement("span");status.id="bd-connection-status";status.setAttribute("role","status");status.style.cssText="font-size:10px;color:#aeb8bd;white-space:nowrap;margin:0 8px;cursor:pointer";status.tabIndex=0;status.title="Tentar sincronizar registros pendentes";status.onclick=()=>sincronizarFilaOffline();status.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();void sincronizarFilaOffline();}};actions.prepend(status);atualizarStatusConexao();
+  const status=document.createElement("button");status.id="bd-connection-status";status.type="button";status.setAttribute("aria-live","polite");status.title="Tentar sincronizar registros pendentes";status.onclick=()=>sincronizarFilaOffline();actions.prepend(status);atualizarStatusConexao();
  }
  if(document.getElementById("bd-logout"))return;
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
@@ -808,6 +809,7 @@ function iniciarInterface(){
  adicionarControleSessao();
  if(interfaceIniciada){atualizarStatusConexao();restoreWorkspace();return;}
  interfaceIniciada=true;
+ setupWorkspaceShell();
  iniciarPonteEngenhariaFragmentacao();
  if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
  window.addEventListener("online",()=>{atualizarStatusConexao();sincronizarFilaOffline();});

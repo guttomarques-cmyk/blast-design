@@ -105,6 +105,19 @@ async function renderClient(root,user,profile){
  }
  root.innerHTML=`<div class="portal-toolbar"><div><strong>${esc(profile.full_name||user.email)}</strong><span>Empresa: ${esc(company.name)}</span></div><button class="app-btn secondary" id="portal-logout">Sair</button></div><div id="portal-msg" class="portal-msg"></div><div class="portal-projects">${projects.length?projects.map(p=>`<article class="app-panel"><div class="portal-project-title"><div><h2>${esc(p.title)}</h2><small>${esc(company.name)}</small></div><span class="portal-status">Publicado</span></div><p>${esc(p.description)}</p>${p.payload?.summary?`<div class="portal-summary">${esc(p.payload.summary)}</div>`:""}<div class="portal-operational" id="operational-${esc(p.id)}"><small>Carregando acompanhamento operacional...</small></div><div class="portal-files" id="files-${esc(p.id)}"></div></article>`).join(""):"<div class='app-panel'>Nenhum projeto foi liberado para sua conta ainda.</div>"}</div>`;
  root.querySelector("#portal-logout").onclick=()=>sair(root);
+ // Client-side filter of already authorized cards only. Never issue a broader query.
+ if(projects.length>1){
+  const filter=document.createElement("label");filter.className="portal-filter";
+  const title=document.createElement("span");title.textContent="Pesquisar projetos publicados";
+  const input=document.createElement("input");input.type="search";input.placeholder="Nome do projeto";
+  const status=document.createElement("span");status.setAttribute("role","status");
+  filter.append(title,input,status);
+  const container=root.querySelector(".portal-projects");
+  const cards=Array.from(container.querySelectorAll(":scope > article"));
+  const norm=value=>String(value||"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLocaleLowerCase("pt-BR").trim();
+  const draw=()=>{let count=0;cards.forEach((card,i)=>{card.hidden=!norm(projects[i]?.title).includes(norm(input.value));if(!card.hidden)count++;});status.textContent=count+" de "+cards.length+" projeto(s)";};
+  input.addEventListener("input",draw);container.before(filter);draw();
+ }
  for(const p of projects){
   if(!root.isConnected)return;
   const permission=clientProjectPermission(p,profile,access,company);

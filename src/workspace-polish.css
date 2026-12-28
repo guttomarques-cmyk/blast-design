@@ -1,0 +1,52 @@
+/* Presentation only: mobile navigation, clear status, accessible focus. */
+.bd-skip-link{position:absolute;left:12px;top:12px;z-index:1300;transform:translateY(-200%);background:#d4af37;color:#15191b;border-radius:6px;padding:12px;font-weight:700}
+.bd-skip-link:focus{transform:none}
+#bd-mobile-menu{display:none}
+#bd-main-content:focus{outline:none}
+#bd-install-slot:empty{display:none}
+.bd-get-started{border:1px solid var(--bd-border-soft,#46535b);background:var(--bd-surface,#1a2024);border-radius:12px;padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
+.bd-get-started summary{cursor:pointer;min-height:26px;font-weight:700;color:var(--bd-text,#e8edf0)}
+.bd-get-started ol{padding-inline-start:20px;margin:12px 0;line-height:1.55;font-size:13px}
+.bd-get-started li+li{margin-top:8px}
+.bd-get-started p{color:var(--bd-muted,#aab5bb);font-size:12px;line-height:1.5;margin:0}
+.bd-topbar #bd-connection-status{border:1px solid #46535b;background:#20282d;color:#c5cdd2;border-radius:7px;padding:7px 10px;min-width:0;min-height:36px;max-width:100%;font-size:12px;white-space:normal;overflow-wrap:anywhere;line-height:1.4;text-align:left;cursor:pointer}
+.bd-topbar #bd-connection-status[data-state="offline"]{border-color:#bc863e;color:#f1d2a1}
+.bd-topbar #bd-connection-status[data-state="pending"]{border-color:#bc863e;color:#f1d2a1}
+.bd-topbar #bd-connection-status[data-state="online"]{border-color:#49685b;color:#b4e1cb}
+.bd-top-actions > *{min-width:0}
+.bd-topbar .bd-breadcrumb{min-width:0;overflow-wrap:anywhere}
+.bd-topbar .bd-breadcrumb strong{line-height:1.3}
+.bd-storage-warning{background:#392b21;border:1px solid #c79565;color:#ffe1bb;padding:12px 16px;line-height:1.5;overflow-wrap:anywhere;margin:0;border-radius:8px;font-size:13px}
+.bd-storage-warning button{margin-top:8px;min-height:42px}
+@media (max-width:760px){
+ .bd-layout{display:block}
+ .bd-sidebar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line,#354047)}
+ .bd-sidebar .bd-brand{border:0;box-shadow:none;padding:4px 0;min-width:0}
+ .bd-sidebar .bd-brand small,.bd-sidebar .bd-brand:after,.bd-sidebar-foot{display:none}
+ .bd-sidebar .bd-logo{font-size:clamp(18px,5vw,23px);letter-spacing:1px}
+ .bd-sidebar #bd-mobile-menu:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:72px;padding:8px 12px;color:var(--bd-text);background:#273137;border:1px solid #4b5961;border-radius:8px;font-weight:700}
+ #bd-sidebar-menu,#bd-install-slot{grid-column:1/-1}
+ .bd-sidebar[data-menu-ready] #bd-sidebar-menu{display:none}
+ .bd-sidebar[data-menu-ready][data-menu-open] #bd-sidebar-menu{display:block}
+ #bd-sidebar-menu .bd-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;overflow:visible}
+ #bd-sidebar-menu .bd-nav :is(button,a){min-width:0;min-height:44px;width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:8px}
+ .bd-main>.bd-topbar{height:auto;min-height:0;padding:10px 12px;position:relative;top:auto}
+ .bd-topbar .bd-top-actions{gap:6px}
+ .bd-topbar .bd-top-actions > button{min-height:44px}
+ .bd-content{padding:12px;min-width:0}
+ .bd-client-only .bd-content{padding:12px}
+}
+@media(max-width:350px){#bd-sidebar-menu .bd-nav{grid-template-columns:minmax(0,1fr)}}
+@media print{.bd-skip-link,.bd-get-started,.bd-storage-warning,#bd-install-slot{display:none!important}}
+
+.portal-toolbar,.portal-project-title,.portal-project-actions{flex-wrap:wrap;min-width:0;gap:8px}
+.portal-toolbar>*,.portal-project-title>*,.portal-project-actions>*,.portal-files>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.portal-filter{display:grid;gap:7px;margin:8px 0 16px;color:var(--bd-muted);font-size:13px}
+.portal-filter input{min-height:44px;width:100%;max-width:480px}
+.portal-filter [role="status"]{margin:0}
+.portal-projects article[hidden]{display:none!important}
+@media(max-width:760px){.portal-project-actions .app-btn{flex:1 1 120px;min-height:44px}.portal-file-link{min-height:44px}}
+/* Only the viewport/chrome is changed, not the SVG or its projection. */
+#vista-3d.bd-3d-expanded{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+#vista-3d .bd-actions .bd-btn{min-height:44px}
+#vista-3d.bd-3d-expanded .bd-actions{max-height:45vh;overflow:auto;overscroll-behavior:contain}
