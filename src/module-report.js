@@ -1,3 +1,4 @@
+import {POST_MODULE,isPostInspection,POST_CHECKS,OBS_STATE,ISSUE_STATES as POST_ISSUE_STATES,POST_PRIORITIES,postMetrics} from "./post-blast-inspection.js";
 import {QUALITY_MODULE,isQualityInspection,qualityMetrics,CHECKS,CHECK_STATES,UNIT_STATES,ISSUE_STATES,PRIORITIES} from "./quality-inspection.js";
 import {TEAM_MODULE,isAttendance,attendanceRows,snapshotStaff} from "./team-attendance.js";
 import {COMPARISON_MODULE,comparisonNotice,comparisonRows} from "./comparison-record.js";
@@ -23,6 +24,23 @@ export function reportTable(record,fields=[]){
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
+ if(name===POST_MODULE&&isPostInspection(record)){
+  const m=postMetrics(record),esc=reportEscape;
+  const table=(heads,rows)=>'<table class="data-table"><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+lines(v??"—")+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+  const entries=(pairs)=>table(["Campo","Registro"],pairs.filter(([,v])=>v!==undefined&&v!==null&&String(v)!==""));
+  const issues=Array.isArray(record.ocorrenciasPos)?record.ocorrenciasPos:[];
+  const refs=Array.isArray(record.fontesPos)?record.fontesPos:[];
+  const checks=(evaluations)=>POST_CHECKS.map(({key,label})=>[label,OBS_STATE[evaluations?.[key]?.state]||OBS_STATE.unknown,evaluations?.[key]?.value||"—",evaluations?.[key]?.detail||"—"]);
+  const issueName=key=>POST_CHECKS.find(c=>c.key===key)?.label||"Geral";
+  return '<article class="record"><h3>'+esc(record.codigo||"Inspeção pós-evento")+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+
+    entries([["Bancada / frente",record.bancada],["Data do evento",record.data],["Horário declarado",record.hora],["Referência do evento",record.referenciaEvento],["Data da inspeção",record.dataInspecao],["Responsável",record.responsavel],["Litologia declarada",record.litologia],["Abrangência / limitações",record.abrangencia],["Método de registro",record.metodo],["Revisão",record.revisaoPos]])+
+    '<h3>Cobertura documental</h3><p>'+m.assessed+' de '+(m.total-m.na)+' aspectos aplicáveis com resultado observado · '+m.unknown+' não avaliados · '+m.inconclusive+' inconclusivos · '+m.na+' não aplicáveis.</p><p>'+m.open+' ocorrência(s) pendente(s) · '+m.closed+' encerrada(s) documentalmente. Observações restritas ao trecho avaliado; não constituem liberação operacional.</p>'+
+    '<h3>Observações de campo</h3>'+table(["Aspecto","Situação","Resultado","Detalhes / limitações"],checks(record.avaliacoesPos))+
+    '<h3>Ocorrências e acompanhamento</h3>'+(issues.length?issues.map((i,n)=>'<h4>Ocorrência '+(n+1)+' · '+esc(POST_ISSUE_STATES[i.state]||"Aberta")+'</h4>'+entries([["Identificação",i.id],["Aspecto",issueName(i.categoria)],["Descrição",i.descricao],["Prioridade declarada",POST_PRIORITIES[i.prioridade]],["Evidência",i.evidencia],["Responsável",i.responsavel],["Prazo",i.prazo],["Tratamento registrado",i.acao],["Verificação",i.verificacao],["Revisor",i.revisor],["Data da verificação",i.dataVerificacao]])).join(""):'<p>Nenhuma ocorrência registrada; isto não comprova ausência de ocorrências.</p>')+
+    '<h3>Fontes documentais vinculadas</h3>'+(refs.length?refs.map(r=>entries([["Módulo",r.module],["ID da origem",r.id],["Bancada",r.bench],["Data da origem",r.date],["Revisão da origem",r.revision||"Não informada"],["Vínculo",r.relationship],["Nota da origem",r.detail]])).join(""):'<p>Nenhuma fonte vinculada.</p>')+
+    entries([["Notas de campo",record.observacoes],["Conclusão declarada",record.conclusao]])+reportPhotos(record.fotos,POST_MODULE,esc)+
+    '<h3>Histórico de revisões</h3>'+((record.historicoPos||[]).map((h,n)=>'<h4>Revisão '+(n+1)+' · '+esc(h.data)+' · '+esc(h.responsavel)+'</h4>'+entries([["Data da avaliação",h.contexto?.dataInspecao],["Abrangência / limitações",h.contexto?.abrangencia],["Litologia",h.contexto?.litologia],["Método",h.contexto?.metodo],["Observações",h.contexto?.observacoes],["Conclusão",h.contexto?.conclusao]])+table(["Aspecto","Situação","Resultado","Detalhes"],checks(h.avaliacoes))+(h.alteracoes||[]).map(a=>entries([["Ocorrência",a.id],["Situação anterior",POST_ISSUE_STATES[a.anterior]||"Nova"],["Situação registrada",POST_ISSUE_STATES[a.novo]||"—"],["Descrição",a.registro?.descricao],["Tratamento",a.registro?.acao],["Verificação",a.registro?.verificacao],["Revisor",a.registro?.revisor],["Data da verificação",a.registro?.dataVerificacao]])).join("")).join("")||'<p>Sem revisões anteriores.</p>')+'</article>';
+ }
  if(name===QUALITY_MODULE&&isQualityInspection(record)){
   const m=qualityMetrics(record),esc=reportEscape;
   const heading=esc(record.codigo||"Inspeção");
@@ -60,6 +78,7 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
     '<p>'+reportEscape(e.comparable?"Bases declaradas equivalentes — comparação exclusivamente contábil. Variação por tonelada: "+fmt(e.deltaPerTon):"Comparação indisponível. "+(Array.isArray(e.reasons)?e.reasons.join(" "):""))+'</p>';
   }else details='<p class="empty">Análise anterior à conferência econômica v2. Valores históricos originais preservados; custos e percentuais exigem conferência nas fontes antes de qualquer comparação.</p>'+details;
  }
+ if(name===POST_MODULE)details='<p class="empty">Registro de modelo anterior preservado. Estados não avaliados e ausência de dados não constituem resultados de inspeção.</p>'+details;
  if(name===QUALITY_MODULE)details='<p class="empty">Modelo anterior preservado; não convertido em inspeção individual.</p>'+details;
  if(name===COMPARISON_MODULE){
   const notice=comparisonNotice(record);
@@ -118,5 +137,6 @@ export function openModuleReport(config,{windowRef=null,autoPrint=true}={}){
  try{return writePrintableWindow(win,moduleReportHtml(config),{autoPrint});}
  catch(error){if(!win.closed)win.close();throw error;}
 }
+
 
 
