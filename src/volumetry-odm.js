@@ -14,14 +14,15 @@ export function odmUrl(endpoint,path,token){
 function taskId(value){if(!UUID.test(value))throw Error("Identificador de tarefa NodeODM inválido.");return value;}
 async function request(endpoint,path,token,{fetcher=fetch,body,signal}={}){
  let res;try{res=await fetcher(odmUrl(endpoint,path,token),{method:body?"POST":"GET",body,signal,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"});}
- catch{throw Error("Servidor NodeODM inacessível. Verifique HTTPS, CORS e conectividade do processador autorizado.");}
+ catch{if(signal?.aborted)throw Error("Conexão interrompida. Uma tarefa já enviada pode continuar no servidor; consulte o ID antes de reenviar.");throw Error("Servidor NodeODM inacessível. Verifique HTTPS, CORS e conectividade do processador autorizado.");}
  if(!res.ok)throw Error("O processador respondeu com HTTP "+res.status+". Confira a autorização e a disponibilidade.");
  return res;
 }
 async function json(res){let result;try{result=await res.json();}catch{throw Error("Resposta inválida do processador.");}if(result?.error||result?.success===false)throw Error("O processador não confirmou a operação. Consulte seu administrador.");return result;}
 export async function submitOdm({endpoint,token,photos,gcp=null,signal,fetcher=fetch}){
- if(photos.length<5||photos.length>100||photos.some(x=>!/^image\/jpeg$/i.test(x.type)&&!/\.jpe?g$/i.test(x.name)))throw Error("Envie de 5 a 100 fotografias JPEG originais. Para conjuntos maiores, processe no servidor e importe o DSM.");
- if(gcp&&!/\.txt$/i.test(gcp.name))throw Error("Arquivo GCP deve estar no formato TXT do NodeODM.");
+ if(!Array.isArray(photos)||photos.length<5||photos.length>100||photos.some(x=>!Number.isFinite(x?.size)||x.size<=0||typeof x.name!=="string"||(!/^image\/jpeg$/i.test(x.type)&&!/\.jpe?g$/i.test(x.name))))throw Error("Envie de 5 a 100 fotografias JPEG originais. Para conjuntos maiores, processe no servidor e importe o DSM.");
+ if(new Set(photos.map(x=>x.name.toLowerCase())).size!==photos.length)throw Error("Há nomes de fotografias duplicados. Renomeie os arquivos sem alterar os originais ou seus metadados.");
+ if(gcp&&(!Number.isFinite(gcp.size)||gcp.size<=0||!/\.txt$/i.test(gcp.name)))throw Error("Arquivo GCP deve estar no formato TXT do NodeODM.");
  if(photos.reduce((sum,p)=>sum+p.size,0)+(gcp?.size||0)>100*1024*1024)throw Error("O conjunto excede 100 MB. Processe-o diretamente no servidor e importe o DSM.");
  const form=new FormData();for(const photo of photos)form.append("images",photo,photo.name);if(gcp)form.append("images",gcp,gcp.name);
  form.append("name","Levantamento volumétrico");
@@ -31,7 +32,7 @@ export async function submitOdm({endpoint,token,photos,gcp=null,signal,fetcher=f
 }
 export async function odmStatus({endpoint,token,id,signal,fetcher=fetch}){
  const v=await json(await request(endpoint,"/task/"+taskId(id)+"/info",token,{fetcher,signal}));
- if(v.uuid!==id||!Object.hasOwn(ODM_STATUS,v.status?.code))throw Error("Estado da tarefa não reconhecido.");
+ if(typeof v.uuid!=="string"||v.uuid.toLowerCase()!==id.toLowerCase()||!Object.hasOwn(ODM_STATUS,v.status?.code))throw Error("Estado da tarefa não reconhecido.");
  return {code:v.status.code,progress:Number.isFinite(v.progress)?Math.max(0,Math.min(100,v.progress)):null,label:ODM_STATUS[v.status.code]};
 }
 async function limitResponse(res,limit){
