@@ -5,15 +5,24 @@ const ramp=t=>{
  return stops[i].map((n,k)=>Math.round(n+(stops[i+1][k]-n)*f));
 };
 const rgb=(v,f=1)=>"rgb("+v.map(x=>Math.round(x*f)).join(",")+")";
+const elevationCache=new WeakMap();
+function cachedElevation(grid){
+ const cached=elevationCache.get(grid);if(cached)return cached;
+ const ic=document.createElement("canvas");ic.width=Math.min(700,grid.cols);ic.height=Math.min(700,grid.rows);
+ const c=ic.getContext("2d"),im=c.createImageData(ic.width,ic.height);let min=Infinity,max=-Infinity;
+ for(const z of grid.z)if(Number.isFinite(z)){min=Math.min(min,z);max=Math.max(max,z);}
+ for(let r=0;r<ic.height;r++)for(let col=0;col<ic.width;col++){
+  const v=grid.z[Math.min(grid.rows-1,Math.floor(r*grid.rows/ic.height))*grid.cols+Math.min(grid.cols-1,Math.floor(col*grid.cols/ic.width))],i=(r*ic.width+col)*4;
+  const color=Number.isFinite(v)?ramp((v-min)/(max-min||1)):[37,42,45];im.data[i]=color[0];im.data[i+1]=color[1];im.data[i+2]=color[2];im.data[i+3]=255;
+ }
+ c.putImageData(im,0,0);
+ const result={ic,min,max};elevationCache.set(grid,result);return result;
+}
 export function drawElevationMap(canvas,grid,polygon=[]){
  const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;ctx.fillStyle="#10191f";ctx.fillRect(0,0,w,h);
  if(!grid)return null;
  const b=bounds(grid),width=b.east-b.west,height=b.north-b.south,k=Math.min((w-50)/width,(h-40)/height),dw=width*k,dh=height*k,ox=(w-dw)/2,oy=(h-dh)/2;
- const ic=document.createElement("canvas");ic.width=Math.min(700,grid.cols);ic.height=Math.min(700,grid.rows);
- const c=ic.getContext("2d"),im=c.createImageData(ic.width,ic.height);let min=Infinity,max=-Infinity;for(const z of grid.z)if(Number.isFinite(z)){min=Math.min(min,z);max=Math.max(max,z);}
- for(let r=0;r<ic.height;r++)for(let col=0;col<ic.width;col++){const v=grid.z[Math.min(grid.rows-1,Math.floor(r*grid.rows/ic.height))*grid.cols+Math.min(grid.cols-1,Math.floor(col*grid.cols/ic.width))],i=(r*ic.width+col)*4;
- const color=Number.isFinite(v)?ramp((v-min)/(max-min||1)):[37,42,45];im.data.set([...color,255],i);}
- c.putImageData(im,0,0);ctx.drawImage(ic,ox,oy,dw,dh);ctx.strokeStyle="#d1dee0";ctx.lineWidth=1;ctx.strokeRect(ox,oy,dw,dh);
+ const {ic,min,max}=cachedElevation(grid);ctx.drawImage(ic,ox,oy,dw,dh);ctx.strokeStyle="#d1dee0";ctx.lineWidth=1;ctx.strokeRect(ox,oy,dw,dh);
  const point=v=>[ox+(v[0]-b.west)*k,oy+(b.north-v[1])*k];
  if(polygon.length){ctx.beginPath();for(let i=0;i<polygon.length;i++){const [x,y]=point(polygon[i]);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}if(polygon.length>2){ctx.closePath();ctx.fillStyle="#f2c94c38";ctx.fill();}ctx.strokeStyle="#fff0ae";ctx.lineWidth=2.5;ctx.stroke();for(const v of polygon){const [x,y]=point(v);ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle="#fff3bd";ctx.fill();}}
  ctx.fillStyle="#f0f4f4";ctx.font="13px sans-serif";ctx.fillText("N ↑",10,17);ctx.fillText("Cota: "+fmtVol(min,2)+" – "+fmtVol(max,2)+" m",10,h-6);

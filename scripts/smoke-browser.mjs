@@ -549,6 +549,15 @@ try{
  await dp.locator("#volume-results").waitFor();
  await dp.locator(".volume-total strong").getByText("8,00 m³",{exact:true}).waitFor();
  assert.match(await dp.locator("#volume-metrics").innerText(),/12,80 t/);
+ // Unapplied edits can never leave an old result available for saving.
+ await dp.getByText("Editar coordenadas do contorno",{exact:true}).click();
+ await dp.locator("#volume-coordinates").fill("500000 7800002\n500001 7800002\n500000 7800001");
+ assert.equal(await dp.locator("#volume-results").isVisible(),false);
+ await dp.locator("#volume-calc").click();
+ await dp.locator("#volume-feedback").getByText("Aplique as coordenadas editadas",{exact:false}).waitFor();
+ await dp.locator("#volume-full").click();
+ await dp.locator("#volume-calc").click();
+ await dp.locator(".volume-total strong").getByText("8,00 m³",{exact:true}).waitFor();
  assert.equal(await dp.locator("#volume-save").isEnabled(),true);
  await dp.locator("#volume-save").click();
  await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();

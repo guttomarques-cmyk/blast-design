@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseAsciiGrid,makeGrid,fullPolygon,calculateVolume,validatePolygon,calibrationFactor,compatibleVolumeRecords,VOLUME_VERSION} from "../src/volumetry.js";
-import {parseGeoTiff,importElevation} from "../src/volumetry-import.js";
+import {parseAsciiGrid,makeGrid,fullPolygon,calculateVolume,validatePolygon,calibrationFactor,compatibleVolumeRecords,VOLUME_VERSION,normalizeAsciiCrs,validVolumeRecord,sameContour} from "../src/volumetry.js";
+import {parseGeoTiff,importElevation,rasterGeoreference,physicalElevations} from "../src/volumetry-import.js";
 import {volumeRecordHtml} from "../src/volumetry-report.js";
 import {processorEndpoint,submitOdm,odmStatus,downloadOdm,extractDsm} from "../src/volumetry-odm.js";
 import {zipSync} from "fflate";
@@ -65,4 +65,51 @@ test("NodeODM integration uses explicit HTTPS/task ID, real zip extraction and m
  assert.equal((await odmStatus({endpoint,token,id,fetcher})).code,40);
  const f=await downloadOdm({endpoint,token,id,fetcher});assert.equal(f.size,tif.length);
  assert.deepEqual(calls.map(x=>x[1]),["POST","GET","GET","GET"]);
+});
+
+test("north-up affine matrix, pixel-point offsets and invalid orientation",()=>{
+ const matrix=[2,0,0,500000,0,-3,0,7800000,0,0,1,0,0,0,0,1];
+ assert.deepEqual(rasterGeoreference({ModelTransformation:matrix},{GTRasterTypeGeoKey:1}),{x0:500000,y0:7800000,dx:2,dy:3});
+ assert.deepEqual(rasterGeoreference({ModelTransformation:matrix},{GTRasterTypeGeoKey:2}),{x0:499999,y0:7800001.5,dx:2,dy:3});
+ const south=[...matrix];south[5]=3;assert.throws(()=>rasterGeoreference({ModelTransformation:south},{}),/norte/);
+ const skew=[...matrix];skew[1]=.01;assert.throws(()=>rasterGeoreference({ModelTransformation:skew},{}),/rotacionada/);
+ assert.throws(()=>rasterGeoreference({ModelTransformation:matrix,ModelPixelScale:[2,3,0]},{}),/ambígua/);
+});
+test("Float32 NoData sentinel and physical band scale are handled before integration",()=>{
+ const nodata=-3.402823466e38,raster=new Float32Array([10,nodata,20]);
+ const {values,bandScale,bandOffset}=physicalElevations(raster,nodata,{SCALE:"0.1",OFFSET:"5",UNITTYPE:"m"});
+ assert.deepEqual([...values],[6,NaN,7]);assert.equal(bandScale,.1);assert.equal(bandOffset,5);
+ assert.throws(()=>physicalElevations(raster,nodata,{UNITTYPE:"ft"}),/metro/);
+ assert.throws(()=>physicalElevations(raster,nodata,{SCALE:"0"}),/inválidos/);
+});
+test("an intersected NoData sliver cannot pass via area tolerance",()=>{
+ const g=grid([2,NaN,2,2]),p=[[500000,7800002],[500001.00003,7800002],[500000,7800000.5]];
+ const {metrics}=calculateVolume(g,p,{type:"flat",elevation:0},{density:2});
+ assert(metrics.missingArea>0);assert.equal(metrics.complete,false);assert.equal(metrics.mass,null);
+});
+test("ASCII CRS must be explicitly metric; incompatible vertical datums are rejected",()=>{
+ assert.equal(normalizeAsciiCrs("epsg: 31982"),"EPSG:31982");
+ assert.equal(normalizeAsciiCrs("LOCAL:  Pedreira A"),"LOCAL:Pedreira A");
+ for(const v of ["EPSG:4326","EPSG:4674","EPSG:3857","LOCAL: latitude e longitude","sistema indefinido"])assert.throws(()=>normalizeAsciiCrs(v));
+ assert.throws(()=>parseAsciiGrid("ncols 1\nnrows 1\nxllcenter 1\nyllcenter 1\nxllcorner 0\ncellsize 1\n2"),/Origem/);
+ const g=grid([2,2,2,2],{verticalCrs:"EPSG:1"}),b=grid([1,1,1,1],{verticalCrs:"EPSG:2"});
+ assert.throws(()=>calculateVolume(g,fullPolygon(g),{type:"reference",grid:b}),/mesma projeção/);
+});
+test("historical comparison requires equivalent outline, vertical reference and valid records",()=>{
+ const g=grid(),p=fullPolygon(g),{metrics,preview}=calculateVolume(g,p,{type:"flat",elevation:0});
+ const a={_id:"a",_projectId:"p",nome:"L1",estoque:"E",material:"Brita",versaoVolumetria:VOLUME_VERSION,tipo:"stockpile",metrics,preview,source:{crs:g.crs},base:{type:"flat",elevation:0},polygon:p};
+ const b={...a,_id:"b",polygon:[p[2],p[1],p[0],p[3]]};
+ assert(sameContour(p,b.polygon));assert(compatibleVolumeRecords(a,b));assert(validVolumeRecord(a,{requirePreview:true}));
+ assert(!compatibleVolumeRecords(a,{...b,polygon:p.map(([x,y])=>[x+.1,y])}));
+ assert(!compatibleVolumeRecords(a,{...b,source:{crs:g.crs,verticalCrs:"EPSG:1"}}));
+ assert(!validVolumeRecord({...a,preview:{...preview,rows:100000}},{requirePreview:true}));
+ assert(!validVolumeRecord({...a,metrics:{...metrics,net:9}}));
+ assert.match(volumeRecordHtml({...a,verification:"unknown"}),/PRELIMINAR/);
+ assert.match(volumeRecordHtml({...a,polygon:null}),/sem resultado volumétrico/);
+});
+test("empty and duplicate image names are rejected before contacting processor",async()=>{
+ const args={endpoint:"https://example.com",token:"private",fetcher:()=>{throw Error("unexpected network");}};
+ const photos=Array.from({length:5},()=>new File(["test"],"same.jpg",{type:"image/jpeg"}));
+ await assert.rejects(submitOdm({...args,photos}),/duplicados/);
+ await assert.rejects(submitOdm({...args,photos:[...photos.slice(0,4),new File([],"empty.jpg")]}),/fotografias/);
 });

@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 // O aplicativo principal e a Engenharia de Fragmentação são páginas HTML distintas.
 // Declarar ambas como entradas garante que fragmentacao.html exista no diretório dist.
 export default defineConfig({
+  // The elevation worker lazily loads raster codecs; ES modules support its chunks.
+  worker: { format: "es" },
   build: {
     rollupOptions: {
       input: {
