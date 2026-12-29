@@ -160,7 +160,7 @@ try{
  assert.equal(await upgradePage.evaluate(()=>localStorage.getItem("sb-update-test-token")),"preserved");
  upgradePage.once("dialog",d=>d.accept());
  await upgradePage.locator("#bd-update-now").click();
- await upgradePage.getByText("Ainda há outra janela do BLAST DESIGN aberta.",{exact:false}).waitFor({timeout:15000});
+ await upgradePage.getByText("Ainda há outra janela do BLAST 360 aberta.",{exact:false}).waitFor({timeout:15000});
  await another.close();
  upgradePage.once("dialog",d=>d.accept());
  await upgradePage.locator("#bd-update-now").click();
@@ -287,7 +287,7 @@ try{
  assert.equal(new URL(op.url()).pathname,"/");
  await panel.getByRole("searchbox",{name:"Pesquisar normas"}).fill("NR 22");
  await panel.locator('[data-document="nr-22"]').waitFor();
- await panel.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
+ await panel.getByRole("link",{name:"Voltar ao BLAST 360"}).click();
  await panel.getByText("Escolha sua conta comercial").waitFor();
  await panel.getByRole("button",{name:"Acessar projetos"}).click();
  await panel.getByLabel("Nome do projeto").fill("Projeto online fixture");
@@ -426,7 +426,7 @@ try{
  assert.equal(new URL(dp.url()).pathname,"/");
  await dp.getByRole("searchbox",{name:"Pesquisar normas"}).fill("NR 22");
  await dp.locator('[data-document="nr-22"]').waitFor();
- await dp.getByRole("link",{name:"Voltar ao BLAST DESIGN"}).click();
+ await dp.getByRole("link",{name:"Voltar ao BLAST 360"}).click();
  await dp.locator("#open-projects").click();
  await dp.locator("#form-registro").waitFor();
  assert.equal(await dp.locator(".app-panel h2").first().evaluate(el=>getComputedStyle(el).color),"rgb(232, 237, 240)","panel headings use neutral white");

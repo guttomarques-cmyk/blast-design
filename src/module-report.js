@@ -117,7 +117,7 @@ export function moduleReportHtml({title,project=null,scopeLabel,sections,conclus
  const escaped=reportEscape;
  const documentTitle=title||"Relatório do módulo";
  const date=new Date().toLocaleDateString("pt-BR");
- return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+escaped(documentTitle)+'</title><style>'+REPORT_PRINT_CSS+'</style></head><body><header><div class="brand">BLAST DESIGN · DOCUMENTAÇÃO TÉCNICA</div><h1>'+escaped(documentTitle)+'</h1><p><strong>Escopo:</strong> '+escaped(scopeLabel||project?.nome||"Registros da conta")+'</p>'+
+ return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+escaped(documentTitle)+'</title><style>'+REPORT_PRINT_CSS+'</style></head><body><header><div class="brand">BLAST 360 · DOCUMENTAÇÃO TÉCNICA</div><h1>'+escaped(documentTitle)+'</h1><p><strong>Escopo:</strong> '+escaped(scopeLabel||project?.nome||"Registros da conta")+'</p>'+
   (project?'<p>Cliente: '+escaped(project.cliente||"—")+' · Unidade: '+escaped(project.unidade||"—")+'</p>':'')+
   '<p>Emissão: '+escaped(date)+' · Responsável: '+escaped(responsible||project?.responsavel||"Não informado")+'</p></header>'+
   (note?'<p class="empty">'+escaped(note)+'</p>':'')+sections.map(moduleSectionHtml).join("")+

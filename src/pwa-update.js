@@ -19,11 +19,11 @@ export function registerPwaUpdate(){
      if(requesting)return;
      if(!registration?.waiting){show("Feche e reabra o aplicativo para carregar a versão disponível.");return;}
      if(!navigator.onLine){show("Conecte-se à internet para atualizar com segurança.");return;}
-     if(!window.confirm("Já salvou seus formulários e registros? A tela atual será recarregada. Feche as outras janelas do BLAST DESIGN antes de continuar."))return;
+     if(!window.confirm("Já salvou seus formulários e registros? A tela atual será recarregada. Feche as outras janelas do BLAST 360 antes de continuar."))return;
      requesting=true;action.disabled=true;messageNode.textContent="Verificando se é possível atualizar…";
      try{registration.waiting.postMessage({type:"BD_APPLY_UPDATE"});}
      catch{requesting=false;action.disabled=false;show("Não foi possível atualizar agora. Feche e reabra o aplicativo.");return;}
-     timer=window.setTimeout(()=>{requesting=false;action.disabled=false;show("A atualização ainda não foi confirmada. Salve e feche todas as janelas do BLAST DESIGN, depois abra novamente.");},10000);
+     timer=window.setTimeout(()=>{requesting=false;action.disabled=false;show("A atualização ainda não foi confirmada. Salve e feche todas as janelas do BLAST 360, depois abra novamente.");},10000);
     };
     notice.append(messageNode,action,later);document.body.append(notice);
    }
@@ -43,7 +43,7 @@ export function registerPwaUpdate(){
   service.addEventListener("message",event=>{
    if(!requesting||event.data?.type!=="BD_UPDATE_BLOCKED"||event.source!==registration?.waiting)return;
    window.clearTimeout(timer);requesting=false;
-   show("Ainda há outra janela do BLAST DESIGN aberta. Salve e feche as outras janelas e tente novamente.");
+   show("Ainda há outra janela do BLAST 360 aberta. Salve e feche as outras janelas e tente novamente.");
   });
   try{
    registration=await service.register("/sw.js",{scope:"/",updateViaCache:"none"});
@@ -53,7 +53,7 @@ export function registerPwaUpdate(){
    window.addEventListener("online",verify);
    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")verify();});
    verify();
-  }catch(error){console.warn("BLAST DESIGN: verificação de atualização indisponível.",error);}
+  }catch(error){console.warn("BLAST 360: verificação de atualização indisponível.",error);}
  };
  if(document.readyState==="complete")void start();else window.addEventListener("load",()=>void start(),{once:true});
 }

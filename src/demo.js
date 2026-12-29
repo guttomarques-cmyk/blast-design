@@ -9,7 +9,7 @@ const DEMO_STORAGE_SESSION_KEY="bd-demo-storage-session";
 
 
 function lockPage(message){
- document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST DESIGN</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
+ document.body.innerHTML=`<main class="bd-demo-expired"><div class="bd-demo-expired-card"><div class="bd-demo-mark">BLAST 360</div><h1>Acesso demonstrativo encerrado</h1><p>${esc(message||"Este convite não está mais disponível.")}</p><a href="/" class="bd-demo-button">Voltar ao início</a></div></main>`;
 }
 function isolateLocalData(){
  // Não limpa o LocalStorage: ele também pode conter a sessão do Supabase.
@@ -56,7 +56,7 @@ function openAdminPanel(){
  modal.innerHTML=`<section class="bd-demo-dialog" role="dialog" aria-modal="true" aria-labelledby="bd-demo-title">
   <button class="bd-demo-close" type="button" aria-label="Fechar">×</button>
   <div class="bd-demo-kicker">GESTÃO DE ACESSOS</div><h2 id="bd-demo-title">Convites de demonstração</h2>
-  <p>Crie um link temporário para apresentar o BLAST DESIGN sem cadastrar um cliente.</p>
+  <p>Crie um link temporário para apresentar o BLAST 360 sem cadastrar um cliente.</p>
   <form id="bd-demo-create"><label>Duração do acesso<select name="duration"><option value="10">10 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option></select></label><button id="bd-demo-generate" class="bd-demo-button" type="button">＋ Gerar convite</button></form>
   <div id="bd-demo-created" role="status" aria-live="polite" hidden></div>
   <div class="bd-demo-list-head"><strong>Convites recentes</strong><button type="button" id="bd-demo-refresh">Atualizar</button></div>
@@ -89,7 +89,7 @@ function openAdminPanel(){
   onSuccess:(data,duration)=>{
    const url=new URL(location.pathname,location.origin);url.searchParams.set("demo",data.token);
    created.hidden=false;
-   created.innerHTML=`<div class="bd-demo-created-card"><b>Convite criado · ${duration} minutos</b><input readonly value="${esc(url.href)}" aria-label="Link do convite"><div><button type="button" id="bd-demo-copy" class="bd-demo-button">Copiar link</button><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conheça o BLAST DESIGN por este acesso demonstrativo: "+url.href)}">Enviar pelo WhatsApp ↗</a></div></div>`;
+   created.innerHTML=`<div class="bd-demo-created-card"><b>Convite criado · ${duration} minutos</b><input readonly value="${esc(url.href)}" aria-label="Link do convite"><div><button type="button" id="bd-demo-copy" class="bd-demo-button">Copiar link</button><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Conheça o BLAST 360 por este acesso demonstrativo: "+url.href)}">Enviar pelo WhatsApp ↗</a></div></div>`;
    generate.textContent="＋ Gerar convite";
    $("#bd-demo-copy",created).onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$("#bd-demo-copy",created).textContent="Link copiado!";}catch{$("input",created).select();document.execCommand("copy");$("#bd-demo-copy",created).textContent="Link copiado!";}};
    refresh().catch(()=>{list.textContent="Convite criado, mas a lista não pôde ser atualizada. Use Atualizar.";});
