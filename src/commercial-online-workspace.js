@@ -1,3 +1,5 @@
+import {QUALITY_MODULE,isQualityInspection,qualitySources} from "./quality-inspection.js";
+import {mountQualityInspection} from "./quality-inspection-ui.js";
 import {COMPARISON_MODULE,COMPARISON_MANUAL_VERSION,comparisonNotice} from "./comparison-record.js";
 import {openModuleReport} from "./module-report.js";
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
@@ -118,7 +120,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  let disposed=false,version=0,busy=false,disposeSharing=null;
  let account=null,project=null,mode="accounts",moduleName=null;
  let projectRows=[],projectNext=null,moduleRows=[],moduleNext=null,access={canWrite:false,canArchive:false};
- let draftId=null,editItem=null,formDirty=false;
+ let draftId=null,editItem=null,formDirty=false,qualityBenches=[];
  const assertCurrent=()=>{if(disposed||!host.isConnected||!isCurrent(actor)||!navigator.onLine)throw Error("A sessão mudou ou a conexão foi interrompida. Reconecte para acessar os dados comerciais.");};
  const api=createCommercialApi(client,assertCurrent);
  const check=(v)=>{assertCurrent();if(v!==version)throw Error("A tela mudou.");};
@@ -131,7 +133,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())showLegal();});
  const headActions=el("div",undefined,"app-actions");headActions.append(legalLibrary,logout);head.append(left,headActions);host.replaceChildren(head,status,body);
  function setStatus(msg){status.textContent=msg;}
- function clearData(){projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
+ function clearData(){qualityBenches=[];projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
  function clearView(){version++;if(disposeSharing){disposeSharing();disposeSharing=null;}clearData();body.replaceChildren();}
  function confirmLeave(){return !formDirty||window.confirm("Há dados não confirmados no formulário. Sair sem salvar?");}
  function showLegal(){clearView();account=null;project=null;moduleName=null;mode="legal";setStatus("Biblioteca pública · consulta independente da conexão.");const library=el("div");library.id="bd-legal-library";body.append(library);mountLegalLibrary(library,{onBack:showAccounts});}
@@ -197,11 +199,32 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  }
  async function openModule(name){
   if(busy||!confirmLeave())return;const a=account,p=project;clearView();moduleName=name;mode="records";setStatus("Validando cobertura e permissões…");
-  const v=version;await safe(async()=>{const r=await api.records(a.accountId,p.projectId,name);check(v);moduleRows=r.rows;moduleNext=r.next;access=r;renderModule();setStatus("Dados consultados na nuvem.");});
+  const v=version;await safe(async()=>{const r=await api.records(a.accountId,p.projectId,name);check(v);moduleRows=r.rows;moduleNext=r.next;access=r;
+   if(name===QUALITY_MODULE){try{const b=await api.records(a.accountId,p.projectId,"Bancadas");check(v);qualityBenches=b.rows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));}catch{check(v);qualityBenches=[];}}
+   renderModule();setStatus("Dados consultados na nuvem.");});
   if(v===version&&body.childElementCount===0)body.append(button("← Projeto",()=>openProject(p)));
  }
  function renderModule(){
   const name=moduleName,sourceName=name==="Ficha do Projeto"?"Projetos":name,fs=fields[sourceName];body.replaceChildren(button("← Projeto",()=>openProject(project)),el("h2",name),el("p",project.title));
+  if(name===QUALITY_MODULE){
+   const a=account,p=project,v=version;
+   const rows=()=>moduleRows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));
+   mountQualityInspection({host:body,scopes:[{id:p.projectId,label:p.title}],initialScope:p.projectId,fixedScope:true,canWrite:access.canWrite,technician,
+    getRecords:()=>rows(),getSources:()=>qualitySources({benches:qualityBenches}),
+    onDirty:value=>{formDirty=value;},
+    save:async(record,previous)=>{check(v);if(busy||!access.canWrite||record._projectId!==p.projectId)throw Error("Inspeção indisponível para edição.");
+     const prior=moduleRows.find(x=>x.id===record._id);
+     if(previous&&(!prior||!isQualityInspection(prior.payload)||prior.payload.atualizado!==previous.atualizado))throw Error("A inspeção mudou. Recarregue o projeto.");
+     if(!previous&&prior)throw Error("Identificação já utilizada.");
+     busy=true;
+     try{const saved=await api.record(a.accountId,p.projectId,name,prior?"update":"create",record._id,record,prior?.revision||null);check(v);moduleRows=[saved,...moduleRows.filter(x=>x.id!==saved.id)];setStatus("Inspeção confirmada na nuvem.");return {...saved.payload,_id:saved.id,_projectId:p.projectId};}
+     finally{busy=false;}
+    },
+    onPrint:(selected,_,whole)=>{if(whole){printModule(name,fs);return;}withReportWindow(async(win,rv)=>{check(rv);const saved=rows().filter(r=>selected.some(x=>x._id===r._id));if(!saved.length)throw Error("Inspeção não encontrada.");openModuleReport({title:"Relatório · Gestão da Qualidade da Perfuração",project:{nome:p.title},sections:[{name,records:saved,fields:fs}]},{windowRef:win});});}
+   });
+   if(moduleNext)body.append(button("Carregar mais inspeções",()=>{if(!confirmLeave())return;void safe(async()=>{const r=await api.records(a.accountId,p.projectId,name,moduleNext);check(v);moduleRows.push(...r.rows.filter(x=>!moduleRows.some(y=>y.id===x.id)));moduleNext=r.next;access=r;formDirty=false;renderModule();});}));
+   return;
+  }
   if(access.canWrite){
    const form=el("form",undefined,"app-panel");const heading=el("h3",editItem?"Editar registro":"Novo registro");
    const formFields=el("div");
@@ -317,3 +340,4 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  showAccounts();
  return ()=>{disposed=true;version++;if(disposeSharing)disposeSharing();clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
 }
+

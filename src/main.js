@@ -1,3 +1,4 @@
+import "./quality-inspection.css";
 import {registerPwaUpdate} from "./pwa-update.js";
 import {setupWorkspaceShell} from "./workspace-shell.js";
 import {mountLegalLibrary} from "./legal-library.js";
@@ -5,6 +6,8 @@ registerPwaUpdate();
 
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import { croquisForReport } from "./croqui-drafts.js";
+import {QUALITY_MODULE,isQualityInspection,qualitySources,inspectionSummary} from "./quality-inspection.js";
+import {mountQualityInspection} from "./quality-inspection-ui.js";
 import {TEAM_MODULE,teamRoster,attendanceRows,mountTeamAttendance,addAttendanceReportSelect} from "./team-attendance.js";
 import {COMPARISON_MODULE,COMPARISON_VERSION,COMPARISON_METRICS,croquiActual,comparisonRows,comparisonNotice} from "./comparison-record.js";
 import { abrirPortal } from "./portal.js";
@@ -229,10 +232,9 @@ function atualizarDashboard(){
  const qualidade=ler("Controle de Qualidade da Perfuração");
  const comparativos=ler("Comparativo Planejado × Executado");
  const posDetonacao=ler("Pós-Detonação");
- const avaliados=qualidade.filter(x=>["Conforme","Conforme com ressalvas","Não conforme"].includes(String(x.conformidade||"")));
- const conformes=avaliados.filter(x=>x.conformidade==="Conforme").length;
- const taxa=avaliados.length?(conformes/avaliados.length*100):null;
- const metricas={"metric-qualidade":qualidade.length,"metric-conformativos":conformes,"metric-comparativos":comparativos.length,"metric-posdetonacao":posDetonacao.length,"metric-taxa-conformidade":taxa===null?"—":taxa.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%","metric-inspecoes-avaliadas":avaliados.length};
+ const novas=inspectionSummary(qualidade);
+ const qualidadeLabel=document.getElementById("metric-qualidade")?.closest(".bd-kpi-card")?.querySelector("small");if(qualidadeLabel)qualidadeLabel.textContent=novas.inspections+" inspeção(ões) nova(s) · "+novas.open+" ocorrência(s) pendente(s)";
+ const metricas={"metric-qualidade":qualidade.length,"metric-conformativos":novas.open,"metric-comparativos":comparativos.length,"metric-posdetonacao":posDetonacao.length,"metric-taxa-conformidade":novas.closed,"metric-inspecoes-avaliadas":novas.inspections};
  Object.entries(metricas).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=value;});
 }
 function marcarNavegacao(name){
@@ -676,7 +678,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const fotos=(lista,titulo)=>reportPhotos(lista,titulo,esc);
  const registros=(lista,titulo)=>lista.length?lista.map((item,i)=>{
   const projectLabel=!projeto&&titulo!=="Projetos"?(projetos.find(p=>p._id===item._projectId)?.nome||item.projeto||"Sem vínculo de projeto registrado"):"";
-  if(titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
+  if(titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE||titulo===QUALITY_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
   return '<article class="record"><h3>'+esc(titulo)+' · Registro '+(i+1)+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+(titulo==="Engenharia de Fragmentação"?reportFragmentationRecord(item,esc):tabela(item,["fotos"])+fotos(item.fotos,titulo))+'</article>';
  }).join(""):(titulo===TEAM_MODULE?'<p class="empty">Nenhuma presença registrada na operação selecionada. O cadastro geral não foi incluído.</p>':'<p class="empty">Nenhum registro encontrado.</p>');
  const todosRegistrosHtml=registrosRelatorio.map(grupo=>"<section><h2>"+esc(grupo.nome.toUpperCase())+"</h2>"+registros(grupo.itens,grupo.nome)+"</section>").join("");
@@ -745,6 +747,31 @@ function abrirModulo(name, atualizarHistorico=true){
   const retry=app.querySelector("#fragmentation-retry");
   retry.onclick=()=>abrirModulo("Engenharia de Fragmentação",false);
   carregarFragmentacao(fragmentationFrame,app.querySelector("#fragmentation-loading"),retry);
+  window.scrollTo(0,0);return;
+ }
+ if(name===QUALITY_MODULE){
+  painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
+  const projects=ler("Projetos");
+  const scopes=scope?[{id:scope,label:projects.find(p=>p._id===scope)?.nome||"Projeto atual"}]:[{id:null,label:"Sem projeto vinculado"},...projects.map(p=>({id:p._id,label:p.nome||"Projeto sem nome"}))];
+  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Gestão da Qualidade da Perfuração</h1><p>Inspeção de campo, evidências, ocorrências e acompanhamento de correções.</p></div><button class="app-btn secondary" id="quality-back">← Voltar</button></div><div id="quality-host"></div></section>';
+  const host=app.querySelector("#quality-host");
+  const assertScope=projectId=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope||scope&&scope!==projectId||projectId&&!ler("Projetos").some(p=>p._id===projectId))throw Error("A conta ou o projeto mudou. Reabra a inspeção.");};
+  const sources=projectId=>{assertScope(projectId);let draft={};try{draft=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(owner||"local")+"-"+(projectId||"geral"))||"{}");}catch{}return qualitySources({draft,benches:ler("Bancadas").filter(r=>(r._projectId||null)===projectId)});};
+  let dirty=false;
+  app.querySelector("#quality-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar as alterações da inspeção?"))voltar();};
+  mountQualityInspection({host,scopes,initialScope:scope,fixedScope:Boolean(scope),technician:accountTechnician(usuarioAtual,perfilAtual),
+   getStaff:()=>teamRoster(ler(TEAM_MODULE)),getSources:sources,
+   getRecords:projectId=>{assertScope(projectId);return ler(QUALITY_MODULE).filter(r=>(r._projectId||null)===projectId);},
+   onDirty:value=>{dirty=value;},
+   save:async(record,previous)=>{assertScope(record._projectId||null);
+    const found=ler(QUALITY_MODULE).find(r=>r._id===record._id);
+    if(previous&&(!found||!isQualityInspection(found)||found.atualizado!==previous.atualizado||(found._projectId||null)!==(record._projectId||null)))throw Error("O registro mudou. Reabra a inspeção antes de salvar.");
+    if(!previous&&found)throw Error("Identificação de inspeção já utilizada.");
+    if(!previous&&record.fonteInspecao&&!sources(record._projectId||null).some(x=>x.id===record.fonteInspecao.id&&x.updated===record.fonteInspecao.updated&&JSON.stringify(x.unitIds)===JSON.stringify(record.fonteInspecao.unitIds)))throw Error("A referência foi alterada. Reabra a inspeção para atualizar os dados.");
+    await salvarRegistroSupabase(QUALITY_MODULE,record);atualizarDashboard();return record;
+   },
+   onPrint:(records,projectId)=>{try{assertScope(projectId);const saved=ler(QUALITY_MODULE).filter(r=>(r._projectId||null)===projectId&&records.some(x=>x._id===r._id));if(!saved.length)throw Error("Salve a inspeção antes de emitir o relatório.");const project=projects.find(p=>p._id===projectId)||null;openModuleReport({title:"Relatório · Gestão da Qualidade da Perfuração",project,scopeLabel:project?.nome||"Inspeções sem projeto vinculado",sections:[{name:QUALITY_MODULE,records:saved,fields:CAMPOS[QUALITY_MODULE]}]});}catch(e){host.querySelector("#quality-feedback").textContent=e.message;}}
+  });
   window.scrollTo(0,0);return;
  }
  if(name==="Croqui de Perfuração"){painel.hidden=true;app.innerHTML=telaCroqui();iniciarCroqui(voltar,projetoAtivoId,usuarioAtual?.id);window.scrollTo(0,0);return;}
@@ -995,4 +1022,5 @@ async function iniciarAutenticado(){
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+
 
