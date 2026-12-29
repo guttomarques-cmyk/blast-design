@@ -46,6 +46,20 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
  }
  const heading=record?.codigo||record?.nome||record?.bancada||record?.dataAnalise||record?.data||"Registro "+(index+1);
  let details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
+ if(name==="Engenharia Inteligente"){
+  const e=record?.economiaAuditada;
+  if(e?.version===2){
+   const c=e.current||{},a=e.alternative||{},fmt=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):"Não calculável";
+   const rows=Array.isArray(c.rows)?c.rows:[];
+   const raw=Object.fromEntries(Object.entries(record).filter(([key])=>!/^altCusto|^altOutrosCustos|^custo|^outrosCustos|^producaoCusto$|^premissasCustos$/.test(key)));
+   const links=record.integridadeVinculos?.entries||[],warnings=record.integridadeVinculos?.warnings||[];
+   details=reportTable(raw,fields)+'<h3>Rastreabilidade das fontes</h3>'+ (links.length?'<ul>'+links.map(item=>'<li>'+reportEscape([item.type,item.bench,item.date,item.id].filter(Boolean).join(" · "))+'</li>').join("")+'</ul>':"<p>Nenhuma fonte vinculada.</p>")+
+    '<p>'+reportEscape(warnings.join(" "))+'</p><h3>Apuração econômica documentada</h3><p>Período: '+reportEscape(c.period||"Não informado")+' · Critério: '+reportEscape(c.criterion||"Não informado")+'</p>'+
+    '<table class="data-table"><thead><tr><th>Categoria</th><th>Atual</th><th>Alternativa</th></tr></thead><tbody>'+rows.map((row,i)=>'<tr><th>'+reportEscape(row.label)+'</th><td>'+fmt(row.value)+'</td><td>'+fmt(a.rows?.[i]?.value)+'</td></tr>').join("")+
+    '<tr><th>Subtotal informado</th><td>'+fmt(c.subtotal)+'</td><td>'+fmt(a.subtotal)+'</td></tr><tr><th>Total apurado</th><td>'+fmt(c.total)+'</td><td>'+fmt(a.total)+'</td></tr><tr><th>Custo por tonelada</th><td>'+fmt(c.perTon)+'</td><td>'+fmt(a.perTon)+'</td></tr></tbody></table>'+
+    '<p>'+reportEscape(e.comparable?"Bases declaradas equivalentes — comparação exclusivamente contábil. Variação por tonelada: "+fmt(e.deltaPerTon):"Comparação indisponível. "+(Array.isArray(e.reasons)?e.reasons.join(" "):""))+'</p>';
+  }else details='<p class="empty">Análise anterior à conferência econômica v2. Valores históricos originais preservados; custos e percentuais exigem conferência nas fontes antes de qualquer comparação.</p>'+details;
+ }
  if(name===QUALITY_MODULE)details='<p class="empty">Modelo anterior preservado; não convertido em inspeção individual.</p>'+details;
  if(name===COMPARISON_MODULE){
   const notice=comparisonNotice(record);
@@ -104,4 +118,5 @@ export function openModuleReport(config,{windowRef=null,autoPrint=true}={}){
  try{return writePrintableWindow(win,moduleReportHtml(config),{autoPrint});}
  catch(error){if(!win.closed)win.close();throw error;}
 }
+
 
