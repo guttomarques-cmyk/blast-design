@@ -467,6 +467,7 @@ try{
  assert.equal(await croquiPDF.getByText("BANC-OFICIAL",{exact:false}).count(),0);
  await croquiPDF.close();
  // Full reset must retain the old document and photographs, and remain empty after reopening.
+ const executedCount=await dp.locator("#total-furos").innerText();
  await dp.locator("#codigo").fill("CROQUI-ARQUIVO-FIXTURE");
  await dp.locator("#unidade").fill("Unidade sintética");
  await dp.locator("#observacoes").fill("Registro documental de teste");
@@ -502,6 +503,30 @@ try{
  await dp.locator("#voltar-painel").click();
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: apresentação 3D, rótulos e tela cheia no celular e desktop aprovados.");
+ // The archived execution document remains available after clearing the editor.
+ await dp.locator('[data-workspace-module="Comparativo Planejado × Executado"]').click();
+ const comparison=dp.locator("#form-registro");
+ await comparison.locator("#comparativo-croqui-select").waitFor();
+ assert((await comparison.locator("#comparativo-croqui-origem").innerText()).includes("CROQUI-ARQUIVO-FIXTURE"));
+ assert.equal(await comparison.locator('[name="quantidadePlanejada"]').inputValue(),"");
+ assert.equal(await comparison.locator('[name="quantidadeExecutada"]').inputValue(),executedCount);
+ assert(await comparison.locator('[name="quantidadeExecutada"]').evaluate(el=>el.readOnly));
+ assert.equal(await comparison.locator('[name="profundidadeMediaExecutada"]').inputValue(),"");
+ assert.equal(await comparison.locator('[name="afastamentoPlanejado"]').inputValue(),"");
+ assert.notEqual(await comparison.locator('[name="afastamentoExecutado"]').inputValue(),"");
+ await comparison.locator('[name="quantidadePlanejada"]').fill(String(Number(executedCount)+1));
+ await comparison.locator('[name="afastamentoPlanejado"]').fill("1");
+ assert((await comparison.locator("#comparativo-resultados").innerText()).includes("-1,00 furos"));
+ await comparison.locator('button[type="submit"]').click();
+ await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
+ const [comparisonPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator('[data-module-report="Comparativo Planejado × Executado"] [data-module-pdf]').click()]);
+ await comparisonPDF.getByText("Planejado × Executado — desvios documentados",{exact:true}).waitFor();
+ assert((await comparisonPDF.locator("body").innerText()).includes("CROQUI-ARQUIVO-FIXTURE"));
+ await comparisonPDF.close();
+ await dp.locator("#back").click();
+ await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
+ console.log("Browser smoke: planejado manual, executado do croqui arquivado, ausência de profundidade medida e PDF comparativo aprovados.");
+
  // A página estática está protegida contra navegação em iframe. Mesmo assim,
  // a composição local do módulo deve carregar no projeto e inicializar a ponte.
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').click();
