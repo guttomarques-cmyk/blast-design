@@ -25,6 +25,26 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  const root=el("div",undefined,"volume-workspace");host.append(root);
  root.innerHTML=`
  <section class="app-panel volume-intro"><div class="app-section-heading"><div><h2>Novo levantamento</h2><p>Calcule volumes reais a partir de uma superfície métrica, não de uma estimativa visual.</p></div></div><div class="volume-project"></div>
+ <details class="volume-details volume-capture-guide" id="volume-capture-guide"><summary>Guia de campo — como tirar as fotos</summary>
+ <p>Aprenda a obter imagens para reconstruir uma superfície 3D e medir volumes. Serve para drones de qualquer marca; não programa o voo automaticamente.</p>
+ <div class="volume-guide-grid">
+  <section><h3>1. Prepare o levantamento</h3><p>Planeje a área, a precisão necessária, a base de referência e a cobertura. Obtenha as autorizações de voo aplicáveis e a liberação da área pela empresa. Não voe durante operações que possam colocar pessoas ou equipamentos em risco. Evite chuva, vento excessivo, poeira e baixa visibilidade.</p></section>
+  <section><h3>2. Fotografe com cobertura contínua</h3><p>Comece com passadas paralelas, alternando o sentido, com a câmera voltada para baixo. Use como referência inicial 80% de sobreposição frontal e 70% lateral. Inclua toda a pilha e uma faixa de terreno estável ao redor. Para laterais íngremes, complemente com fotos inclinadas (cerca de 45°) de diferentes direções, quando seguro.</p><p>Se o voo for manual, avance cerca de 20% da extensão que a foto cobre no terreno na direção de voo antes do próximo disparo; entre passadas, desloque cerca de 30% da largura coberta. Ajuste pela cobertura real também no topo da pilha. A altura depende do relevo, da câmera, da resolução desejada e das restrições de voo. Não existe uma altura ou quantidade de fotos universal.</p></section>
+  <section><h3>3. Preserve os originais</h3><p>Use imagens nítidas, com exposição uniforme e resolução original. Mantenha a mesma câmera, lente e zoom durante o conjunto. Evite filtros, panoramas, recortes e capturas de tela. Revise a nitidez e as falhas de cobertura antes de sair da área; repita imagens inadequadas se a operação permitir.</p></section>
+  <section><h3>4. Confira a escala e a base</h3><p>Sem RTK, preserve a geolocalização disponível e utilize alvos estáveis e visíveis, medidos por método apropriado. Distribua pontos de controle (GCP) pela área e mantenha pontos independentes para verificar o resultado. Uma distância conhecida pode conferir a escala, mas não comprova a precisão de toda a superfície. Não entre em áreas instáveis para posicionar alvos.</p><p>Para estoque, registre a superfície original do piso ou uma cota de base conhecida. Para comparação, use levantamentos compatíveis no mesmo referencial. Sem verificação independente, a medição é preliminar.</p></section>
+  <section><h3>5. Processe e meça</h3><p>Transfira os arquivos originais. Processe o conjunto de imagens em um motor de fotogrametria e obtenha um DSM métrico. Use a importação de fotos se houver servidor NodeODM autorizado, ou importe o DSM de outro software. Confira a escala, o contorno, a base e a ausência de lacunas antes de calcular e gerar o PDF 3D.</p><p>O limite de 100 fotos/100 MB do envio é técnico; não reduza a cobertura de campo para caber nele. Para conjuntos maiores, processe fora do aplicativo e importe o DSM recortado.</p></section>
+ </div>
+ <div class="volume-guide-checklist" aria-label="Conferência antes de processar">
+  <h3>Checklist de campo</h3><p>Marque o que já conferiu. Esta lista é apenas um lembrete temporário e não substitui a validação técnica do levantamento.</p>
+  <label class="volume-check"><input type="checkbox" data-capture-check> Área liberada e condições de voo verificadas.</label>
+  <label class="volume-check"><input type="checkbox" data-capture-check> Cobertura de toda a pilha e terreno ao redor, com sobreposição suficiente.</label>
+  <label class="volume-check"><input type="checkbox" data-capture-check> Fotos originais e nítidas, sem lacunas visíveis.</label>
+  <label class="volume-check"><input type="checkbox" data-capture-check> Referência de escala, localização e base documentadas.</label>
+  <label class="volume-check"><input type="checkbox" data-capture-check> Arquivos preservados e verificação independente planejada.</label>
+  <p id="volume-capture-progress" class="app-feedback" role="status">0 de 5 itens conferidos.</p>
+ </div>
+ <p class="volume-guide-sources">Referências: <a href="https://docs.opendronemap.org/flying/" target="_blank" rel="noopener noreferrer">OpenDroneMap — captura de imagens</a> · <a href="https://docs.opendronemap.org/gcp/" target="_blank" rel="noopener noreferrer">pontos de controle</a> · <a href="https://www.gov.br/pt-br/servicos/solicitar-autorizacao-para-voo-de-aeronaves-remotamente-pilotadas" target="_blank" rel="noopener noreferrer">DECEA / SARPAS</a>. Consulte os requisitos atuais da ANAC, ANATEL e DECEA.</p>
+ </details>
  <form id="volume-form">
  <div class="app-grid">
  <label class="app-field"><span>Identificação do levantamento *</span><input name="nome" maxlength="160" placeholder="Estoque de brita 1 · levantamento mensal" required></label>
@@ -197,6 +217,8 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  const odmParams=()=>({signal:odmController?.signal,endpoint:$("#odm-url").value,token:$("#odm-token").value,id:$("#odm-id").value.trim()});
  const odmAction=async(work)=>{if(odmBusy||busy||!canWrite)return;odmBusy=true;const controller=new AbortController();odmController=controller;$("#odm-cancel").hidden=false;for(const id of ["send","check","download"])$("#odm-"+id).disabled=true;try{await work();}catch(e){if(isLive())$("#odm-feedback").textContent=e.message;}finally{odmBusy=false;if(odmController===controller)odmController=null;if(isLive()){$("#odm-cancel").hidden=true;for(const id of ["send","check","download"])$("#odm-"+id).disabled=false;}}};
  $("#odm-cancel").onclick=()=>odmController?.abort();
+ const captureChecks=[...root.querySelectorAll("[data-capture-check]")];
+ for(const check of captureChecks)check.addEventListener("change",()=>{$("#volume-capture-progress").textContent=captureChecks.filter(c=>c.checked).length+" de "+captureChecks.length+" itens conferidos.";});
  const odmFiles=()=>({photos:[...$("#odm-photos").files],gcp:$("#odm-gcp").files[0]||null,geo:$("#odm-geo").files[0]||null});
  let photoSeq=0;
  const showPhotoInfo=async()=>{const seq=++photoSeq,{photos,gcp,geo}=odmFiles(),info=$("#odm-photo-info");
