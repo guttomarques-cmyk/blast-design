@@ -1,0 +1,39 @@
+name: Validate dormant production billing
+on:
+  pull_request:
+    paths:
+      - 'functions/_lib/commercial-production-finance.js'
+      - 'functions/api/comercial/webhook-producao.js'
+      - 'functions/api/comercial/checkout-producao.js'
+      - 'test/commercial-production-*.test.js'
+      - 'supabase/commercial-production-billing-stage.sql'
+      - 'supabase/test-commercial-production-billing-stage.sql'
+      - 'supabase/deployments/**'
+      - 'src/commercial-plans.js'
+      - '.github/workflows/production-billing-stage.yml'
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Financial contract and webhook mock tests
+        run: node --test test/commercial-production-*.test.js
+      - name: Test order reservations, permissions and idempotent events in disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/test-commercial-production-billing-stage.sql
