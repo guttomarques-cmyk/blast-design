@@ -29,6 +29,12 @@ create table bd_commercial_private.billing_event_inbox (
  resource_id text not null check(length(resource_id) between 1 and 105),
  event_name text not null check(event_name ~ '^(PAYMENT|SUBSCRIPTION|CHECKOUT)_[A-Z_]{1,80}$'),
  received_at timestamptz not null default now(),
+ status text not null default 'pending' check(status in ('pending','processing','processed','review')),
+ attempts integer not null default 0 check(attempts>=0),
+ next_retry_at timestamptz not null default now(),
+ lease_id uuid,
+ lease_until timestamptz,
+ constraint billing_lease_shape check((status='processing')=(lease_id is not null and lease_until is not null)),
  constraint billing_event_kind check(
  (kind='payment' and resource_id ~ '^pay_[A-Za-z0-9_-]{1,100}$' and event_name like 'PAYMENT_%') or
  (kind='subscription' and resource_id ~ '^sub_[A-Za-z0-9_-]{1,100}$' and event_name like 'SUBSCRIPTION_%') or

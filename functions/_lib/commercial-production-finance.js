@@ -103,3 +103,10 @@ export async function verifyProductionSubscription(order, subscriptionId, key, f
   return review('pagination_limit');
  }catch{return review('provider_unavailable');}
 }
+
+export async function productionPaymentPointer(paymentId,key,fetchImpl=fetch){
+ if(!PAY.test(paymentId||''))return null;
+ const p=await providerGet(key,'/payments/'+paymentId,fetchImpl);
+ if(p?.id!==paymentId||!SUB.test(p.subscription||'')||!CUSTOMER.test(p.customer||'')||(p.checkoutSession!=null&&!UUID.test(p.checkoutSession)))return null;
+ return {paymentId:p.id,subscriptionId:p.subscription,customerId:p.customer,checkoutId:p.checkoutSession||null};
+}

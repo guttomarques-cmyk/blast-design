@@ -11,6 +11,7 @@ grant execute on function auth.uid() to anon,authenticated,service_role;
 create table public.bd_profiles(user_id uuid primary key references auth.users,active boolean,role text);
 \ir deployments/20261227223140_commercial_account_project_foundation_dormant.sql
 \ir commercial-production-billing-stage.sql
+\ir commercial-production-reconciliation-stage.sql
 begin;
 insert into auth.users(id,email_confirmed_at) values(md5('order-owner')::uuid,now()),(md5('other-owner')::uuid,now()),(md5('legacy')::uuid,now()),(md5('unconfirmed')::uuid,null);
 insert into public.bd_profiles values(md5('legacy')::uuid,true,'admin');
@@ -52,4 +53,35 @@ do $$ begin
  if (select amount_cents from bd_commercial_private.billing_orders where id=md5('order-a')::uuid)<>203898 then raise exception 'incorrect annual price';end if;
  if exists(select 1 from public.bd_commercial_accounts) or exists(select 1 from public.bd_commercial_account_members) then raise exception 'financial stage granted access';end if;
 end $$;
+-- The next operations are ONLY disposable fixtures. Dry-run reconciliation never
+-- enrolls; explicit fixture activation is then tested and reversed by rollback.
+set local role service_role;
+do $$ declare a uuid:=md5('order-owner')::uuid; o uuid:=md5('order-a')::uuid;c uuid:=md5('checkout')::uuid;j jsonb;l uuid;cov date:=(now() at time zone 'America/Sao_Paulo')::date+30;
+begin
+ if public.bd_billing_lookup_order(c,null)->>'ownerId' is distinct from a::text then raise exception 'lookup';end if;
+ if public.bd_billing_receive_event('evt_candidate','payment','pay_candidate','PAYMENT_CONFIRMED')<>'received' then raise exception 'candidate receipt';end if;
+ select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_candidate'; l:=(j->>'leaseId')::uuid;
+ if l is null then raise exception 'candidate claim';end if;
+ if public.bd_billing_apply_snapshot('evt_candidate',gen_random_uuid(),o,c,'sub_fixture','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '3 seconds',false)<>'stale_lease' then raise exception 'stale lease';end if;
+ if public.bd_billing_apply_snapshot('evt_candidate',l,o,c,'sub_fixture','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '3 seconds',false)<>'recorded' then raise exception 'candidate not recorded';end if;
+ if public.bd_billing_lookup_order(null,'sub_fixture')->>'id' is distinct from o::text then raise exception 'binding lookup';end if;
+ if exists(select 1 from public.bd_commercial_accounts) then raise exception 'dry-run granted access';end if;
+ if public.bd_billing_receive_event('evt_renewal','subscription','sub_fixture','SUBSCRIPTION_UPDATED')<>'received' then raise exception 'renewal receipt';end if;
+ select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_renewal'; l:=(j->>'leaseId')::uuid;
+ if public.bd_billing_apply_snapshot('evt_renewal',l,o,c,'sub_other','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '2 seconds',true)<>'binding_conflict' then raise exception 'subscription substitution';end if;
+ if public.bd_billing_apply_snapshot('evt_renewal',l,o,c,'sub_fixture','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '2 seconds',true)<>'applied' then raise exception 'synthetic provisioning failed';end if;
+ if not exists(select 1 from public.bd_commercial_accounts where id=o and billing_status='paid' and plan_id='profissional') or not exists(select 1 from public.bd_commercial_account_members where account_id=o and user_id=a and role='owner' and active) then raise exception 'synthetic owner enrollment';end if;
+ if public.bd_billing_receive_event('evt_cancel','subscription','sub_fixture','SUBSCRIPTION_DELETED')<>'received' then raise exception 'cancel receipt';end if;
+ select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_cancel'; l:=(j->>'leaseId')::uuid;
+ if public.bd_billing_apply_snapshot('evt_cancel',l,o,c,'sub_fixture','cus_fixture','pay_candidate','canceled',null,now()-interval '1 second',true)<>'applied' then raise exception 'cancel apply';end if;
+ if not exists(select 1 from public.bd_commercial_accounts where id=o and billing_status='canceled' and coverage_until is null) then raise exception 'cancel not revoked';end if;
+end $$;
+reset role;
+set local role authenticated;
+do $$ begin
+ begin perform public.bd_billing_claim_events(1);raise exception 'authenticated lease exposed';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',md5('order-owner')::uuid::text,true);
+ if public.bd_commercial_project_request(md5('order-a')::uuid,'create',md5('fixture-project')::uuid,'Project') ->>'status' is distinct from 'denied' then raise exception 'canceled access not revoked';end if;
+end $$;
+reset role;
 rollback;
