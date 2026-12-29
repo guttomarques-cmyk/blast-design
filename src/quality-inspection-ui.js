@@ -1,6 +1,5 @@
 import {QUALITY_MODULE,isQualityInspection,qualityMetrics,inspectionSummary,qualityRecord,qualitySourceSnapshot,CHECKS,CHECK_STATES,UNIT_STATES,ISSUE_STATES,PRIORITIES} from "./quality-inspection.js";
 import {bindPhotoPicker,appendPhotoAttachments} from "./photo-attachments.js";
-import "./quality-inspection.css";
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const option=(select,v,label)=>{const o=el("option",label);o.value=v;select.append(o);};
 const button=(label,fn,secondary=true)=>{const b=el("button",label,"app-btn"+(secondary?" secondary":""));b.type="button";b.onclick=fn;return b;};
@@ -111,7 +110,7 @@ export function mountQualityInspection({host,scopes,initialScope=null,fixedScope
   if(editing)actions.append(el("span","Revisão "+editing.revisaoInspecao));
   form.append(checkSection,unitSection,issueSection,evidence,actions);
   if(editing?.historicoInspecao?.length){const detail=el("details");detail.append(el("summary","Histórico de revisões ("+editing.historicoInspecao.length+")"));for(const h of editing.historicoInspecao.slice().reverse()){detail.append(el("p",[h.data,h.responsavel,(h.alteracoes||[]).map(a=>a.id.slice(-6)+": "+(ISSUE_STATES[a.anterior]||"Nova")+" → "+ISSUE_STATES[a.novo]).join("; ")].filter(Boolean).join(" · ")));}form.append(detail);}
-  form.oninput=()=>setDirty();form.onchange=()=>setDirty();
+  form.oninput=e=>{if(e.target!==filter&&e.target!==search)setDirty();};form.onchange=e=>{if(e.target!==filter&&e.target!==search)setDirty();};
   form.onsubmit=async e=>{e.preventDefault();if(busy||!canWrite)return;busy=true;setFieldsDisabled();feedback.textContent="Salvando inspeção…";
    try{const photos=appendPhotoAttachments(editing?.fotos,await picker.photos());newId??=id();const fields=Object.fromEntries(Object.entries(controls).map(([k,c])=>[k,c.value]));
     const record=qualityRecord({id:newId,scope:scope.value||null,fields,source,units,checks,issues,photos,previous:editing});const savedRecord=await save(record,editing);if(!container.isConnected)return;busy=false;drawHistory(savedRecord._id);load(savedRecord);feedback.textContent="Inspeção salva. O PDF utiliza os registros confirmados.";onSaved(savedRecord);
