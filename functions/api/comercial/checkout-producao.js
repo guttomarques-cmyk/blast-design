@@ -25,10 +25,11 @@ async function rpc(key,name,body,fetchImpl){
 // an environment flag alone CANNOT activate sales before release review.
 export async function productionCheckout({request,env={},fetchImpl=fetch,now=new Date(),pilotReady=false}){
  if(!pilotReady||env.BD_COMMERCIAL_PRODUCTION_CHECKOUT_ENABLED!=='1'||new URL(request.url).origin!==ORIGIN)return response(404,'disabled');
- if(request.method!=='POST')return response(405,'method_not_allowed');
- if(request.headers.get('origin')!==ORIGIN)return response(403,'origin_denied');
  const db=env.BD_COMMERCIAL_PRODUCTION_DB_SECRET?.trim(),key=env.BD_ASAAS_PRODUCTION_CHECKOUT_KEY?.trim(),terms=env.BD_COMMERCIAL_TERMS_VERSION?.trim();
  if(!/^sb_secret_[A-Za-z0-9_-]+$/.test(db||'')||!key?.startsWith('$aact_prod_')||key===env.BD_ASAAS_PRODUCTION_READ_KEY?.trim()||db===env.BD_SANDBOX_LEDGER_SECRET?.trim()||db===env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim()||!/^[A-Za-z0-9._-]{1,80}$/.test(terms||''))return response(503,'unavailable');
+ if(request.method==='GET')return response(200,'available',{termsVersion:terms,termsUrl:ORIGIN+'/termos-comerciais'});
+ if(request.method!=='POST')return response(405,'method_not_allowed');
+ if(request.headers.get('origin')!==ORIGIN)return response(403,'origin_denied');
  let input;try{input=await smallBody(request);}catch{return response(400,'invalid');}
  if(!input||Object.keys(input).some(k=>!['id','planId','period','termsVersion','accepted'].includes(k))||!UUID.test(input.id||'')||input.accepted!==true||input.termsVersion!==terms)return response(400,'invalid');
  let quote;try{quote=commercialOrderQuote(input.planId,input.period);}catch{return response(400,'invalid');}

@@ -26,7 +26,7 @@ function validOrder(order) {
 export function checkoutPayload(order, now=new Date()) {
  if(!validOrder(order) || !(now instanceof Date) || !Number.isFinite(now.valueOf()) || order.firstDueDate!==billingDate(now)) throw new Error('invalid_order');
  const plan=PLANS.find(p=>p.id===order.planId);
- const callback=status=>APP+'/planos?contratacao='+status;
+ const callback=status=>APP+'/contratacao?retorno='+status;
  return {billingTypes:['CREDIT_CARD'],chargeTypes:['RECURRENT'],minutesToExpire:30,
   externalReference:'bd-prod-'+order.id,
   callback:{successUrl:callback('retorno'),cancelUrl:callback('cancelado'),expiredUrl:callback('expirado')},

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#111719"><meta name="robots" content="noindex,nofollow">
+ <title>Contratação | BLAST 360</title>
+</head>
+<body>
+ <header class="commercial-header"><a class="brand" href="/"><span class="brand-mark">B</span><span>BLAST <b>360</b></span></a><a class="secondary" href="/planos">Comparar planos</a></header>
+ <main class="commercial-shell checkout-shell">
+  <section class="intro"><h1>Contratação do Blast 360</h1><p id="contract-status" role="status" aria-live="polite">Verificando disponibilidade de contratação…</p></section>
+  <section class="proposal" id="contract-details" hidden>
+   <h2>Escolha seu plano</h2>
+   <label for="contract-plan">Plano</label><select id="contract-plan"></select>
+   <fieldset class="period"><legend>Periodicidade</legend><label><input type="radio" name="contract-period" value="monthly" checked> Mensal</label><label><input type="radio" name="contract-period" value="annual"> Anual · 15% de desconto</label></fieldset>
+   <p id="contract-price" aria-live="polite"></p>
+   <p>Pagamento recorrente em cartão na página protegida do Asaas. O Blast 360 não coleta dados do cartão.</p>
+   <form id="contract-login" hidden><h2>Identificação</h2><label for="contract-email">E-mail</label><input type="email" id="contract-email" name="email" autocomplete="email" required><label for="contract-password">Senha</label><input type="password" id="contract-password" name="password" autocomplete="current-password" minlength="8" required><button class="primary" type="submit">Entrar</button><button class="secondary" id="contract-create" type="button">Criar conta</button></form>
+   <form id="contract-submit" hidden><p id="contract-identity"></p><label class="contract-accept"><input type="checkbox" name="accept" required> Li e aceito os <a id="contract-terms" target="_blank" rel="noopener noreferrer">termos comerciais e política de cancelamento</a>.</label><button class="primary" type="submit">Contratar plano</button></form>
+  </section>
+  <a class="secondary" href="/">Voltar ao aplicativo</a>
+ </main>
+ <script type="module" src="/src/commercial-contracting-ui.js"></script>
+</body>
+</html>
