@@ -1,3 +1,4 @@
+import {PROJECT_FIELDS,projectCompleteness,projectStatus,projectArchived,PROJECT_VERSION} from "./project-profile.js";
 import {POST_MODULE,isPostInspection,POST_CHECKS,OBS_STATE,ISSUE_STATES as POST_ISSUE_STATES,POST_PRIORITIES,postMetrics} from "./post-blast-inspection.js";
 import {QUALITY_MODULE,isQualityInspection,qualityMetrics,CHECKS,CHECK_STATES,UNIT_STATES,ISSUE_STATES,PRIORITIES} from "./quality-inspection.js";
 import {TEAM_MODULE,isAttendance,attendanceRows,snapshotStaff} from "./team-attendance.js";
@@ -24,6 +25,18 @@ export function reportTable(record,fields=[]){
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
+ if(name==="Projetos"||name==="Ficha do Projeto"){
+  const m=projectCompleteness(record),esc=reportEscape;
+  const values=Object.fromEntries(PROJECT_FIELDS.filter(([key])=>key!=="situacaoProjeto").map(([key])=>[key,record?.[key]]));values.situacaoProjeto=projectStatus(record);values.codigoProjeto=record?.codigoProjeto;values.revisaoProjeto=record?.revisaoProjeto;values.arquivadoProjeto=typeof record?.arquivadoProjeto==="boolean"?(projectArchived(record)?"Arquivado na carteira":"Não arquivado"):undefined;
+  const labels=[...PROJECT_FIELDS.map(([k,l])=>[k,l]),["codigoProjeto","Código do projeto"],["revisaoProjeto","Revisão da ficha"],["arquivadoProjeto","Arquivamento da ficha"]];
+  const profile=record?._engineeringProfile;
+  return '<article class="record"><h3>'+esc(record?.nome||"Ficha sem nome")+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+
+   reportTable(values,labels)+'<p>Ficha: '+m.filled+' de '+m.total+' dados essenciais preenchidos. '+(m.missing.length?'Dados a complementar: '+esc(m.missing.join(", "))+'. ':'')+'Este indicador não representa avanço físico ou avaliação técnica.</p>'+
+   (record?.versaoFichaProjeto!==PROJECT_VERSION?'<p class="empty">Registro anterior preservado; dados ausentes não foram presumidos.</p>':'')+
+   (profile?.id?'<h3>Referência à biblioteca técnica</h3><p>'+esc([profile.name,profile.category,"Rev. "+profile.revision,profile.id].filter(Boolean).join(" · "))+'</p>':'')+
+   reportPhotos(record?.fotos,name,esc)+'</article>';
+ }
+
  if(name===POST_MODULE&&isPostInspection(record)){
   const m=postMetrics(record),esc=reportEscape;
   const table=(heads,rows)=>'<table class="data-table"><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+lines(v??"—")+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
@@ -137,6 +150,7 @@ export function openModuleReport(config,{windowRef=null,autoPrint=true}={}){
  try{return writePrintableWindow(win,moduleReportHtml(config),{autoPrint});}
  catch(error){if(!win.closed)win.close();throw error;}
 }
+
 
 
 

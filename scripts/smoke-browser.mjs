@@ -201,7 +201,7 @@ try{
  const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{full_name:"Técnico fixture"},created_at:"2026-01-01T00:00:00Z"};
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
- let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null;
+ let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null,projectSheetFixture=null;
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
  await online.route("**/*",async route=>{
@@ -236,6 +236,16 @@ try{
    }
    if(u.pathname==="/rest/v1/rpc/bd_commercial_module_request"&&req.method()==="POST"){
     const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,projectFixture.projectId);
+    if(p.p_module==="Ficha do Projeto"){
+     if(p.p_action==="list")return respond({status:"ok",records:projectSheetFixture?[projectSheetFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
+     if(p.p_action==="create"||p.p_action==="update"){
+      assert.equal(p.p_payload.nome,projectFixture.title);assert.equal(p.p_payload._projectId,projectFixture.projectId);
+      const revision=p.p_action==="update"?projectSheetFixture.revision+1:1;
+      if(p.p_action==="update"){assert.equal(p.p_record,projectSheetFixture.id);assert.equal(p.p_revision,projectSheetFixture.revision);}
+      projectSheetFixture={id:p.p_record,payload:p.p_payload,revision,createdAt:"2026-01-01T00:00:00Z"};
+      return respond({status:p.p_action==="create"?"created":"updated",record:projectSheetFixture});
+     }
+    }
     if(p.p_module!=="Sismografia"){
      if(p.p_action==="list")return respond({status:"ok",records:p.p_module==="Rascunho de Engenharia"&&draftFixture?[draftFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
      if(p.p_module==="Rascunho de Engenharia"&&p.p_action==="create"){draftFixture={id:p.p_record,payload:p.p_payload,revision:1,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"created",record:draftFixture});}
@@ -284,6 +294,18 @@ try{
  await panel.getByRole("button",{name:"Criar projeto",exact:true}).click();
  await panel.getByText("Projeto online fixture",{exact:true}).waitFor();
  await panel.getByRole("button",{name:"Abrir projeto"}).click();
+ await panel.getByRole("button",{name:"Ficha do Projeto",exact:true}).click();
+ const sheet=panel.locator("#commercial-project-form");
+ await sheet.locator('[name="cliente"]').fill("Cliente ficha online");
+ assert.equal(await sheet.locator('[name="nome"]').getAttribute("readonly"),"");
+ await sheet.getByRole("button",{name:"Salvar ficha na nuvem"}).click();
+ await panel.getByText("Ficha do projeto confirmada na nuvem.",{exact:true}).waitFor();
+ const sheetId=projectSheetFixture.id;assert.equal(projectSheetFixture.payload.cliente,"Cliente ficha online");
+ await sheet.locator('[name="unidade"]').fill("Unidade ficha online");
+ await sheet.getByRole("button",{name:"Salvar ficha na nuvem"}).click();
+ await op.waitForFunction(()=>document.querySelector("#bd-commercial-workspace")?.textContent.includes("Unidade ficha online"));
+ assert.equal(projectSheetFixture.id,sheetId);assert.equal(projectSheetFixture.revision,2);
+ await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Bancadas",exact:true}).click();
  await panel.locator('input[name="codigo"]').waitFor();
  assert.match(await panel.locator('input[name="codigo"]').inputValue(),/^BANC-\d{8}-[A-F0-9]{12}$/);
@@ -428,6 +450,27 @@ try{
  await dp.locator('#form-registro [name="cliente"]').fill("Cliente teste");
  await dp.locator('#form-registro button[type="submit"]').click();
  await dp.locator("#registros").getByText("Projeto sintético",{exact:false}).waitFor();
+ const initialProjectId=await dp.locator("[data-open-project]").getAttribute("data-open-project");
+ await dp.getByRole("button",{name:"Editar ficha",exact:true}).click();
+ await dp.locator('#form-registro [name="unidade"]').fill("Unidade sintética");
+ await dp.locator('#form-registro [name="situacaoProjeto"]').selectOption("andamento");
+ await dp.locator('#form-registro [name="inicioPrevisto"]').fill("2026-12-20");
+ await dp.locator('#form-registro [name="fimPrevisto"]').fill("2026-12-10");
+ await dp.locator('#form-registro button[type="submit"]').click();
+ await dp.waitForFunction(()=>document.querySelector("#registro-feedback")?.textContent.includes("não pode ser anterior"));
+ await dp.locator('#form-registro [name="fimPrevisto"]').fill("2026-12-30");
+ await dp.locator('#form-registro button[type="submit"]').click();
+ await dp.waitForFunction(()=>document.querySelector("#registro-feedback")?.textContent.includes("Registro salvo"));
+ assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
+ await dp.locator("#registros article").getByText("Em andamento",{exact:true}).waitFor();
+ dp.once("dialog",d=>d.accept());
+ await dp.getByRole("button",{name:"Arquivar",exact:true}).click();
+ await dp.getByRole("button",{name:"Reativar ficha",exact:true}).waitFor();
+ dp.once("dialog",d=>d.accept());
+ await dp.getByRole("button",{name:"Reativar ficha",exact:true}).click();
+ await dp.getByRole("button",{name:"Arquivar",exact:true}).waitFor();
+ assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
+ console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade.");
  await dp.locator("[data-record-query]").fill("inexistente");
  await dp.getByText("Nenhum registro encontrado",{exact:true}).waitFor();
  await dp.locator("[data-record-query]").fill("sintetico");
@@ -437,7 +480,7 @@ try{
  const bench=dp.locator("#form-registro");
  const initialCode=await bench.locator('[name="codigo"]').inputValue();
  assert.match(initialCode,/^BANC-\d{8}-[A-F0-9]{12}$/);
- assert.equal(await bench.locator('select[name="projeto"] option:checked').textContent(),"Projeto sintético · Cliente teste");
+ assert.equal(await bench.locator('select[name="projeto"] option:checked').textContent(),"Projeto sintético · Cliente teste · Unidade sintética");
  const localToday=await dp.evaluate(()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")});
  assert.equal(await bench.locator('[name="data"]').inputValue(),localToday);
  assert.equal(await bench.locator('[name="responsavel"]').inputValue(),"");
@@ -819,6 +862,7 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
 
