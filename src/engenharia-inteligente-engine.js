@@ -1,3 +1,4 @@
+import {isPostInspection,POST_CHECKS,observationValue} from "./post-blast-inspection.js";
 import { validDate } from "./fragmentation-validation.js";
 /**
  * Núcleo de governança e qualidade da Engenharia Inteligente.
@@ -398,9 +399,9 @@ export function summarizeBlastOutcomeHistory(records = []) {
   const normalized = value => String(value ?? "").trim().toLocaleLowerCase("pt-BR");
   const observed = source.map((record, index) => {
     const item = record || {};
-    const outcomes = Object.fromEntries(outcomeKeys
-      .filter(key => hasValue(item[key]))
-      .map(key => [key, String(item[key]).trim()]));
+    const keys=isPostInspection(item)?[...POST_CHECKS.map(c=>c.key),"distribuicao","ocorrencia"]:outcomeKeys;
+    const observedValue=key=>isPostInspection(item)&&["distribuicao","ocorrencia"].includes(key)?String(item[key]||"").trim():observationValue(item,key);
+    const outcomes=Object.fromEntries(keys.map(key=>[key,observedValue(key)]).filter(([,value])=>value));
     return {
       index,
       bancada: String(item.bancada || "").trim(),
@@ -708,4 +709,5 @@ export function summarizeGeologicalHistory(records = []) {
   return {totalRecords:source.length,recordsWithCharacterization:snapshots.length,
     excludedRecords:source.length-snapshots.length,groups,ungrouped,warnings,descriptiveOnly:true};
 }
+
 

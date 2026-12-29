@@ -1,3 +1,4 @@
+import {isPostInspection,observationValue,postObservationSummary} from "./post-blast-inspection.js";
 import {isQualityInspection,qualityMetrics} from "./quality-inspection.js";
 import {openModuleReport,writePrintableWindow,reportEscape} from "./module-report.js";
 import {REPORT_PRINT_CSS} from "./report-presentation.js";
@@ -271,7 +272,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    bancada:{bancada:item=>item.codigo||item.bancada||item.frente,projeto:"projeto",litologia:"material",maciço:"resistencia",alteracao:"grauAlteracao",agua:"agua",altura:"altura",extensao:"extensao",largura:"largura",condicaoFace:"condicaoFace",estrutura:item=>[item.fraturas,item.falhas].filter(Boolean).join(" · "),descricao:item=>[item.descricaoMaterial,item.orientacaoFraturas,item.detalheTrincas,item.detalheFalhas,item.observacoes].filter(Boolean).join(" · ")},
    perfuracao:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:"profundidade"},
    qualidade:{bancada:"bancada",historico:item=>isQualityInspection(item)?[item.resumoInspecao,item.observacoes,item.naoConformidade,item.acaoCorretiva].filter(Boolean).join(" · "):textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
-   posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:"fragmentacao",historico:item=>textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
+   posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:item=>observationValue(item,"fragmentacao"),historico:item=>isPostInspection(item)?postObservationSummary(item):textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
    custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>{const values=[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos];return values.every(value=>value!=null&&String(value).trim()!==""&&Number.isFinite(Number(value))&&Number(value)>=0)?values.reduce((total,value)=>total+Number(value),0):"";},custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
    sismografia:{bancada:"bancada",historico:item=>textoEvidencias(item,[["PPV (mm/s)","ppv"],["Frequência (Hz)","frequencia"],["Distância (m)","distancia"],["Sismógrafo","sismografo"],["Número de série","numeroSerie"],["Certificado de calibração","certificadoCalibracao"],["Ponto de monitoramento","pontoMonitoramento"],["Critério de referência","criterioReferencia"],["Resultado","resultado"],["Observações","observacoes"]])}
   };
@@ -643,6 +644,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  };
  render();
 }
+
 
 
 
