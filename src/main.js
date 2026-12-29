@@ -1,5 +1,5 @@
 import "./project-profile.css";
-import {PROJECT_FIELDS,archiveProject,projectArchived} from "./project-profile.js";
+import {PROJECT_FIELDS,archiveProject,projectArchived,projectDeletionDependencies} from "./project-profile.js";
 import {mountProjectForm,mountProjectList,projectOverview} from "./project-profile-ui.js";
 import "./quality-inspection.css";
 import "./post-blast.css";
@@ -625,7 +625,55 @@ function mostrarCarteiraProjetos(editId=null){
   });
   if(focus){formHost.scrollIntoView({block:"start"});formUi.form.elements.namedItem("nome")?.focus({preventScroll:true});}
  };
- listUi=mountProjectList({host:listHost,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
+ const localDependencies=p=>{
+  const modules=Object.fromEntries([...new Set([...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente","Engenharia de Fragmentação","Biblioteca Engenharia"])].map(name=>[name,parseRecordList(bdStorage.getItem(key(name)))]));
+  return projectDeletionDependencies(p,modules,{croqui:bdStorage.getItem("blast-design-croqui-"+owner+"-"+p._id)!==null,draft:bdStorage.getItem(engineeringDraftKey(owner,p._id))!==null});
+ };
+ const assertEmpty=dependencies=>{if(dependencies.length)throw Error("Não é possível excluir: existem vínculos em "+dependencies.join(", ")+". Use Arquivar para retirar o projeto da lista sem perder registros.");};
+ const showStatus=message=>{status.textContent=message;status.scrollIntoView({block:"nearest"});};
+ const remove=async p=>{
+  const recordKey=key("Projetos");
+  if(!guard())return;archiveBusy=true;
+  try{
+   authorize();const current=projects().find(x=>x._id===p._id);
+   if(!current||JSON.stringify(current)!==JSON.stringify(p))throw Error("A ficha mudou. Atualize a carteira.");
+   assertEmpty(localDependencies(current));
+   if(!DEMO_MODE){
+    if(!navigator.onLine)throw Error("Conecte-se à internet para confirmar os vínculos antes de excluir. Você pode arquivar offline.");
+    if(validatedLegacyAdmin!==owner)throw Error("Autorização de administrador indisponível.");
+    await sincronizarFilaOffline();authorize();
+    if(lerFilaOffline().some(x=>x.ownerId===owner))throw Error("Há alterações ainda não sincronizadas. Sincronize antes de excluir.");
+   }
+   if(!confirm("Excluir definitivamente o projeto “"+(p.nome||"Sem nome")+"”? A ficha e suas fotografias serão apagadas. Esta ação não pode ser desfeita. Registros vinculados impedem a exclusão."))return;
+   authorize();assertEmpty(localDependencies(current));
+   if(!DEMO_MODE){
+    // Check every authoritative source before deleting, never queue destructive
+    // project operations for later execution with potentially stale links.
+    const table=supabase.from.bind(supabase),id=current._id;
+    const queries=[
+     ["Registros operacionais",table("bd_operational_records").select("id").eq("owner_id",owner).eq("project_id",id).neq("id",id).limit(1)],
+     ["Registros operacionais (vínculo anterior)",table("bd_operational_records").select("id").eq("owner_id",owner).eq("payload->>_projectId",id).neq("id",id).limit(1)],
+     ["Bancadas legadas",table("bd_operational_records").select("id").eq("owner_id",owner).eq("module","Bancadas").eq("payload->>projeto",current.nome||"").limit(1)],
+     ["Biblioteca técnica",table("bd_engineering_library").select("id").eq("owner_id",owner).eq("project_id",id).limit(1)],
+     ["Croqui de Perfuração",table("bd_croqui_documents").select("croqui_key").eq("owner_id",owner).eq("project_id",id).limit(1)],
+     ["Portal do cliente",table("bd_portal_projects").select("id").eq("operational_project_id",id).limit(1)]
+    ];
+    const dependencies=await Promise.all(queries.map(async([label,query])=>{const {data,error}=await query;if(error)throw Error("Não foi possível confirmar os vínculos de "+label+". Nenhum projeto foi excluído.");return data?.length?label:null;}));
+    authorize();assertEmpty(dependencies.filter(Boolean));assertEmpty(localDependencies(current));
+    if(lerFilaOffline().some(x=>x.ownerId===owner))throw Error("Há alterações ainda não sincronizadas. Sincronize antes de excluir.");
+    const {data:remote,error:readError}=await table("bd_operational_records").select("id,payload,updated_at").eq("owner_id",owner).eq("module","Projetos").eq("id",id).maybeSingle();
+    if(readError||!remote||!remote.updated_at)throw Error("Não foi possível confirmar a ficha na nuvem. Atualize e tente novamente.");
+    if(remote.payload?.nome!==current.nome||Number(remote.payload?.revisaoProjeto||0)!==Number(current.revisaoProjeto||0))throw Error("A ficha foi modificada em outro aparelho. Atualize a carteira.");
+    authorize();assertEmpty(localDependencies(current));
+    const {data:deleted,error}=await table("bd_operational_records").delete().eq("owner_id",owner).eq("module","Projetos").eq("id",id).eq("updated_at",remote.updated_at).select("id");
+    if(error||deleted?.length!==1)throw Error("A exclusão não foi confirmada. Atualize a carteira antes de tentar novamente.");
+   }
+   await bdStorage.updateItems([recordKey],values=>({[recordKey]:JSON.stringify(parseRecordList(values[recordKey]).filter(x=>x._id!==current._id))}));
+   authorize();renderForm();listUi.refresh();atualizarDashboard();showStatus("Projeto excluído definitivamente: "+(p.nome||"Sem nome")+".");
+  }catch(error){if(status.isConnected)showStatus(error.message||"Não foi possível excluir o projeto.");}
+  finally{archiveBusy=false;}
+ };
+ listUi=mountProjectList({host:listHost,remove,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
   if(!guard()||!confirm(archived?"Arquivar esta ficha na carteira? Todos os registros e documentos serão preservados.":"Reativar esta ficha na carteira?"))return;
   archiveBusy=true;try{authorize();const current=projects().find(x=>x._id===p._id);if(!current||JSON.stringify(current)!==JSON.stringify(p))throw Error("A ficha mudou. Atualize a carteira.");
    await salvarRegistroSupabase("Projetos",archiveProject(current,archived));authorize();renderForm();listUi.refresh();atualizarDashboard();status.textContent=archived?"Projeto arquivado na carteira. Os registros permanecem disponíveis.":"Ficha reativada.";
@@ -1071,6 +1119,7 @@ async function iniciarAutenticado(){
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+
 
 
 

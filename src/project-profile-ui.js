@@ -85,12 +85,12 @@ export function mountProjectForm({host,record=null,projects=[],profiles=[],techn
  };
  return {panel,form,isDirty:()=>dirty,isSaving:()=>saving};
 }
-export function mountProjectList({host,getProjects,open,edit,archive,canWrite=true,onLoadMore=null,commercial=false,canArchive=canWrite}){
+export function mountProjectList({host,getProjects,open,edit,archive,remove=null,canWrite=true,onLoadMore=null,commercial=false,canArchive=canWrite}){
  const section=el("section",undefined,"app-panel project-portfolio");section.id="registros";host.append(section);section.append(head("Carteira de projetos",commercial?"Os filtros atuam nos projetos já consultados da conta.":"Consulte, organize ou retome seus projetos."));
  const stats=el("div");section.append(stats);
  const tools=grid();
  const query=el("input");query.type="search";query.placeholder="Nome, cliente, código, unidade…";query.dataset.recordQuery="1";
- const filter=el("select");opt(filter,"all","Todos os projetos");opt(filter,"active","Não arquivados");opt(filter,"archived","Arquivados");
+ const filter=el("select");opt(filter,"all","Todos os projetos");opt(filter,"active","Não arquivados");opt(filter,"archived","Arquivados");filter.value="active";filter.dataset.projectFilter="1";
  if(!commercial)for(const [value,label] of Object.entries(PROJECT_STATUS))if(value)opt(filter,value,label);
  const sort=el("select");opt(sort,"recent","Mais recentes");opt(sort,"name","Nome A–Z");
  tools.append(field("Buscar projeto",query),field("Situação",filter),field("Ordenar",sort));section.append(tools);
@@ -102,7 +102,7 @@ export function mountProjectList({host,getProjects,open,edit,archive,canWrite=tr
  function draw(){
   const items=getProjects(),total=portfolioStats(items);
   stats.replaceChildren(metrics([["Projetos"+(commercial?" consultados":""),total.total],["Não arquivados",total.active],["Arquivados",total.archived],...(!commercial?[["Fichas a complementar",total.incomplete]]:[])]));
-  const matched=filterProjects(items,{query:query.value,filter:filter.value,sort:sort.value});const pages=Math.max(1,Math.ceil(matched.length/12));page=Math.max(1,Math.min(page,pages));prev.disabled=page===1;next.disabled=page>=pages;pageText.textContent="Página "+page+" de "+pages;count.textContent=matched.length+" de "+items.length+" projeto(s)"+(commercial?" consultado(s)":"");results.replaceChildren();
+  const matched=filterProjects(items,{query:query.value,filter:filter.value,sort:sort.value});const pages=Math.max(1,Math.ceil(matched.length/12));page=Math.max(1,Math.min(page,pages));prev.disabled=page===1;next.disabled=page>=pages;pager.hidden=pages===1;pageText.textContent="Página "+page+" de "+pages;count.textContent=matched.length+" de "+items.length+" projeto(s)"+(commercial?" consultado(s)":"");results.replaceChildren();
   if(!matched.length){results.append(el("p",items.length?"Nenhum registro encontrado":"Nenhum projeto cadastrado","app-empty"));return;}
   for(const p of matched.slice((page-1)*12,page*12)){
    const s=projectSummary(p),card=el("article",undefined,"project-card");
@@ -112,6 +112,9 @@ export function mountProjectList({host,getProjects,open,edit,archive,canWrite=tr
    const actions=el("div",undefined,"app-actions");const openButton=button(commercial?"Abrir projeto":"Abrir",()=>open(p),true);openButton.dataset.openProject=p._id||p.projectId;actions.append(openButton);
    if(canWrite&&edit&&!p.archived)actions.append(button(commercial?"Renomear":"Editar ficha",()=>edit(p)));
    if(archive&&canArchive&&(!commercial||!s.archived))actions.append(button(s.archived?"Reativar ficha":"Arquivar",()=>archive(p,!s.archived)));
+   if(remove&&canWrite&&!commercial){
+    const del=button("Excluir definitivamente",()=>remove(p));del.classList.add("project-delete");actions.append(del);
+   }
    card.append(actions);results.append(card);
   }
  }
@@ -132,3 +135,4 @@ export function projectOverview(record,{commercial=false,counts=null,onEdit=null
  if(counts){const rows=Object.entries(counts).filter(([,n])=>Number.isInteger(n));if(rows.length){panel.append(head("Registros vinculados","Quantidades salvas no escopo do projeto; não representam avanço físico."),metrics(rows));}}
  return panel;
 }
+

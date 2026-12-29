@@ -465,12 +465,30 @@ try{
  await dp.locator("#registros article").getByText("Em andamento",{exact:true}).waitFor();
  dp.once("dialog",d=>d.accept());
  await dp.getByRole("button",{name:"Arquivar",exact:true}).click();
+ await dp.getByText("Nenhum registro encontrado",{exact:true}).waitFor();
+ await dp.locator("[data-project-filter]").selectOption("archived");
  await dp.getByRole("button",{name:"Reativar ficha",exact:true}).waitFor();
  dp.once("dialog",d=>d.accept());
  await dp.getByRole("button",{name:"Reativar ficha",exact:true}).click();
+ await dp.getByText("Nenhum registro encontrado",{exact:true}).waitFor();
+ await dp.locator("[data-project-filter]").selectOption("active");
  await dp.getByRole("button",{name:"Arquivar",exact:true}).waitFor();
  assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
  console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade.");
+ await dp.locator('#form-registro [name="nome"]').fill("Projeto descartável fixture");
+ await dp.locator('#form-registro button[type="submit"]').click();
+ const disposable=dp.locator("#registros article").filter({hasText:"Projeto descartável fixture"});
+ await disposable.waitFor();
+ dp.once("dialog",d=>d.dismiss());
+ await disposable.getByRole("button",{name:"Excluir definitivamente",exact:true}).click();
+ assert.equal(await disposable.count(),1);
+ dp.once("dialog",d=>d.accept());
+ await disposable.getByRole("button",{name:"Excluir definitivamente",exact:true}).click();
+ await dp.getByText("Projeto excluído definitivamente: Projeto descartável fixture.",{exact:true}).waitFor();
+ assert.equal(await disposable.count(),0);
+ assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
+ console.log("Browser smoke: cancelamento preserva ficha; exclusão confirmada remove somente o projeto vazio.");
+
  await dp.locator("[data-record-query]").fill("inexistente");
  await dp.getByText("Nenhum registro encontrado",{exact:true}).waitFor();
  await dp.locator("[data-record-query]").fill("sintetico");
@@ -494,6 +512,9 @@ try{
  await dp.waitForFunction(()=>/^BANC-\d{8}-[A-F0-9]{12}$/.test(document.querySelector('#form-registro [name="codigo"]').value));
  assert.notEqual(await bench.locator('[name="codigo"]').inputValue(),initialCode);
  await dp.goBack();
+ await dp.getByRole("button",{name:"Excluir definitivamente",exact:true}).click();
+ await dp.getByText("Não é possível excluir: existem vínculos em Bancadas (1).",{exact:false}).waitFor();
+ assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
  await dp.locator("[data-open-project]").click();
  await dp.locator('[data-workspace-module="Bancadas"]').click();
  assert.equal(await dp.locator('#form-registro [name="projeto"]').inputValue(),"Projeto sintético");
@@ -862,6 +883,7 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
 
