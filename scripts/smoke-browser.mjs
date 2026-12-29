@@ -541,6 +541,18 @@ try{
  // Actual compressed GeoTIFF, generated from independent synthetic 2x2 test raster.
  await dp.locator('[data-workspace-module="Topografia e Volumetria 3D"]').click();
  const vol=dp.locator("#volume-form");
+ const captureGuide=dp.locator("#volume-capture-guide");
+ await captureGuide.getByText("Guia de campo — como tirar as fotos",{exact:true}).click();
+ assert.match(await captureGuide.innerText(),/80% de sobreposição frontal e 70% lateral/);
+ assert.match(await captureGuide.innerText(),/Sem RTK/);
+ assert.match(await captureGuide.innerText(),/100 fotos\/100 MB/);
+ assert.equal(await captureGuide.locator("[data-capture-check]").count(),5);
+ await captureGuide.locator("[data-capture-check]").first().check();
+ await captureGuide.getByText("1 de 5 itens conferidos.",{exact:true}).waitFor();
+ assert.equal(await vol.locator('[name="nome"]').inputValue(),"");
+ await captureGuide.locator("[data-capture-check]").first().uncheck();
+ await captureGuide.getByText("0 de 5 itens conferidos.",{exact:true}).waitFor();
+ await captureGuide.getByText("Guia de campo — como tirar as fotos",{exact:true}).click();
  await vol.getByText("Importar fotos de drones e câmeras",{exact:true}).click();
  assert.doesNotMatch(await dp.locator("#volume-processor").innerText(),/DJI Mini 3/i);
  const accept=await dp.locator("#odm-photos").getAttribute("accept");
