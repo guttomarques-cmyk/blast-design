@@ -426,9 +426,11 @@ try{
  await dp.locator("#ei-back").click();
  await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
  await dp.locator("#ei-draft-restore").waitFor();
- dp.once("dialog",dialog=>dialog.accept());
+ const acceptRestoreDialog=dialog=>dialog.accept();
+ dp.once("dialog",acceptRestoreDialog);
  await dp.locator("#ei-draft-restore").click();
  await dp.waitForFunction(()=>document.querySelector('#ei-form [name="responsavel"]')?.value==="Responsável sintético");
+ dp.off("dialog",acceptRestoreDialog);
 
  // Real Chromium PDF rendering using two purely synthetic image fixtures.
  // The mobile-size demonstration has no access to any production service.
