@@ -587,6 +587,56 @@ try{
  await dp.locator("#back").click();
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: planejado manual, executado do croqui arquivado, ausência de profundidade medida e PDF comparativo aprovados.");
+ // Quality workflow: reference only, distinct uninspected items, documented closure and PDF.
+ await dp.locator('[data-workspace-module="Controle de Qualidade da Perfuração"]').click();
+ const quality=dp.locator("[data-quality-workspace]");
+ await quality.locator("#quality-source").waitFor();
+ assert.equal(await quality.locator('[name="quantidadePlanejada"],[name="profundidadeExecutada"],[name="afastamentoPlanejado"]').count(),0);
+ const sourceId=await quality.locator("#quality-source option").filter({hasText:"CROQUI-ARQUIVO-FIXTURE"}).first().getAttribute("value");
+ assert(sourceId);
+ await quality.locator("#quality-source").selectOption(sourceId);
+ if(!await quality.locator('[name="bancada"]').inputValue())await quality.locator('[name="bancada"]').fill("Bancada sintética QA");
+ await quality.locator('[name="responsavel"]').fill("Inspetor fixture QA");
+ assert.equal(await quality.locator("[data-quality-unit]").count(),Number(executedCount));
+ const unit=quality.locator("[data-quality-unit]").first();
+ assert.equal(await unit.inputValue(),"unknown");
+ const key=await unit.getAttribute("data-quality-unit");
+ await unit.selectOption("issue");
+ await quality.locator('[data-quality-check="evidencias"]').selectOption("issue");
+ await quality.getByRole("button",{name:"Adicionar ocorrência",exact:true}).click();
+ const finding=quality.locator("[data-quality-issue]").first();
+ await finding.locator('[data-issue-field="unidade"]').selectOption(key);
+ await finding.locator('[data-issue-field="categoria"]').selectOption("Documentação");
+ await finding.locator('[data-issue-field="descricao"]').fill("QA-FIXTURE-EVIDENCIA-PENDENTE");
+ await finding.locator('[data-issue-field="prioridade"]').selectOption("medium");
+ await quality.getByRole("button",{name:"Salvar inspeção",exact:true}).click();
+ await quality.getByText("Inspeção salva. O PDF utiliza os registros confirmados.",{exact:true}).waitFor();
+ const qualityId=await quality.locator("#quality-history").inputValue();
+ assert(qualityId);
+ await quality.locator("#quality-history").selectOption("");
+ await quality.locator("#quality-history").selectOption(qualityId);
+ assert.equal(await quality.locator("[data-quality-unit]").first().inputValue(),"issue");
+ const reopened=quality.locator("[data-quality-issue]").first();
+ await reopened.locator('[data-issue-field="state"]').selectOption("closed");
+ await quality.getByRole("button",{name:"Salvar revisão da inspeção",exact:true}).click();
+ await quality.getByText("Para encerrar uma ocorrência",{exact:false}).waitFor();
+ await reopened.locator('[data-issue-field="acao"]').fill("Documento localizado.");
+ await reopened.locator('[data-issue-field="verificacao"]').fill("Conferência documental registrada.");
+ await reopened.locator('[data-issue-field="reinspector"]').fill("Revisor fixture");
+ await reopened.locator('[data-issue-field="dataReinspecao"]').fill("2026-12-28");
+ await quality.getByRole("button",{name:"Salvar revisão da inspeção",exact:true}).click();
+ await quality.getByText("Inspeção salva. O PDF utiliza os registros confirmados.",{exact:true}).waitFor();
+ const [qualityPDF]=await Promise.all([dp.waitForEvent("popup"),quality.getByRole("button",{name:"PDF desta inspeção",exact:true}).click()]);
+ await qualityPDF.getByText("QA-FIXTURE-EVIDENCIA-PENDENTE",{exact:true}).waitFor();
+ assert.match(await qualityPDF.locator("body").innerText(),/Encerrada/);
+ assert.match(await qualityPDF.locator("body").innerText(),/Não inspecionado/);
+ await qualityPDF.close();
+ await dp.locator("#quality-back").click();
+ await dp.locator('[data-workspace-module="Controle de Qualidade da Perfuração"]').click();
+ await dp.locator("#quality-history").selectOption(qualityId);
+ assert.equal(await dp.locator('[data-issue-field="state"]').inputValue(),"closed");
+ await dp.locator("#quality-back").click();
+ console.log("Browser smoke: inspeção vinculada ao croqui, indicação individual, ocorrência, reinspeção, recuperação e PDF.");
  // Staff directory and operation attendance must not be conflated in either PDF.
  await dp.locator('[data-workspace-module="Equipe"]').click();
  const teamForm=dp.locator("#form-registro"),presence=dp.locator("[data-team-attendance]");
@@ -685,6 +735,7 @@ try{
  assert.equal(await reportPage.getByText("FIXTURE-PRESENTE-GAMA",{exact:true}).count(),1);
  assert.equal(await reportPage.getByText("FIXTURE-AUSENTE-BETA",{exact:true}).count(),0);
  assert.equal(await reportPage.getByText("CROQUI-ARQUIVO-FIXTURE",{exact:true}).count(),1);
+ assert.equal(await reportPage.getByText("QA-FIXTURE-EVIDENCIA-PENDENTE",{exact:true}).count(),1);
  assert(reportImages.every(img=>img.ready&&img.src));
  assert.equal(await reportPage.getByText("anexo-sintetico-1.png",{exact:true}).count(),1);
  assert.equal(await reportPage.getByText("anexo-sintetico-2.png",{exact:true}).count(),1);
@@ -704,5 +755,6 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
