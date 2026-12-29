@@ -541,6 +541,16 @@ try{
  // Actual compressed GeoTIFF, generated from independent synthetic 2x2 test raster.
  await dp.locator('[data-workspace-module="Topografia e Volumetria 3D"]').click();
  const vol=dp.locator("#volume-form");
+ await vol.getByText("Importar fotos de drones e câmeras",{exact:true}).click();
+ assert.doesNotMatch(await dp.locator("#volume-processor").innerText(),/DJI Mini 3/i);
+ const accept=await dp.locator("#odm-photos").getAttribute("accept");
+ for(const ext of [".jpg",".jpeg",".tif",".tiff",".dng"])assert(accept.split(",").includes(ext));
+ assert.equal(await dp.locator("#odm-geo").isVisible(),true);
+ assert.equal(await dp.locator("#odm-gcp").isVisible(),true);
+ await dp.locator("#odm-photos").setInputFiles(Array.from({length:5},(_,i)=>({name:"foto"+i+".JPG",mimeType:"application/octet-stream",buffer:Buffer.from([255,216,255,224,1,i])})));
+ await dp.locator("#odm-photo-info").getByText("5 JPEG",{exact:false}).waitFor();
+ await dp.locator("#odm-photos").setInputFiles([]);
+ await vol.getByText("Importar fotos de drones e câmeras",{exact:true}).click();
  await vol.locator('[name="nome"]').fill("Levantamento sintético");
  await vol.locator('[name="estoque"]').fill("EST-01");
  await vol.locator('[name="material"]').fill("Brita fixture");
