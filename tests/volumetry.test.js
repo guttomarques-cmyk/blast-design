@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseAsciiGrid,makeGrid,fullPolygon,calculateVolume,validatePolygon,calibrationFactor,compatibleVolumeRecords,VOLUME_VERSION} from "../src/volumetry.js";
+import {parseGeoTiff,importElevation} from "../src/volumetry-import.js";
+import {volumeRecordHtml} from "../src/volumetry-report.js";
+import {processorEndpoint,submitOdm,odmStatus,downloadOdm,extractDsm} from "../src/volumetry-odm.js";
+import {zipSync} from "fflate";
+// GDAL-generated, synthetic 2x2 Float32/Int32 metric EPSG:31982 GeoTIFF, DEFLATE compressed.
+const tif=Buffer.from("SUkqAAgAAAARAAABAwABAAAAAgAAAAEBAwABAAAAAgAAAAIBAwABAAAAIAAAAAMBAwABAAAACAAAAAYBAwABAAAAAQAAABEBBAABAAAAkAEAABUBAwABAAAAAQAAABYBAwABAAAAAgAAABcBBAABAAAAGwAAABwBAwABAAAAAQAAAD0BAwABAAAAAQAAAFMBAwABAAAAAgAAAA6DDAADAAAA4AAAAIKEDAAGAAAA+AAAAK+HAwAgAAAAKAEAALGHAgAoAAAAaAEAAIGkAgAGAAAA2gAAAAAAAAAtOTk5OQAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgIQeQQAAAIAwwV1BAAAAAAAAAAABAAEAAAAHAAAEAAABAAEAAQQAAAEAAQACBLGHGwAAAAEIsYcMABsABggAAAEAjiMADAAAAQDufAQMAAABACkjU0lSR0FTIDIwMDAgLyBVVE0gem9uZSAyMlN8U0lSR0FTIDIwMDB8AHicARAA7/8CAAAAAgAAAAIAAAACAAAAAGAACQ==","base64");
+const buffer=tif.buffer.slice(tif.byteOffset,tif.byteOffset+tif.byteLength);
+const grid=(values=[2,2,2,2],extra={})=>makeGrid({cols:2,rows:2,x0:500000,y0:7800002,dx:1,dy:1,values,crs:"EPSG:31982",...extra});
+const exact=(a,b)=>assert(Math.abs(a-b)<1e-7, a+" != "+b);
+test("imports actual compressed metric GeoTIFF, preserves georeference and checksum",async()=>{
+ const g=await parseGeoTiff(buffer);assert.equal(g.crs,"EPSG:31982");assert.equal(g.x0,500000);assert.equal(g.y0,7800002);assert.deepEqual([...g.z],[2,2,2,2]);
+ const f=await importElevation(new File([tif],"dsm.tif"));assert.match(f.source.sha256,/^[0-9a-f]{64}$/);assert.equal(f.source.bytes,tif.length);
+ const m=calculateVolume(f,fullPolygon(f),{type:"flat",elevation:0},{density:1.6}).metrics;exact(m.positive,8);exact(m.mass,12.8);assert(m.complete);
+});
+test("ASCII north-to-south origin, fractional area and concave polygon",()=>{
+ const g=parseAsciiGrid("ncols 2\nnrows 2\nxllcorner 500000\nyllcorner 7800000\ncellsize 1\nNODATA_value -9999\n2 2\n2 2\n");
+ assert.equal(g.y0,7800002);
+ const p=[[500000,7800002],[500002,7800002],[500002,7800001],[500001,7800001],[500001,7800000],[500000,7800000]];
+ const m=calculateVolume(g,p,{type:"flat",elevation:0}).metrics;exact(m.area,3);exact(m.positive,6);
+ const triangle=[[500000,7800002],[500001,7800002],[500000,7800001]];
+ const t=calculateVolume(g,triangle,{type:"flat",elevation:0}).metrics;exact(t.area,.5);exact(t.positive,1);
+ assert.throws(()=>parseAsciiGrid("ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n2"),/células/);
+});
+test("separates cut/fill, validates alignment, blocks holes and rejects geometry",()=>{
+ const g=grid([5,1,4,1]),b=grid([2,2,2,2]);
+ const m=calculateVolume(g,fullPolygon(g),{type:"reference",grid:b}).metrics;exact(m.positive,5);exact(m.negative,2);exact(m.net,3);
+ assert.throws(()=>calculateVolume(g,fullPolygon(g),{type:"reference",grid:grid([2,2,2,2],{x0:500001})}),/alinh|mesma projeção/);
+ assert.throws(()=>calculateVolume(g,fullPolygon(g),{type:"reference",grid:grid([2,2,2,2],{crs:"EPSG:31983"})}),/mesma projeção/);
+ const holes=grid([5,NaN,4,1]);const result=calculateVolume(holes,fullPolygon(holes),{type:"flat",elevation:0},{density:2}).metrics;
+ assert.equal(result.complete,false);exact(result.missingArea,1);assert.equal(result.mass,null);
+ const p=fullPolygon(g);assert.throws(()=>validatePolygon(g,[p[0],p[2],p[1],p[3]]),/cruza/);
+ assert.throws(()=>validatePolygon(g,[[0,0],p[1],p[2]]),/dentro/);
+});
+test("scale applies square/cubic law while preview is metric and result unrounded",()=>{
+ const g=grid(),s=calibrationFactor("distance",10,12);exact(s,1.2);
+ const {metrics,preview}=calculateVolume(g,fullPolygon(g),{type:"flat",elevation:0},{density:2,scale:s});
+ exact(metrics.area,4*1.2**2);exact(metrics.positive,8*1.2**3);exact(metrics.mass,16*1.2**3);exact(preview.values[0],2.4);
+ assert.throws(()=>calibrationFactor("distance",0,12));assert.throws(()=>calculateVolume(g,fullPolygon(g),{type:"flat",elevation:0},{density:-1}));
+});
+test("report uses an authentic stored model image then computed volume, escapes metadata, disallows incomplete report",()=>{
+ const g=grid(),{metrics,preview}=calculateVolume(g,fullPolygon(g),{type:"flat",elevation:0});
+ const r={_id:"a",_projectId:"p",nome:"<estoque>",estoque:"E1",material:"Brita",versaoVolumetria:VOLUME_VERSION,tipo:"stockpile",metrics,preview,source:{crs:g.crs,name:"<file>",sha256:"hash"},base:{type:"flat",elevation:0},modelo3dImagem:"data:image/jpeg;base64,AAAA",verification:"unverified",polygon:fullPolygon(g)};
+ const h=volumeRecordHtml(r);
+ assert(h.indexOf("<img")<h.indexOf("VOLUME TOTAL"));assert.match(h,/8,00 m³/);assert.match(h,/&lt;estoque&gt;/);assert.doesNotMatch(h,/<estoque>/);assert.match(h,/PRELIMINAR/);
+ assert.doesNotMatch(volumeRecordHtml({...r,metrics:{...metrics,complete:false}}),/VOLUME TOTAL/);
+ assert(compatibleVolumeRecords(r,{...r,_id:"b"}));assert(!compatibleVolumeRecords(r,{...r,_id:"b",_projectId:"q"}));
+ assert(!compatibleVolumeRecords(r,{...r,_id:"b",base:{type:"flat",elevation:1}}));
+});
+test("NodeODM integration uses explicit HTTPS/task ID, real zip extraction and mock API without persistent token",async()=>{
+ assert.throws(()=>processorEndpoint("http://example.com"));assert.throws(()=>processorEndpoint("https://user:pass@example.com"));assert.throws(()=>processorEndpoint("https://example.com?x=1"));
+ const id="12345678-1234-1234-1234-123456789abc",endpoint="https://example.com",token="secret",photos=Array.from({length:5},(_,i)=>new File(["img"],i+".jpg",{type:"image/jpeg"}));
+ const zip=zipSync({"odm_dem/dsm.tif":new Uint8Array(tif)});assert.deepEqual(extractDsm(zip),new Uint8Array(tif));
+ assert.throws(()=>extractDsm(zipSync({"file.txt":new Uint8Array([1])})),/exatamente/);
+ const calls=[];const fetcher=async(url,options)=>{
+  calls.push([url.pathname,options.method]);assert.equal(url.searchParams.get("token"),token);assert.equal(options.redirect,"error");assert.equal(options.credentials,"omit");
+  if(url.pathname==="/task/new"){assert.equal(options.body.getAll("images").length,5);assert.match(options.body.get("options"),/dsm/);return Response.json({uuid:id});}
+  if(url.pathname.endsWith("/info"))return Response.json({uuid:id,status:{code:40},progress:100});
+  if(url.pathname.endsWith("/download/all.zip"))return new Response(zip);
+  throw Error("unexpected");
+ };
+ assert.equal(await submitOdm({endpoint,token,photos,fetcher}),id);
+ assert.equal((await odmStatus({endpoint,token,id,fetcher})).code,40);
+ const f=await downloadOdm({endpoint,token,id,fetcher});assert.equal(f.size,tif.length);
+ assert.deepEqual(calls.map(x=>x[1]),["POST","GET","GET","GET"]);
+});

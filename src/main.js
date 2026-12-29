@@ -1,3 +1,4 @@
+import {VOLUME_MODULE,VOLUME_FIELDS} from "./volumetry.js";
 import "./project-profile.css";
 import {PROJECT_FIELDS,archiveProject,projectArchived,projectDeletionDependencies} from "./project-profile.js";
 import {mountProjectForm,mountProjectList,projectOverview} from "./project-profile-ui.js";
@@ -90,6 +91,7 @@ function atualizarStatusConexao(mensagem){
  else{el.textContent="● Online · "+(mensagem||"sem operações pendentes");el.dataset.state="online";}
 }
 const CAMPOS = {
+  [VOLUME_MODULE]: VOLUME_FIELDS,
   "Projetos": [...PROJECT_FIELDS.map(([key,label])=>[key,label]),["fotos","Fotos e anexos","photos"]],
   "Bancadas": [
    ["codigo","Código / identificação da bancada"],["projeto","Projeto relacionado"],["frente","Frente / setor / praça de trabalho"],["data","Data da caracterização","date"],["responsavel","Técnico responsável pela inspeção"],
@@ -695,7 +697,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div id="project-profile-summary"></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  const counts={};
  for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração"].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
@@ -769,7 +771,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const fotos=(lista,titulo)=>reportPhotos(lista,titulo,esc);
  const registros=(lista,titulo)=>lista.length?lista.map((item,i)=>{
   const projectLabel=!projeto&&titulo!=="Projetos"?(projetos.find(p=>p._id===item._projectId)?.nome||item.projeto||"Sem vínculo de projeto registrado"):"";
-  if(titulo==="Projetos"||titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE||titulo===QUALITY_MODULE||titulo===POST_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
+  if(titulo==="Projetos"||titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE||titulo===QUALITY_MODULE||titulo===POST_MODULE||titulo===VOLUME_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
   return '<article class="record"><h3>'+esc(titulo)+' · Registro '+(i+1)+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+(titulo==="Engenharia de Fragmentação"?reportFragmentationRecord(item,esc):tabela(item,["fotos"])+fotos(item.fotos,titulo))+'</article>';
  }).join(""):(titulo===TEAM_MODULE?'<p class="empty">Nenhuma presença registrada na operação selecionada. O cadastro geral não foi incluído.</p>':'<p class="empty">Nenhum registro encontrado.</p>');
  const todosRegistrosHtml=registrosRelatorio.map(grupo=>"<section><h2>"+esc(grupo.nome.toUpperCase())+"</h2>"+registros(grupo.itens,grupo.nome)+"</section>").join("");
@@ -827,6 +829,25 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  if(name==="Biblioteca de Normas"){
   painel.hidden=true;const host=document.createElement("div");host.id="bd-legal-library";app.replaceChildren(host);
   mountLegalLibrary(host,{onBack:()=>{history.pushState({},"",location.pathname);mostrarPainel();}});window.scrollTo(0,0);return;
+ }
+ if(name===VOLUME_MODULE){
+  painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId;
+  const project=ler("Projetos").find(p=>p._id===scope);
+  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Topografia e Volumetria 3D</h1><p>Levantamentos métricos, estoques e comparação de superfícies.</p></div><button class="app-btn secondary" id="volume-back">← Voltar</button></div><div id="volume-host"></div></section>';
+  app.querySelector("#volume-back").onclick=voltar;
+  const host=app.querySelector("#volume-host");
+  if(!project){
+   const panel=document.createElement("section");panel.className="app-panel";panel.innerHTML='<h2>Selecione o projeto</h2><p>Os levantamentos volumétricos ficam vinculados ao empreendimento para preservar seu histórico.</p>';
+   for(const p of ler("Projetos").filter(p=>!projectArchived(p))){const b=document.createElement("button");b.type="button";b.className="app-btn secondary";b.textContent=p.nome||"Projeto sem nome";b.onclick=()=>{projetoAtivoId=p._id;abrirModulo(VOLUME_MODULE,true);};panel.append(b);}
+   const b=document.createElement("button");b.type="button";b.className="app-btn";b.textContent="Meus projetos";b.onclick=()=>abrirModulo("Projetos");panel.append(b);host.append(panel);return;
+  }
+  const authorize=()=>{if(!workspaceAuthorized||!host.isConnected||usuarioAtual?.id!==owner||projetoAtivoId!==scope||!ler("Projetos").some(p=>p._id===scope))throw Error("A conta ou o projeto mudou. Reabra o módulo.");};
+  host.textContent="Carregando o módulo de volumetria…";
+  void import("./volumetry-ui.js").then(({mountVolumetry})=>{authorize();host.replaceChildren();mountVolumetry({host,projectName:project.nome||"Projeto",projectId:scope,responsible:accountTechnician(usuarioAtual,perfilAtual),getRecords:()=>{authorize();return registrosDoProjeto(VOLUME_MODULE);},
+   save:async record=>{authorize();if(record._projectId!==scope)throw Error("Escopo inválido.");const result=await salvarRegistroSupabase(VOLUME_MODULE,record);authorize();atualizarDashboard();return result;},
+   print:record=>{authorize();const saved=registrosDoProjeto(VOLUME_MODULE).find(r=>r._id===record._id);if(!saved)throw Error("Salve o levantamento primeiro.");openModuleReport({title:"Relatório · Topografia e Volumetria 3D",project,scopeLabel:project.nome,sections:[{name:VOLUME_MODULE,records:[saved],fields:VOLUME_FIELDS}]});}});
+  inserirRelatorioModulo(app.querySelector(".app-page"),VOLUME_MODULE,{projectId:scope});}).catch(error=>{if(host.isConnected)host.textContent=error.message||"Não foi possível carregar o módulo.";});
+  window.scrollTo(0,0);return;
  }
  if(name==="Engenharia de Fragmentação"){
   painel.hidden=true;

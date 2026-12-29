@@ -9,7 +9,7 @@ create table if not exists public.bd_operational_records (
     'Projeto Visual 2D e 3D','Configurações',
     'Controle de Qualidade da Perfuração','Comparativo Planejado × Executado',
     'Pós-Detonação','Sismografia','Gestão de Custos',
-    'Documentos','Engenharia Inteligente','Engenharia de Fragmentação'
+    'Documentos','Engenharia Inteligente','Engenharia de Fragmentação','Topografia e Volumetria 3D'
   )),
   project_id text,
   payload jsonb not null default '{}'::jsonb,
