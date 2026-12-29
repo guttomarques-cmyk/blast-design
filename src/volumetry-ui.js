@@ -1,7 +1,7 @@
 import "./volumetry.css";
 import {VOLUME_MODULE,VOLUME_VERSION,fullPolygon,validatePolygon,calibrationFactor,sourceMetadata,fmtVol,compatibleVolumeRecords,validVolumeRecord,normalizeAsciiCrs} from "./volumetry.js";
 import {drawElevationMap,drawVolumeModel,reportModelImage} from "./volumetry-view.js";
-import {submitOdm,odmStatus,downloadOdm} from "./volumetry-odm.js";
+import {submitOdm,odmStatus,downloadOdm,ODM_PHOTO_ACCEPT,validateOdmPhotos} from "./volumetry-odm.js";
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const number=(v,label,optional=false)=>{if(String(v).trim()===""){if(optional)return null;throw Error("Informe "+label+".");}const n=Number(v);if(!Number.isFinite(n))throw Error(label+" inválida.");return n;};
@@ -34,13 +34,15 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  <label class="app-field"><span>Finalidade</span><select name="tipo"><option value="stockpile">Estoque / material acumulado</option><option value="comparison">Comparação de superfícies</option></select></label>
  <label class="app-field"><span>Responsável *</span><input name="responsavel" maxlength="160" required></label>
  </div>
- <details class="volume-details" id="volume-processor"><summary>Processar fotografias do DJI Mini 3 (servidor NodeODM)</summary>
- <p>O processamento fotogramétrico precisa de um servidor NodeODM próprio ou autorizado, com HTTPS, token e CORS configurado. O Blast 360 ainda não fornece esse servidor. Sem ele, processe as fotos em OpenDroneMap ou WebODM e importe o GeoTIFF abaixo.</p>
+ <details class="volume-details" id="volume-processor"><summary>Importar fotos de drones e câmeras</summary>
+ <p>Importe fotografias de qualquer marca ou modelo de drone ou câmera, desde que adequadas à fotogrametria. Preserve os originais, a resolução, os metadados e a sobreposição entre imagens. Para outras extensões, converta para JPEG ou TIFF preservando esses dados. A leitura de DNG depende da versão do processador.</p>
+ <p>Para processar as fotos, informe um servidor NodeODM próprio ou autorizado, com HTTPS, token e CORS. O Blast 360 ainda não fornece esse servidor. Também é possível importar abaixo um DSM GeoTIFF produzido por outro software de fotogrametria.</p>
  <div class="app-grid">
  <label class="app-field"><span>Endereço HTTPS do processador</span><input id="odm-url" type="url" placeholder="https://processador.suaempresa.com"></label>
  <label class="app-field"><span>Token do processador (não salvo)</span><input id="odm-token" type="password" autocomplete="off"></label>
- <label class="app-field"><span>Fotografias originais JPEG (5–100; até 100 MB)</span><input id="odm-photos" type="file" accept=".jpg,.jpeg,image/jpeg" multiple></label>
- <label class="app-field"><span>Pontos de controle do solo (TXT, opcional)</span><input id="odm-gcp" type="file" accept=".txt"></label>
+ <label class="app-field"><span>Fotografias originais (JPG, JPEG, TIF, TIFF, DNG)</span><input id="odm-photos" type="file" accept="${ODM_PHOTO_ACCEPT}" multiple aria-describedby="odm-photo-info"><small id="odm-photo-info" role="status">5–100 fotos; até 100 MB no conjunto.</small></label>
+ <label class="app-field"><span>Pontos de controle do solo (TXT, opcional)</span><input id="odm-gcp" type="file" accept=".txt,text/plain"></label>
+ <label class="app-field"><span>Geolocalização das fotos (geo.txt, opcional)</span><input id="odm-geo" type="file" accept=".txt,text/plain"><small>Coordenadas externas no formato NodeODM, associadas aos nomes originais das fotos.</small></label>
  <label class="app-field"><span>ID da tarefa (também permite retomar)</span><input id="odm-id" autocomplete="off"></label>
  </div>
  <div class="app-actions"><button type="button" class="app-btn secondary" id="odm-send">Enviar e processar fotos</button><button type="button" class="app-btn secondary" id="odm-check">Consultar andamento</button><button type="button" class="app-btn secondary" id="odm-download">Importar DSM concluído</button><button type="button" class="app-btn secondary" id="odm-cancel" hidden>Interromper conexão</button></div>
@@ -195,7 +197,15 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  const odmParams=()=>({signal:odmController?.signal,endpoint:$("#odm-url").value,token:$("#odm-token").value,id:$("#odm-id").value.trim()});
  const odmAction=async(work)=>{if(odmBusy||busy||!canWrite)return;odmBusy=true;const controller=new AbortController();odmController=controller;$("#odm-cancel").hidden=false;for(const id of ["send","check","download"])$("#odm-"+id).disabled=true;try{await work();}catch(e){if(isLive())$("#odm-feedback").textContent=e.message;}finally{odmBusy=false;if(odmController===controller)odmController=null;if(isLive()){$("#odm-cancel").hidden=true;for(const id of ["send","check","download"])$("#odm-"+id).disabled=false;}}};
  $("#odm-cancel").onclick=()=>odmController?.abort();
- $("#odm-send").onclick=()=>odmAction(async()=>{const params=odmParams(),photos=[...$("#odm-photos").files],gcp=$("#odm-gcp").files[0]||null;if(!confirm("Enviar as fotografias selecionadas para o servidor NodeODM informado? Use apenas um processador próprio ou autorizado para os dados deste projeto."))return;$("#odm-feedback").textContent="Enviando arquivos ao servidor…";const id=await submitOdm({...params,photos,gcp});if(!isLive())return;$("#odm-id").value=id;$("#odm-feedback").textContent="Tarefa criada. Guarde o ID e consulte o andamento. O processamento ocorre no servidor.";});
+ const odmFiles=()=>({photos:[...$("#odm-photos").files],gcp:$("#odm-gcp").files[0]||null,geo:$("#odm-geo").files[0]||null});
+ let photoSeq=0;
+ const showPhotoInfo=async()=>{const seq=++photoSeq,{photos,gcp,geo}=odmFiles(),info=$("#odm-photo-info");
+  if(!photos.length){info.textContent="5–100 fotos; até 100 MB no conjunto.";return;}
+  try{const data=await validateOdmPhotos(photos,{gcp,geo});if(seq===photoSeq&&isLive())info.textContent=data.count+" fotos · "+fmtVol(data.bytes/1024/1024,2)+" MB · "+Object.entries(data.counts).filter(([,n])=>n).map(([format,n])=>n+" "+format).join(" · ");}
+  catch(e){if(seq===photoSeq&&isLive())info.textContent=e.message;}
+ };
+ for(const id of ["photos","gcp","geo"])$("#odm-"+id).onchange=showPhotoInfo;
+ $("#odm-send").onclick=()=>odmAction(async()=>{const params=odmParams(),files=odmFiles();await validateOdmPhotos(files.photos,files);if(!isLive()||!confirm("Enviar as fotografias e arquivos de controle selecionados para o servidor NodeODM informado? Use apenas um processador próprio ou autorizado para os dados deste projeto."))return;$("#odm-feedback").textContent="Enviando arquivos ao servidor…";const id=await submitOdm({...params,...files});if(!isLive())return;$("#odm-id").value=id;$("#odm-feedback").textContent="Tarefa criada. Guarde o ID e consulte o andamento. O processamento ocorre no servidor.";});
  $("#odm-check").onclick=()=>odmAction(async()=>{const s=await odmStatus(odmParams());if(isLive())$("#odm-feedback").textContent=s.label+(s.progress===null?"":" · "+fmtVol(s.progress,0)+"%");});
  $("#odm-download").onclick=()=>odmAction(async()=>{const seq=readSeq,file=await downloadOdm(odmParams());if(!isLive())return;if(seq!==readSeq){$("#odm-feedback").textContent="Você importou outra superfície durante o download. O modelo atual foi preservado; importe a tarefa novamente se desejar substituí-lo.";return;}$("#volume-surface").value="";$("#odm-feedback").textContent="DSM recebido. Confira a projeção, unidades e a base.";await loadSurface(file);});
  if(!canWrite){for(const c of form.querySelectorAll("input,select,textarea,button"))c.disabled=true;$("#volume-calc").disabled=true;feedback.textContent="Acesso somente para consulta.";}

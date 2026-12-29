@@ -19,12 +19,37 @@ async function request(endpoint,path,token,{fetcher=fetch,body,signal}={}){
  return res;
 }
 async function json(res){let result;try{result=await res.json();}catch{throw Error("Resposta inválida do processador.");}if(result?.error||result?.success===false)throw Error("O processador não confirmou a operação. Consulte seu administrador.");return result;}
-export async function submitOdm({endpoint,token,photos,gcp=null,signal,fetcher=fetch}){
- if(!Array.isArray(photos)||photos.length<5||photos.length>100||photos.some(x=>!Number.isFinite(x?.size)||x.size<=0||typeof x.name!=="string"||(!/^image\/jpeg$/i.test(x.type)&&!/\.jpe?g$/i.test(x.name))))throw Error("Envie de 5 a 100 fotografias JPEG originais. Para conjuntos maiores, processe no servidor e importe o DSM.");
- if(new Set(photos.map(x=>x.name.toLowerCase())).size!==photos.length)throw Error("Há nomes de fotografias duplicados. Renomeie os arquivos sem alterar os originais ou seus metadados.");
- if(gcp&&(!Number.isFinite(gcp.size)||gcp.size<=0||!/\.txt$/i.test(gcp.name)))throw Error("Arquivo GCP deve estar no formato TXT do NodeODM.");
- if(photos.reduce((sum,p)=>sum+p.size,0)+(gcp?.size||0)>100*1024*1024)throw Error("O conjunto excede 100 MB. Processe-o diretamente no servidor e importe o DSM.");
- const form=new FormData();for(const photo of photos)form.append("images",photo,photo.name);if(gcp)form.append("images",gcp,gcp.name);
+// ODM accepts these photographic containers regardless of the camera brand.
+export const ODM_PHOTO_ACCEPT=".jpg,.jpeg,.tif,.tiff,.dng,image/jpeg,image/tiff,image/x-adobe-dng";
+export const ODM_MAX_PHOTOS=100;
+export const ODM_MAX_BYTES=100*1024*1024;
+const photoExtension=name=>typeof name==="string"?name.match(/\.(jpe?g|tiff?|dng)$/i)?.[1]?.toLowerCase():null;
+const validFile=f=>Number.isSafeInteger(f?.size)&&f.size>0&&typeof f.name==="string"&&typeof f.slice==="function";
+const photoFormat=ext=>/^jpe?g$/.test(ext)?"JPEG":ext==="dng"?"DNG":"TIFF";
+export async function validateOdmPhotos(photos,{gcp=null,geo=null}={}){
+ if(!Array.isArray(photos)||photos.length<5||photos.length>ODM_MAX_PHOTOS||photos.some(f=>!validFile(f)))throw Error("Envie de 5 a 100 fotografias originais não vazias. Para conjuntos maiores, processe no servidor e importe o DSM.");
+ if(new Set(photos.map(x=>x.name.toLowerCase())).size!==photos.length)throw Error("Há nomes de fotografias duplicados. Renomeie os arquivos preservando os metadados e atualize as referências nos arquivos de controle, se utilizados.");
+ for(const [label,file] of [["GCP",gcp],["Geolocalização",geo]])if(file&&(!validFile(file)||!/\.txt$/i.test(file.name)))throw Error(label+": selecione um arquivo TXT válido no formato NodeODM.");
+ const bytes=photos.reduce((sum,p)=>sum+p.size,0)+(gcp?.size||0)+(geo?.size||0);
+ if(bytes>ODM_MAX_BYTES)throw Error("O conjunto excede 100 MB. Processe-o diretamente no servidor e importe o DSM.");
+ const counts={JPEG:0,TIFF:0,DNG:0};
+ for(const f of photos){
+  const ext=photoExtension(f.name);
+  if(!ext)throw Error("Formato não suportado: "+f.name+". Use JPG/JPEG, TIF/TIFF ou DNG compatível. Converta outros formatos para JPEG ou TIFF preservando a geolocalização, os dados da câmera e a resolução.");
+  // Inspect container signature, not unreliable device MIME or camera metadata.
+  const b=new Uint8Array(await f.slice(0,4).arrayBuffer());
+  const jpeg=b[0]===0xff&&b[1]===0xd8&&b[2]===0xff;
+  const tiff=(b[0]===0x49&&b[1]===0x49&&(b[2]===42||b[2]===43)&&b[3]===0)||(b[0]===0x4d&&b[1]===0x4d&&b[2]===0&&(b[3]===42||b[3]===43));
+  if((/^jpe?g$/.test(ext)?!jpeg:!tiff))throw Error("Fotografia inválida ou extensão incompatível: "+f.name+". Selecione um arquivo original válido.");
+  counts[photoFormat(ext)]++;
+ }
+ return {count:photos.length,bytes,counts};
+}
+export async function submitOdm({endpoint,token,photos,gcp=null,geo=null,signal,fetcher=fetch}){
+ await validateOdmPhotos(photos,{gcp,geo});
+ const form=new FormData();for(const photo of photos)form.append("images",photo,photo.name);
+ // Canonical sidecar names are recognized by ODM; image names and bytes are untouched.
+ if(gcp)form.append("images",gcp,"gcp_list.txt");if(geo)form.append("images",geo,"geo.txt");
  form.append("name","Levantamento volumétrico");
  form.append("options",JSON.stringify([{name:"dsm",value:true}]));
  form.append("outputs",JSON.stringify(["odm_dem/dsm.tif"]));
