@@ -246,11 +246,21 @@ try{
  await panel.getByRole("button",{name:"Salvar na nuvem",exact:true}).click();
  await op.waitForFunction(()=>document.querySelector("#bd-commercial-workspace")?.textContent.includes("rev. 2"));
  assert.equal(recordSaves,2);assert.equal(recordFixture.payload.ppv,"2.0");assert.equal(recordFixture.payload.fotos.length,1);
- const [commercialPDF]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Imprimir registros carregados / PDF"}).click()]);
+ const [commercialPDF]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Gerar relatório / salvar PDF"}).click()]);
  await commercialPDF.getByText("Sismografia",{exact:true}).waitFor();
  await commercialPDF.locator("figure img").waitFor();
  assert.equal(await commercialPDF.locator("figure img").count(),1);
+ assert.equal(await commercialPDF.locator("[data-report-module]").count(),1);
  await commercialPDF.close();
+ await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"Relatório técnico final",exact:true}).click();
+ await panel.getByLabel("Conclusão e parecer técnico").fill("Conclusão sintética de homologação.");
+ const [consolidated]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Gerar relatório técnico final / PDF"}).click()]);
+ await consolidated.getByRole("heading",{name:"RELATÓRIO TÉCNICO",exact:true}).waitFor();
+ await consolidated.getByText("Conclusão sintética de homologação.",{exact:true}).waitFor();
+ assert.equal(await consolidated.locator('[data-report-module="Sismografia"] figure img').count(),1);
+ assert.equal(await consolidated.locator('[data-report-module="Bancadas"]').count(),1);
+ await consolidated.close();
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Engenharia Inteligente",exact:true}).click();
  await panel.locator("#ei-form").waitFor();
@@ -385,6 +395,13 @@ try{
  assert.equal(await dp.locator('#form-registro [name="projeto"]').inputValue(),"Projeto sintético");
  assert.equal(await dp.locator('#form-registro [name="projeto"]').getAttribute("readonly"),"");
  await dp.locator("#registros").getByText("BANC-OFICIAL",{exact:false}).waitFor();
+ const [benchPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator('[data-module-report="Bancadas"] [data-module-pdf]').click()]);
+ await benchPDF.getByRole("heading",{name:"Relatório · Bancadas",exact:true}).waitFor();
+ assert.equal(await benchPDF.locator("[data-report-module]").count(),1);
+ assert.equal(await benchPDF.locator('[data-report-module="Bancadas"]').count(),1);
+ assert.match(await benchPDF.locator("body").innerText(),/BANC-OFICIAL/);
+ assert.equal(await benchPDF.locator('[data-report-module="Projetos"]').count(),0);
+ await benchPDF.close();
  await dp.goBack();
  await dp.locator('[data-workspace-module="Gestão de Custos"]').click();
  await checkSectionHeaders(dp);
@@ -415,6 +432,8 @@ try{
 
  // Real Chromium PDF rendering using two purely synthetic image fixtures.
  // The mobile-size demonstration has no access to any production service.
+ assert(await dp.locator("#ei-print-current").isVisible());
+ assert(await dp.locator("#ei-print-history").isVisible());
  await dp.locator("#ei-back").click();
  // Presentation-only regression: no drilling data entered or changed.
  await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
@@ -440,6 +459,11 @@ try{
   assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
  }
  await dp.setViewportSize({width:412,height:915});
+ const [croquiPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator("#imprimir").click()]);
+ await croquiPDF.getByRole("heading",{name:"CROQUI DE PERFURAÇÃO",exact:true}).waitFor();
+ assert.equal(await croquiPDF.locator(".module-data").count(),0);
+ assert.equal(await croquiPDF.getByText("BANC-OFICIAL",{exact:false}).count(),0);
+ await croquiPDF.close();
  await dp.locator("#voltar-painel").click();
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: apresentação 3D, rótulos e tela cheia no celular e desktop aprovados.");
@@ -450,6 +474,7 @@ try{
  await frag.locator("#runAI").waitFor({timeout:25000});
  await frag.locator("#project[readonly]").waitFor({timeout:10000});
  assert.equal(await frag.locator("#project").inputValue(),"Projeto sintético");
+ assert(await frag.getByRole("button",{name:"Gerar relatório de fragmentação / salvar PDF"}).isVisible());
  assert.equal(await dp.locator("#fragmentation-loading").isVisible(),false);
  await frag.locator("#runAI").click();
  assert.match(await frag.locator("#aiStatus").innerText(),/Selecione uma fotografia/);
@@ -469,7 +494,15 @@ try{
  await dp.locator('#project-photo-form button[type="submit"]').click();
  await dp.locator("#project-photo-gallery img").nth(1).waitFor();
  await dp.waitForFunction(()=>Array.from(document.querySelectorAll("#project-photo-gallery img")).every(img=>img.complete&&img.naturalWidth>0));
+ const [projectPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator('[data-module-report="Projetos"] [data-module-pdf]').click()]);
+ await projectPDF.getByRole("heading",{name:"Relatório · Projetos",exact:true}).waitFor();
+ await projectPDF.waitForFunction(()=>Array.from(document.images).length===2&&Array.from(document.images).every(img=>img.complete&&img.naturalWidth>0));
+ assert.equal(await projectPDF.locator("[data-report-module]").count(),1);
+ assert.equal(await projectPDF.getByText("BANC-OFICIAL",{exact:false}).count(),0);
+ await projectPDF.close();
  await dp.locator('[data-workspace-module="Relatórios"]').click();
+ assert.equal(await dp.locator('[name="tipoRelatorio"],#pdf-modules-picker,#export').count(),0);
+ await dp.getByRole("heading",{name:"Relatório técnico final",exact:true}).waitFor();
  await dp.locator('#form-pdf [name="titulo"]').fill("RELATORIO HOMOLOGACAO SINTETICA");
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
