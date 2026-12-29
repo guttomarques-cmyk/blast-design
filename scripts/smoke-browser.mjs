@@ -480,7 +480,7 @@ try{
  const bench=dp.locator("#form-registro");
  const initialCode=await bench.locator('[name="codigo"]').inputValue();
  assert.match(initialCode,/^BANC-\d{8}-[A-F0-9]{12}$/);
- assert.equal(await bench.locator('select[name="projeto"] option:checked').textContent(),"Projeto sintético · Cliente teste");
+ assert.equal(await bench.locator('select[name="projeto"] option:checked').textContent(),"Projeto sintético · Cliente teste · Unidade sintética");
  const localToday=await dp.evaluate(()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")});
  assert.equal(await bench.locator('[name="data"]').inputValue(),localToday);
  assert.equal(await bench.locator('[name="responsavel"]').inputValue(),"");
