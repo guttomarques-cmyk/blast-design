@@ -530,6 +530,38 @@ try{
  console.log("Browser smoke: Engenharia distingue apuração parcial/completa e invalida relatório alterado.");
 
  await dp.locator("#ei-back").click();
+ await dp.locator('[data-workspace-module="Pós-Detonação"]').click();
+ const post=dp.locator("#post-form");
+ await post.locator('[name="bancada"]').fill("BANC-OFICIAL");
+ await post.locator('[name="data"]').fill(localToday);
+ await post.locator('[name="dataInspecao"]').fill(localToday);
+ await post.locator('[name="responsavel"]').fill("Inspetor pós fixture");
+ await post.locator('[name="abrangencia"]').fill("Trecho sintético documentado");
+ await post.locator('[name="state-fragmentacao"]').selectOption("observed");
+ await post.locator('[name="value-fragmentacao"]').selectOption("Intermediária");
+ await post.locator('[name="state-piso"]').selectOption("issue");
+ await post.locator('[name="value-piso"]').selectOption("Irregular");
+ await post.locator('[name="detail-piso"]').fill("Observação sintética");
+ await post.locator("#post-source").selectOption({index:1});
+ await post.getByRole("button",{name:"Vincular registro",exact:true}).click();
+ await post.locator("#post-sources").getByText("BANC-OFICIAL",{exact:false}).waitFor();
+ await post.getByRole("button",{name:"Adicionar ocorrência",exact:true}).click();
+ await post.locator('[name="post-issue-category"]').selectOption("piso");
+ await post.locator('[name="post-issue-description"]').fill("Ocorrência pós fixture");
+ await post.locator('[name="post-issue-priority"]').selectOption("medium");
+ await post.getByRole("button",{name:"Salvar avaliação",exact:true}).click();
+ await dp.waitForFunction(()=>document.querySelector("#post-feedback")?.textContent.includes("Avaliação salva."));
+ const [postPDF]=await Promise.all([dp.waitForEvent("popup"),dp.getByRole("button",{name:"PDF desta inspeção"}).click()]);
+ await postPDF.getByRole("heading",{name:"Relatório · Pós-Detonação",exact:true}).waitFor();
+ for(const word of ["Ocorrência pós fixture","Irregular","Não avaliado","Histórico de revisões","BANC-OFICIAL"])assert.match(await postPDF.locator("body").innerText(),new RegExp(word));
+ await postPDF.close();
+ await post.locator('[name="observacoes"]').fill("Revisão sintética");
+ assert.equal(await dp.getByRole("button",{name:"PDF desta inspeção"}).isDisabled(),true);
+ await post.getByRole("button",{name:"Salvar revisão",exact:true}).click();
+ await dp.waitForFunction(()=>document.querySelector("#post-feedback")?.textContent.includes("Avaliação salva."));
+ await post.getByText("Revisão 2",{exact:true}).waitFor();
+ await dp.locator("#post-back").click();
+ console.log("Browser smoke: Pós-Detonação salva observações, vínculo, ocorrência, PDF e revisão.");
  // Presentation-only regression: no drilling data entered or changed.
  await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
  await dp.locator('[data-view="3d"]').click();
@@ -787,6 +819,7 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
 
