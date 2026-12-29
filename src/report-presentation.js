@@ -38,8 +38,8 @@ export function reportFragmentationRecord(record,escape) {
 
 export function hasCroquiEvidence(croqui) {
   if (!croqui || typeof croqui !== "object") return false;
-  return Boolean(croqui.svg2d || croqui.svg3d || croqui.fotoBancada ||
-    ["furos", "itensExplosivos", "fotosCarregamento"].some(key => Array.isArray(croqui[key]) && croqui[key].length) ||
+  return Boolean((!croqui.croquiLimpo && (croqui.svg2d || croqui.svg3d)) || croqui.fotoBancada ||
+    ["furos", "desenho", "itensExplosivos", "fotosCarregamento"].some(key => Array.isArray(croqui[key]) && croqui[key].length) ||
     Object.values(croqui.campos || {}).some(value => value !== "" && value !== null && value !== undefined));
 }
 
