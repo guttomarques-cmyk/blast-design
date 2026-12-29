@@ -392,7 +392,7 @@ function reportText(parent,tag,value) { const el=document.createElement(tag);el.
 $("print").onclick = async () => {
   if (busy || loadingPhotos) return;
   const record=buildOperationRecord();
-  if (!record) { $("feedback").textContent="Adicione ou abra uma análise antes de imprimir.";return; }
+  if (!record) { $("fragmentation-report-feedback").textContent="Adicione ou abra uma análise antes de imprimir.";return; }
   busy=true; refreshPhotoControls();
   report.replaceChildren();
   reportText(report,"h1","BLAST DESIGN · Relatório de fragmentação");
@@ -434,7 +434,7 @@ $("print").onclick = async () => {
   window.print();
   } catch(error) {
     activatePhoto(old);report.replaceChildren();document.body.classList.remove("multi-report");
-    $("feedback").textContent="Não foi possível preparar todas as imagens do PDF: "+error.message+". Tente novamente.";
+    $("fragmentation-report-feedback").textContent="Não foi possível preparar todas as imagens do PDF: "+error.message+". Tente novamente.";
   } finally { busy=false;refreshPhotoControls(); }
 };
 window.addEventListener("afterprint",()=>{document.body.classList.remove("multi-report");report.replaceChildren();});

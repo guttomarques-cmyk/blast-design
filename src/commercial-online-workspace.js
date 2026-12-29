@@ -1,3 +1,4 @@
+import {openModuleReport} from "./module-report.js";
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
 // legacy ownership keys, offline queues, or a global administrative workspace.
 import {bindBenchForm} from "./bench-registration.js";
@@ -183,6 +184,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
   for(const name of SPECIALIZED_MODULES.slice(0,2))body.append(button(name,()=>void openSpecialized(name),"app-btn secondary"));
+  body.append(button("Relatório técnico final",()=>openFinalReport(),"app-btn"));
   if(!p.archived&&["owner","manager"].includes(account.role)&&account.planId!=="profissional")body.append(button("Portal do Cliente",()=>openSharing(account,"portal",p)));
   body.append(el("p","Croqui de Perfuração e execução offline ainda não estão disponibilizados neste ambiente comercial."));
  }
@@ -242,19 +244,73 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
    body.append(card);
   }
   if(moduleNext)body.append(button("Carregar mais registros",()=>{if(!confirmLeave())return;void safe(async()=>{const r=await api.records(account.accountId,project.projectId,name,moduleNext);moduleRows.push(...r.rows.filter(x=>!moduleRows.some(y=>y.id===x.id)));moduleNext=r.next;access=r;formDirty=false;editItem=null;draftId=null;renderModule();});}));
-  if(moduleRows.length)body.append(button("Imprimir registros carregados / PDF",()=>printRecords(project.title,name,moduleRows,fs),"app-btn"));
+  const reports=el("section",undefined,"app-panel");
+  reports.append(el("h3","Emitir relatório"),el("p","PDF somente dos registros salvos deste módulo e projeto."),button("Gerar relatório / salvar PDF",()=>printModule(name,fs),"app-btn"));
+  body.append(reports);
  }
- function printRecords(projectTitle,name,items,fs){
-  try{assertCurrent();}catch(e){setStatus(e.message);return;}
-  const print=window.open("","_blank");
-  if(!print){setStatus("Permita a abertura do documento para imprimir.");return;}
-  // Only trusted markup and DOM text; no data interpolated into HTML or script.
-  const doc=print.document;doc.title="BLAST DESIGN · "+name;
-  const style=doc.createElement("style");style.textContent="body{font:14px Arial;margin:24px;color:#111}h1{font-size:22px}article{border-top:1px solid #aaa;padding:12px 0;break-inside:avoid}dt{font-weight:bold}dd{margin:0 0 8px}img{max-width:480px!important;max-height:280px!important}@media print{button{display:none}}";doc.head.append(style);
-  doc.body.append(doc.createTextNode("BLAST DESIGN · "+projectTitle),doc.adoptNode(el("h1",name)));
-  for(const item of items)doc.body.append(doc.adoptNode(recordCard(item,fs)));
-  const b=doc.createElement("button");b.textContent="Imprimir / salvar PDF";b.onclick=()=>print.print();doc.body.append(b);
+ async function readReportRecords(a,p,name,v){
+  const rows=[],seen=new Set(),cursors=new Set();
+  let cursor=null;
+  do{
+   check(v);const result=await api.records(a.accountId,p.projectId,name,cursor);check(v);
+   for(const row of result.rows)if(!seen.has(row.id)){seen.add(row.id);rows.push({...row.payload,_projectId:p.projectId});}
+   cursor=result.next;
+   if(cursor){if(cursors.has(cursor)||cursors.size>=1000)throw Error("Não foi possível concluir a listagem completa dos registros. Nenhum PDF parcial foi emitido.");cursors.add(cursor);}
+  }while(cursor);
+  return rows;
  }
+ function withReportWindow(task){
+  if(busy)return;
+  try{assertCurrent();}catch(error){setStatus(error.message);return;}
+  const win=window.open("","_blank");
+  if(!win){setStatus("Permita a abertura do documento para gerar o PDF.");return;}
+  win.document.body.textContent="Consultando registros autorizados para preparar o documento…";
+  const v=version;
+  void safe(async()=>{
+   try{await task(win,v);}
+   catch(error){if(!win.closed)win.close();throw error;}
+  });
+ }
+ function printModule(name,fs){
+  const a=account,p=project;
+  withReportWindow(async(win,v)=>{
+   const records=await readReportRecords(a,p,name,v);check(v);
+   if(!records.length){win.close();setStatus("Salve pelo menos um registro deste módulo antes de emitir o PDF.");return;}
+   openModuleReport({title:"Relatório · "+name,project:{nome:p.title},scopeLabel:p.title,sections:[{name,records,fields:fs}]},{windowRef:win});
+   setStatus("Relatório do módulo preparado para conferência.");
+  });
+ }
+ function openFinalReport(){
+  if(busy||!confirmLeave())return;
+  clearView();mode="final-report";
+  const a=account,p=project;
+  body.append(button("← Projeto",()=>openProject(p)),el("h2","Relatório técnico final"),el("p","Documento consolidado dos módulos disponíveis neste projeto."));
+  const form=el("form",undefined,"app-panel"),addField=(label,name,tag,value,required)=>{
+   const wrapper=el("label",undefined,"app-field"),input=el(tag);wrapper.append(el("span",label),input);input.name=name;input.value=value||"";input.required=required;if(tag==="textarea")input.rows=5;form.append(wrapper);return input;
+  };
+  addField("Título do documento","titulo","input","RELATÓRIO TÉCNICO",true);
+  addField("Responsável técnico","responsavel","input",technician,false);
+  addField("Conclusão e parecer técnico","conclusao","textarea","",true);
+  const submit=el("button","Gerar relatório técnico final / PDF","app-btn");submit.type="submit";form.append(submit);body.append(form);
+  form.onsubmit=e=>{
+   e.preventDefault();if(busy)return;
+   const values=Object.fromEntries(new FormData(form));
+   withReportWindow(async(win,v)=>{
+    submit.disabled=true;
+    try{
+     const sections=[];
+     for(const name of [...COMMERCIAL_MODULES,...SPECIALIZED_MODULES.slice(0,2)]){
+      check(v);setStatus("Consultando "+name+"…");
+      const records=await readReportRecords(a,p,name,v);check(v);
+      sections.push({name,records,fields:fields[name==="Ficha do Projeto"?"Projetos":name]||[]});
+     }
+     openModuleReport({title:values.titulo||"RELATÓRIO TÉCNICO",project:{nome:p.title},scopeLabel:p.title,responsible:values.responsavel,conclusion:values.conclusao,sections,note:"Inclui os registros salvos nos módulos disponíveis neste ambiente comercial. O Croqui de Perfuração ainda não está disponível neste ambiente."},{windowRef:win});
+     setStatus("Relatório técnico final preparado para conferência.");
+    }finally{if(form.isConnected)submit.disabled=false;}
+   });
+  };
+ }
+
  showAccounts();
  return ()=>{disposed=true;version++;if(disposeSharing)disposeSharing();clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
 }

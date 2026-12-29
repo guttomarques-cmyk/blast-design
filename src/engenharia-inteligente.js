@@ -1,3 +1,5 @@
+import {openModuleReport,writePrintableWindow,reportEscape} from "./module-report.js";
+import {REPORT_PRINT_CSS} from "./report-presentation.js";
 import {createEngineeringDraft,collectEditableDraftFields} from "./engineering-draft.js";
 import { mountEngineeringReview } from "./engineering-ai-review.js";
 import { linkedFieldNames, composeLinkedFields, prepareReuseDraft, upsertAnalysisHistory } from "./engineering-record-state.js";
@@ -192,6 +194,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    </form>
    <section id="ei-output" class="ei-panel ei-hidden"></section>
    <section class="ei-panel ei-no-print"><h2>Histórico de análises</h2><p>Registros salvos neste ambiente.</p><div id="ei-history"></div></section>
+   <section class="ei-panel ei-no-print"><h2>Emitir relatório de Engenharia Inteligente</h2><p>Imprima a análise atual gerada ou o histórico salvo deste módulo.</p><div class="ei-actions"><button type="button" class="ei-btn" id="ei-print-current">Gerar PDF da análise atual</button><button type="button" class="ei-btn secondary" id="ei-print-history">Gerar PDF das análises salvas</button></div><p id="ei-print-status" role="status"></p></section>
    <div class="ei-notice"><strong>Limite de utilização desta versão:</strong> este módulo organiza dados, verifica sua completude e calcula indicadores descritivos e econômicos. Ainda não executa nem valida dimensionamento de malha, escolha operacional de bit, carga ou sequência de iniciação. Qualquer alternativa de projeto deverá ser elaborada e aprovada pelo responsável técnico, com base em dados suficientes, normas aplicáveis e avaliação de risco.</div>
   </section>`;
   app.querySelector("#ei-back").onclick=voltar;
@@ -516,7 +519,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    if(nivel==="simplificado"){const actions=out.querySelector(".ei-actions");const heading=out.querySelector(".app-section-heading");if(actions&&heading){actions.classList.add("ei-quick-report-actions");heading.after(actions);}}
    if(!commercial||commercial.canWrite)mountEngineeringReview(out,report,historico,commercial);
    out.scrollIntoView({behavior:"smooth",block:"start"});
-   out.querySelector("#ei-print").onclick=()=>window.print();
+   out.querySelector("#ei-print").onclick=printCurrentAnalysis;
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
     const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
     const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};
@@ -544,6 +547,30 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     select.value=analisesRegistradas.some(r=>r.id===current)?current:"";
    }
    historyEl.innerHTML=historico.length?historico.slice().reverse().map(item=>`<div class="ei-history-item"><span><strong>${esc(item.bancada||item.projeto||"Análise sem nome")}</strong><br><small>${esc(item.modo||"")} · ${esc(item.nivel||"")} · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleString("pt-BR"):""}</small></span><b>${Number(item.completude)||0}%</b></div>`).join(""):'<p class="app-empty">Nenhuma análise salva ainda.</p>';
+  };
+  function printCurrentAnalysis(){
+   const status=app.querySelector("#ei-print-status"),output=app.querySelector("#ei-output");
+   try{
+    commercial?.check();
+    if(!ultimoRelatorio||!output?.classList.contains("ei-report")){status.textContent="Gere uma análise antes de emitir o relatório.";return;}
+    const clone=output.cloneNode(true);
+    clone.querySelectorAll(".ei-no-print,button,input,textarea,select,script").forEach(node=>node.remove());
+    const win=window.open("","_blank");
+    if(!win)throw new Error("Permita a abertura de janelas para gerar o PDF.");
+    const heading="Relatório · Engenharia Inteligente";
+    writePrintableWindow(win,'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+reportEscape(heading)+'</title><style>'+REPORT_PRINT_CSS+' .ei-report img{max-width:100%;max-height:120mm;object-fit:contain}.ei-result-grid,.ei-quality-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ei-result-grid>div,.ei-quality-item{border:1px solid #c5ccd0;padding:8px;break-inside:avoid}.ei-report table{width:100%;border-collapse:collapse;table-layout:fixed}.ei-report td,.ei-report th{border:1px solid #c5ccd0;padding:5px;overflow-wrap:anywhere}</style></head><body><header><div class="brand">BLAST DESIGN</div><h1>'+reportEscape(heading)+'</h1></header>'+clone.outerHTML+'</body></html>');
+    status.textContent="Relatório aberto para conferência.";
+   }catch(error){status.textContent=error.message;}
+  }
+  app.querySelector("#ei-print-current").onclick=printCurrentAnalysis;
+  app.querySelector("#ei-print-history").onclick=()=>{
+   const status=app.querySelector("#ei-print-status");
+   try{
+    commercial?.check();
+    if(!historico.length){status.textContent="Salve pelo menos uma análise antes de emitir o histórico.";return;}
+    openModuleReport({title:"Histórico · Engenharia Inteligente",scopeLabel:projectId?"Análises do projeto aberto":"Análises disponíveis nesta área",sections:[{name:"Engenharia Inteligente",records:historico}],note:"Histórico dos valores e resultados salvos. O relatório analítico detalhado da análise atual pode ser emitido pelo botão correspondente."});
+    status.textContent="Histórico aberto para conferência.";
+   }catch(error){status.textContent=error.message;}
   };
   refreshCurrentHistory=refreshHistory;
   refreshHistory();
