@@ -1,3 +1,5 @@
+import {POST_MODULE,POST_SOURCES,isPostInspection,postSources} from "./post-blast-inspection.js";
+import {mountPostBlast} from "./post-blast-ui.js";
 import {QUALITY_MODULE,isQualityInspection,qualitySources} from "./quality-inspection.js";
 import {mountQualityInspection} from "./quality-inspection-ui.js";
 import {COMPARISON_MODULE,COMPARISON_MANUAL_VERSION,comparisonNotice} from "./comparison-record.js";
@@ -120,7 +122,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  let disposed=false,version=0,busy=false,disposeSharing=null;
  let account=null,project=null,mode="accounts",moduleName=null;
  let projectRows=[],projectNext=null,moduleRows=[],moduleNext=null,access={canWrite:false,canArchive:false};
- let draftId=null,editItem=null,formDirty=false,qualityBenches=[];
+ let draftId=null,editItem=null,formDirty=false,qualityBenches=[],postSourceRows=[],postSourceCursors={},postSourceNotice="";
  const assertCurrent=()=>{if(disposed||!host.isConnected||!isCurrent(actor)||!navigator.onLine)throw Error("A sessão mudou ou a conexão foi interrompida. Reconecte para acessar os dados comerciais.");};
  const api=createCommercialApi(client,assertCurrent);
  const check=(v)=>{assertCurrent();if(v!==version)throw Error("A tela mudou.");};
@@ -133,7 +135,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())showLegal();});
  const headActions=el("div",undefined,"app-actions");headActions.append(legalLibrary,logout);head.append(left,headActions);host.replaceChildren(head,status,body);
  function setStatus(msg){status.textContent=msg;}
- function clearData(){qualityBenches=[];projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
+ function clearData(){postSourceRows=[];postSourceCursors={};postSourceNotice="";qualityBenches=[];projectRows=[];projectNext=null;moduleRows=[];moduleNext=null;editItem=null;draftId=null;formDirty=false;access={canWrite:false,canArchive:false};}
  function clearView(){version++;if(disposeSharing){disposeSharing();disposeSharing=null;}clearData();body.replaceChildren();}
  function confirmLeave(){return !formDirty||window.confirm("Há dados não confirmados no formulário. Sair sem salvar?");}
  function showLegal(){clearView();account=null;project=null;moduleName=null;mode="legal";setStatus("Biblioteca pública · consulta independente da conexão.");const library=el("div");library.id="bd-legal-library";body.append(library);mountLegalLibrary(library,{onBack:showAccounts});}
@@ -197,15 +199,53 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   try{const {mountSpecialized}=await import("./commercial-specialized.js");check(v);disposeSharing=mountSpecialized({host:body,client,api,account:a,project:p,name,check:()=>check(v),onBack:()=>openProject(p),notify:setStatus});}
   catch(e){if(v===version)setStatus(e.message);}
  }
+ async function loadPostSourcePages(a,p,v,initial=false){
+  const modules=initial?POST_SOURCES:POST_SOURCES.filter(n=>postSourceCursors[n]!==null);
+  if(!modules.length)return "Todos os registros de origem disponíveis foram consultados.";
+  const results=await Promise.allSettled(modules.map(async n=>{
+   const cursor=initial?null:postSourceCursors[n]||null;
+   const result=await api.records(a.accountId,p.projectId,n,cursor);check(v);
+   if(result.next&&result.next===cursor)throw Error("Paginação inválida.");
+   return {name:n,next:result.next,sources:postSources({[n]:result.rows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId,_sourceRevision:String(row.revision)}))},p.projectId)};
+  }));
+  check(v);
+  let failures=0;
+  for(let i=0;i<results.length;i++){
+   const result=results[i];if(result.status!=="fulfilled"){failures++;continue;}
+   const {name,next,sources}=result.value;postSourceCursors[name]=next;
+   const map=new Map(postSourceRows.map(s=>[s.key,s]));for(const s of sources)map.set(s.key,s);postSourceRows=[...map.values()];
+  }
+  return postSourceRows.length+" registros de origem disponíveis."+(failures?" "+failures+" módulo(s) não consultado(s); tente carregar novamente.":"")+(POST_SOURCES.some(n=>postSourceCursors[n]!==null)?" Há fontes adicionais; use Carregar mais.":" Todas as páginas consultadas.");
+ }
  async function openModule(name){
   if(busy||!confirmLeave())return;const a=account,p=project;clearView();moduleName=name;mode="records";setStatus("Validando cobertura e permissões…");
   const v=version;await safe(async()=>{const r=await api.records(a.accountId,p.projectId,name);check(v);moduleRows=r.rows;moduleNext=r.next;access=r;
+   if(name===POST_MODULE)postSourceNotice=await loadPostSourcePages(a,p,v,true);
    if(name===QUALITY_MODULE){try{const b=await api.records(a.accountId,p.projectId,"Bancadas");check(v);qualityBenches=b.rows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));}catch{check(v);qualityBenches=[];}}
    renderModule();setStatus("Dados consultados na nuvem.");});
   if(v===version&&body.childElementCount===0)body.append(button("← Projeto",()=>openProject(p)));
  }
  function renderModule(){
   const name=moduleName,sourceName=name==="Ficha do Projeto"?"Projetos":name,fs=fields[sourceName];body.replaceChildren(button("← Projeto",()=>openProject(project)),el("h2",name),el("p",project.title));
+  if(name===POST_MODULE){
+   const a=account,p=project,v=version;
+   const rows=()=>moduleRows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));
+   mountPostBlast({host:body,scopes:[{id:p.projectId,label:p.title}],initialScope:p.projectId,fixedScope:true,canWrite:access.canWrite,technician,
+    getRecords:()=>rows(),getSources:()=>postSourceRows.slice(),sourceNotice:postSourceNotice+" As fontes são consultadas em páginas autorizadas no projeto.",
+    loadMoreSources:async()=>{check(v);if(busy)throw Error("Aguarde a consulta atual.");busy=true;try{return await loadPostSourcePages(a,p,v);}finally{busy=false;}},
+    onDirty:value=>{formDirty=value;},
+    save:async(record,previous)=>{check(v);if(busy||!access.canWrite||record._projectId!==p.projectId)throw Error("Avaliação indisponível para edição.");
+     const prior=moduleRows.find(x=>x.id===record._id);
+     if(previous&&(!prior||!isPostInspection(prior.payload)||prior.payload.atualizado!==previous.atualizado))throw Error("A avaliação mudou. Reabra o projeto.");
+     if(!previous&&prior)throw Error("Identificação já utilizada.");
+     busy=true;
+     try{const saved=await api.record(a.accountId,p.projectId,name,prior?"update":"create",record._id,record,prior?.revision||null);check(v);moduleRows=[saved,...moduleRows.filter(x=>x.id!==saved.id)];setStatus("Avaliação pós-detonação confirmada na nuvem.");return {...saved.payload,_id:saved.id,_projectId:p.projectId};}finally{busy=false;}
+    },
+    onPrint:(selected,_,whole)=>{if(whole){printModule(name,fs);return;}withReportWindow(async(win,rv)=>{check(rv);const saved=rows().filter(r=>selected.some(x=>x._id===r._id));if(!saved.length)throw Error("Avaliação não encontrada.");openModuleReport({title:"Relatório · Pós-Detonação",project:{nome:p.title},sections:[{name,records:saved,fields:fs}]},{windowRef:win});});}
+   });
+   if(moduleNext)body.append(button("Carregar mais avaliações salvas",()=>{if(!confirmLeave())return;void safe(async()=>{const r=await api.records(a.accountId,p.projectId,name,moduleNext);check(v);moduleRows.push(...r.rows.filter(x=>!moduleRows.some(y=>y.id===x.id)));moduleNext=r.next;access=r;formDirty=false;renderModule();});}));
+   return;
+  }
   if(name===QUALITY_MODULE){
    const a=account,p=project,v=version;
    const rows=()=>moduleRows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));
@@ -340,4 +380,5 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  showAccounts();
  return ()=>{disposed=true;version++;if(disposeSharing)disposeSharing();clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
 }
+
 
