@@ -1,3 +1,4 @@
+import {COMPARISON_MODULE,COMPARISON_MANUAL_VERSION,comparisonNotice} from "./comparison-record.js";
 import {openModuleReport} from "./module-report.js";
 // Commercial workspaces are deliberately online-only. They never use bdStorage,
 // legacy ownership keys, offline queues, or a global administrative workspace.
@@ -205,7 +206,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
    const form=el("form",undefined,"app-panel");const heading=el("h3",editItem?"Editar registro":"Novo registro");
    const formFields=el("div");
    // HTML is exclusively produced from the application's predefined field schema.
-   formFields.innerHTML=renderFields(sourceName,fs);
+   formFields.innerHTML=renderFields(sourceName,fs,{manualExecution:true});
    const actions=el("div",undefined,"app-actions");const submit=el("button","Salvar na nuvem","app-btn");submit.type="submit";
    actions.append(submit,button("Cancelar edição",()=>{if(!busy&&confirmLeave()){editItem=null;draftId=null;formDirty=false;renderModule();}}));
    form.append(heading,formFields,actions);body.append(form);
@@ -224,6 +225,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
       if(nextPhotos.length||existing?.payload.fotos)payload.fotos=appendPhotoAttachments((existing?.payload.fotos||[]).filter(isPhoto),nextPhotos);
       if(benchForm&&!existing&&!benchForm.hasInput(payload))throw Error("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");
       if(!Object.values(payload).some(x=>Array.isArray(x)?x.length:typeof x==="string"&&x.trim()))throw Error("Preencha os dados ou adicione uma fotografia.");
+      if(n===COMPARISON_MODULE){payload.versaoComparativo=existing&&!existing.payload.versaoComparativo?"":COMPARISON_MANUAL_VERSION;payload.origemExecutado="Valores informados manualmente — croqui automático indisponível neste ambiente.";}
       if(n==="Gestão de Custos"){
        const totals=summarizeCosts(Object.fromEntries([...COST_FIELDS,"producaoToneladas"].map(k=>[k,payload[k]])));
        if(totals.invalid.length)throw Error("Confira os valores de custos e produção.");
@@ -239,6 +241,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   if(!moduleRows.length)body.append(el("p","Nenhum registro."));
   for(const item of moduleRows){
    const card=recordCard(item,fs);
+   if(name===COMPARISON_MODULE&&comparisonNotice(item.payload))card.append(el("p",comparisonNotice(item.payload),"app-feedback"));
    if(access.canWrite)card.append(button("Editar",()=>{if(!busy&&confirmLeave()){editItem=item;draftId=null;formDirty=false;renderModule();body.scrollIntoView();}}));
    if(access.canArchive)card.append(button("Arquivar registro",()=>{if(!window.confirm("Arquivar este registro?"))return;void safe(async()=>{await api.record(account.accountId,project.projectId,moduleName,"archive",item.id,null,item.revision);moduleRows=moduleRows.filter(x=>x.id!==item.id);renderModule();setStatus("Registro arquivado.");});}));
    body.append(card);

@@ -1,3 +1,4 @@
+import {COMPARISON_MODULE,comparisonNotice,comparisonRows} from "./comparison-record.js";
 import {reportPhotos,reportFragmentationRecord,REPORT_PRINT_CSS} from "./report-presentation.js";
 import {prepareReportAssets,installReportPrintControls} from "./report-readiness.js";
 
@@ -7,7 +8,7 @@ const scalars=v=>typeof v==="string"||typeof v==="number"||typeof v==="boolean";
 const present=v=>scalars(v)&&String(v).trim()!==""&&!/^data:/i.test(String(v));
 const extraLabels={custoTotalApurado:"Custo total apurado (R$)",custoSubtotalInformado:"Subtotal informado (R$)",custoPorToneladaApurado:"Custo por tonelada (R$/t)",custoApuracaoCompleta:"Apuração",custoCategoriasPreenchidas:"Categorias preenchidas",dataAnalise:"Data da análise",custoTotal:"Custo total (R$)",custoPorTonelada:"Custo por tonelada (R$/t)",completude:"Completude (%)",modo:"Modo",nivel:"Nível"};
 const fieldLabel=k=>String(k).replace(/([a-zà-ú0-9])([A-Z])/g,"$1 $2").replace(/[_-]/g," ").replace(/^./,s=>s.toUpperCase());
-const internal=k=>k.startsWith("_")||["fotos","photos","imageData","svg2d","svg3d"].includes(k);
+const internal=k=>k.startsWith("_")||["fotos","photos","imageData","svg2d","svg3d","versaoComparativo"].includes(k);
 
 export function reportTable(record,fields=[]){
  const labels=new Map(fields.map(([key,label])=>[key,label]));
@@ -21,7 +22,15 @@ export function reportTable(record,fields=[]){
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
  const heading=record?.codigo||record?.nome||record?.bancada||record?.dataAnalise||record?.data||"Registro "+(index+1);
- const details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
+ let details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
+ if(name===COMPARISON_MODULE){
+  const notice=comparisonNotice(record);
+  if(notice)details='<p class="empty">'+reportEscape(notice)+'</p>'+details;
+  else{
+   const fmt=(v,unit="")=>v===null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(unit?" "+unit:"");
+   details+='<h3>Planejado × Executado — desvios documentados</h3><table class="data-table"><thead><tr><th>Indicador</th><th>Planejado</th><th>Executado</th><th>Diferença</th><th>Variação</th></tr></thead><tbody>'+comparisonRows(record).map(r=>"<tr><th>"+reportEscape(r.label)+"</th><td>"+fmt(r.p,r.unit)+"</td><td>"+fmt(r.e,r.unit)+"</td><td>"+fmt(r.difference,r.unit)+"</td><td>"+fmt(r.percent,r.percent===null?"":"%")+"</td></tr>").join("")+"</tbody></table>";
+  }
+ }
  return '<article class="record"><h3>'+reportEscape(heading)+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+reportEscape(projectLabel)+'</p>':'')+details+'</article>';
 }
 
