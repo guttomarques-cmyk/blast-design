@@ -426,9 +426,11 @@ try{
  await dp.locator("#ei-back").click();
  await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
  await dp.locator("#ei-draft-restore").waitFor();
- dp.once("dialog",dialog=>dialog.accept());
+ const acceptRestoreDialog=dialog=>dialog.accept();
+ dp.once("dialog",acceptRestoreDialog);
  await dp.locator("#ei-draft-restore").click();
  await dp.waitForFunction(()=>document.querySelector('#ei-form [name="responsavel"]')?.value==="Responsável sintético");
+ dp.off("dialog",acceptRestoreDialog);
 
  // Real Chromium PDF rendering using two purely synthetic image fixtures.
  // The mobile-size demonstration has no access to any production service.
@@ -464,6 +466,39 @@ try{
  assert.equal(await croquiPDF.locator(".module-data").count(),0);
  assert.equal(await croquiPDF.getByText("BANC-OFICIAL",{exact:false}).count(),0);
  await croquiPDF.close();
+ // Full reset must retain the old document and photographs, and remain empty after reopening.
+ await dp.locator("#codigo").fill("CROQUI-ARQUIVO-FIXTURE");
+ await dp.locator("#unidade").fill("Unidade sintética");
+ await dp.locator("#observacoes").fill("Registro documental de teste");
+ const photo={name:"croqui-sintetico.png",mimeType:"image/png",buffer:Buffer.from(imageFixture,"base64")};
+ await dp.locator("#foto-bancada").setInputFiles(photo);
+ await dp.locator("#foto-bancada-preview img").waitFor();
+ await dp.locator("#fotos-carregamento").setInputFiles(photo);
+ await dp.locator("#fotos-carregamento-preview img").waitFor();
+ dp.once("dialog",d=>d.accept());
+ await dp.locator("#salvar-local").click();
+ dp.once("dialog",d=>d.dismiss());
+ await dp.locator("#limpar-tudo").click();
+ assert.equal(await dp.locator("#codigo").inputValue(),"CROQUI-ARQUIVO-FIXTURE");
+ dp.once("dialog",d=>d.accept());
+ await dp.locator("#limpar-tudo").click();
+ await dp.locator("#croquis-arquivados [data-abrir-croqui]").waitFor();
+ assert.equal(await dp.locator("#total-furos").innerText(),"0");
+ for(const id of ["unidade","bancada","frente","codigo","responsavel","data","altura-bancada","profundidade","afastamento","espacamento","massa-explosivo","observacoes","furos-carregados","tipo-explosivo","quantidade-explosivo"]){assert.equal(await dp.locator("#"+id).inputValue(),"",id);}
+ assert.equal(await dp.locator("#foto-bancada-preview img,#fotos-carregamento-preview img,#lista-itens-explosivos [data-remover-explosivo],#planta-furos [data-hole],#planta-furos [data-stroke]").count(),0);
+ await dp.locator("#voltar-painel").click();
+ await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
+ await dp.locator("#croquis-arquivados [data-abrir-croqui]").waitFor();
+ assert.equal(await dp.locator("#total-furos").innerText(),"0");
+ assert.equal(await dp.locator("#codigo").inputValue(),"");
+ dp.once("dialog",d=>d.accept());
+ await dp.locator("#croquis-arquivados [data-abrir-croqui]").click();
+ await dp.waitForFunction(()=>document.querySelector("#codigo")?.value==="CROQUI-ARQUIVO-FIXTURE");
+ assert.equal(await dp.locator("#foto-bancada-preview img,#fotos-carregamento-preview img").count(),2);
+ dp.once("dialog",d=>d.accept());
+ await dp.locator("#limpar-tudo").click();
+ await dp.locator("#croquis-arquivados [data-abrir-croqui]").waitFor();
+ assert.equal(await dp.locator("#total-furos").innerText(),"0");
  await dp.locator("#voltar-painel").click();
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: apresentação 3D, rótulos e tela cheia no celular e desktop aprovados.");
@@ -510,7 +545,8 @@ try{
  await reportPage.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));
  await reportPage.getByText("RELATORIO HOMOLOGACAO SINTETICA",{exact:true}).waitFor();
  const reportImages=await reportPage.locator(".photos img").evaluateAll(images=>images.map(img=>({ready:img.complete&&img.naturalWidth>0,src:img.getAttribute("src")?.startsWith("data:image/jpeg;base64,")})));
- assert.equal(reportImages.length,2);
+ assert.equal(reportImages.length,4);
+ assert.equal(await reportPage.getByText("CROQUI-ARQUIVO-FIXTURE",{exact:true}).count(),1);
  assert(reportImages.every(img=>img.ready&&img.src));
  assert.equal(await reportPage.getByText("anexo-sintetico-1.png",{exact:true}).count(),1);
  assert.equal(await reportPage.getByText("anexo-sintetico-2.png",{exact:true}).count(),1);

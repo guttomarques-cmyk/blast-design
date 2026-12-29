@@ -4,11 +4,12 @@ import {mountLegalLibrary} from "./legal-library.js";
 registerPwaUpdate();
 
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
+import { croquisForReport } from "./croqui-drafts.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
-import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
+import {reportScopeRecords, reportPhotos, reportFragmentationRecord, REPORT_PRINT_CSS} from "./report-presentation.js";
 import {prepareReportAssets, installReportPrintControls} from "./report-readiness.js";
 import {openModuleReport,moduleRecordHtml} from "./module-report.js";
 import {moduleHash,workspaceRoute,scopedRecords} from "./workspace-navigation.js";
@@ -635,7 +636,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const modulosRelatorio=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
  const registrosRelatorio=modulosRelatorio.map(n=>({nome:n,itens:registrosNoEscopo(n)})).filter(x=>x.itens.length);
  const croquiScopes=reportProjectId?[{id:reportProjectId,label:projeto?.nome||"Projeto"}]:[{id:null,label:"Croqui geral sem vínculo"},...projetos.map(p=>({id:p._id,label:p.nome||"Projeto sem nome"}))];
- const croquis=croquiScopes.map(scope=>{let croqui={};try{croqui=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(scope.id||"geral"))||"{}");}catch{}return {...scope,croqui};}).filter(item=>hasCroquiEvidence(item.croqui));
+ const croquis=croquiScopes.flatMap(scope=>{let croqui={};try{croqui=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(scope.id||"geral"))||"{}");}catch{}return croquisForReport(croqui).map(croqui=>({...scope,croqui}));});
 
  const dataEmissao=config.dataEmissao||localDate();
  const revisao=String(config.revisao||"00").trim();
