@@ -38,6 +38,14 @@ export function recordedAnalyses(records = [], projectId = null) {
   if (!projectId) return [];
   return records.filter(r => r?._projectId === projectId && str(r._id) && str(r.malhaAtual) && r.modo === "bancada")
     .map(r => {
+      if(r.economiaAuditada?.version===2){
+        const current=r.economiaAuditada.current||{};
+        const total=typeof current.total==="number"&&Number.isFinite(current.total)&&current.total>=0?current.total:null;
+        const tons=positive(current.tons);
+        const basis=[str(current.period),str(current.criterion)].filter(Boolean).join(" · ");
+        const perTon=current.complete===true&&total!==null&&tons&&str(current.period)&&str(current.criterion)&&Number.isFinite(total/tons)?total/tons:null;
+        return {id:r._id,bench:str(r.bancada),lithology:str(r.litologia),date:str(r.dataAnalise),label:str(r.malhaAtual),basis,tons,total,costPerTon:perTon};
+      }
       const values = COST_FIELDS.map(k => numeric(r[k]));
       const complete = values.every(v => v !== null && v >= 0);
       const tons = positive(r.producaoCusto);
@@ -55,3 +63,4 @@ export function recordedAnalyses(records = [], projectId = null) {
 export function selectRecordedAnalyses(records, ids) {
   return [...new Set(ids.filter(Boolean))].map(id=>records.find(r=>r.id===id)).filter(Boolean);
 }
+
