@@ -1,16 +1,17 @@
-import {isQualityInspection} from "./quality-inspection.js";
+import {isQualityInspection,qualityMetrics} from "./quality-inspection.js";
 import {openModuleReport,writePrintableWindow,reportEscape} from "./module-report.js";
 import {REPORT_PRINT_CSS} from "./report-presentation.js";
 import {createEngineeringDraft,collectEditableDraftFields} from "./engineering-draft.js";
 import { mountEngineeringReview } from "./engineering-ai-review.js";
 import { linkedFieldNames, composeLinkedFields, prepareReuseDraft, upsertAnalysisHistory } from "./engineering-record-state.js";
 import { fragmentationEvidence, recordedAnalyses, selectRecordedAnalyses } from "./engenharia-integracao.js";
-import { calculateEconomics, calculateGeometricReference, validateNumericInputs, COST_FIELDS, ALTERNATIVE_COST_FIELDS } from "./engenharia-inteligente-calculos.js";
+import { calculateGeometricReference, validateNumericInputs } from "./engenharia-inteligente-calculos.js";
 import { assessDataQuality, ENGINEERING_MODELS, validateFragmentationMeasurement, validateGeomechanicalCharacterization, validateDrillingRecord, validateVibrationMeasurement, summarizeVibrationHistory, summarizeBlastOutcomeHistory, summarizeEconomicHistory, summarizeOperationalEventHistory, summarizeGeologicalHistory, summarizeEngineeringAudit, createDocumentControl } from "./engenharia-inteligente-engine.js";
+import { COST_CATEGORIES, alternativeKey, linkedEconomics, linkedSourceIntegrity, snapshotAnalysis } from "./engineering-integrity.js";
 import { LIBRARY_CATEGORIES, PROFILE_FIELDS, createLibraryEntry, libraryOptions, visibleLibraryEntries, profilePayload, applyProfileToForm, reviseLibraryProfile } from "./engenharia-biblioteca.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const money = value => value===null||value===undefined||!Number.isFinite(Number(value))?"Não calculável":Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const number = value => Number(value || 0).toLocaleString("pt-BR",{maximumFractionDigits:2});
 const field = (name,label,type="text",placeholder="") => `<label class="ei-field"><span>${label}</span><input name="${name}" type="${type}" ${type==="number"?'step="any" inputmode="decimal"':""} placeholder="${placeholder}" /></label>`;
 const select = (name,label,options) => `<label class="ei-field"><span>${label}</span><select name="${name}"><option value="">Selecione uma opção...</option>${options.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></label>`;
@@ -45,7 +46,8 @@ function styles(){
  if(document.getElementById("ei-styles"))return;
  const style=document.createElement("style");style.id="ei-styles";style.textContent=`
  .ei-page{max-width:1320px;margin:0 auto;color:#edf1f3}.ei-hero{padding:24px;border:1px solid #3b454b;border-radius:14px;background:radial-gradient(ellipse at 85% 20%,#51432166,transparent 40%),linear-gradient(120deg,#151d21,#252b2d);margin-bottom:18px}.ei-kicker{font-size:10px;letter-spacing:1.8px;color:#f2c400;font-weight:900}.ei-hero h1{font-size:27px;margin:8px 0}.ei-hero p{color:#aeb9bf;max-width:850px;line-height:1.6;font-size:13px}.ei-selector-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}.ei-choice{border:1px solid #3a464d;border-radius:10px;background:#1a2226;padding:16px;cursor:pointer;color:#e8edf0;text-align:left}.ei-choice.active{border-color:#f2c400;box-shadow:inset 0 0 0 1px #f2c400;background:#28291f}.ei-choice strong{display:block;font-size:14px;margin-bottom:6px}.ei-choice small{color:#9eabb2;line-height:1.5}.ei-panel{background:#1b2327;border:1px solid #354149;border-radius:11px;padding:20px;margin:15px 0}.ei-panel h2{font-size:15px;color:#f2c400;margin:0 0 8px}.ei-panel>p{font-size:11px;color:#9eabb2;line-height:1.55}.ei-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:16px}.ei-field{display:flex;flex-direction:column;gap:7px;color:#c5cdd1;font-size:11px}.ei-field input,.ei-field select,.ei-field textarea{width:100%;background:#11181c;color:#f2f4f5;border:1px solid #3b474e;border-radius:7px;padding:11px;font:inherit}.ei-field textarea{resize:vertical}.ei-field input:focus,.ei-field select:focus,.ei-field textarea:focus{outline:1px solid #f2c400;border-color:#f2c400}.ei-wide{grid-column:1/-1}.ei-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.ei-btn{background:#f2c400;color:#15191b;border:0;border-radius:7px;padding:11px 16px;font-weight:900;font-size:11px;cursor:pointer}.ei-btn.secondary{background:#303a40;color:#e6ebee;border:1px solid #48545c}.ei-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}.ei-metric{background:#11191d;border:1px solid #344047;border-radius:9px;padding:14px}.ei-metric small{display:block;color:#9aa6ad;font-size:10px}.ei-metric strong{display:block;color:#fff;font-size:19px;margin-top:8px}.ei-quality-list{display:grid;gap:8px;margin-top:12px}.ei-quality-item{display:flex;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid #354149;border-radius:7px;background:#11191d;font-size:11px}.ei-quality-item small{color:#9eabb2}.ei-model-status{display:grid;gap:8px;margin-top:12px}.ei-model-row{display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid #354149;border-radius:7px;font-size:11px}.ei-notice{border-left:3px solid #e4b900;background:#2a281d;padding:13px 15px;border-radius:7px;color:#e8dfbb;font-size:11px;line-height:1.6;margin:14px 0}.ei-good{color:#9cdda9}.ei-warn{color:#f3cd64}.ei-history-item{border-top:1px solid #354149;padding:12px 0;display:flex;justify-content:space-between;gap:10px;font-size:11px}.ei-library-list{display:grid;gap:8px;margin-top:12px}.ei-library-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #354149;border-radius:8px;background:#11191d;font-size:11px}.ei-library-item small{display:block;color:#9eabb2;margin-top:4px}.ei-library-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.ei-library-tools .ei-actions{align-self:end;margin:0}.ei-library-status{font-size:11px;color:#d9c77b;margin-top:10px;line-height:1.5}.ei-report{background:#f4f5f5;color:#20282e;padding:22px;border-radius:8px;margin-top:15px}.ei-report h2,.ei-report h3{color:#20282e}.ei-report p,.ei-report li{font-size:12px;line-height:1.6}.ei-table-wrap{max-width:100%;overflow-x:auto}.ei-report table{width:100%;border-collapse:collapse;font-size:11px;min-width:900px}.ei-report td,.ei-report th{padding:8px;border-bottom:1px solid #d4d9dc;text-align:left}.ei-hidden{display:none!important}
- .ei-collapsible>summary{cursor:pointer;color:#f2c400;min-height:26px;line-height:1.5;padding:5px 0;list-style-position:inside}.ei-collapsible>summary h2{display:inline;margin:0;font-weight:600}.ei-collapsible>summary:focus-visible{outline:2px solid #f2c400;outline-offset:4px;border-radius:3px}.ei-collapsible[open]>summary{border-bottom:1px solid #354149;margin-bottom:12px;padding-bottom:12px}.ei-collapsible[open]>p{margin-top:10px}.ei-collapsible:not([open]){padding-top:12px;padding-bottom:12px}.ei-collapsible>summary::marker{color:#f2c400}.ei-report>.ei-actions.ei-quick-report-actions{margin:12px 0 20px}
+ .ei-panel h2,.ei-collapsible>summary{color:#e8edf0}.ei-metric,.ei-quality-item,.ei-field,.ei-history-item,.ei-library-item{min-width:0;overflow-wrap:anywhere}.ei-metric strong{font-variant-numeric:tabular-nums}.ei-btn:disabled{opacity:.52;cursor:not-allowed}.ei-notice p{margin:6px 0;line-height:1.5}.ei-form-grid>*,.ei-result-grid>*{min-width:0}.ei-btn:focus-visible{outline:2px solid #f2c400;outline-offset:3px}
+ .ei-collapsible>summary{cursor:pointer;color:#e8edf0;min-height:26px;line-height:1.5;padding:5px 0;list-style-position:inside}.ei-collapsible>summary h2{display:inline;margin:0;font-weight:600}.ei-collapsible>summary:focus-visible{outline:2px solid #f2c400;outline-offset:4px;border-radius:3px}.ei-collapsible[open]>summary{border-bottom:1px solid #354149;margin-bottom:12px;padding-bottom:12px}.ei-collapsible[open]>p{margin-top:10px}.ei-collapsible:not([open]){padding-top:12px;padding-bottom:12px}.ei-collapsible>summary::marker{color:#f2c400}.ei-report>.ei-actions.ei-quick-report-actions{margin:12px 0 20px}
  @media(max-width:760px){.ei-form-grid{grid-template-columns:1fr 1fr}.ei-result-grid{grid-template-columns:1fr 1fr}.ei-library-tools{grid-template-columns:1fr 1fr}.ei-panel{padding:15px}.ei-hero{padding:18px}.ei-hero h1{font-size:22px}}
  @media(max-width:480px){.ei-form-grid,.ei-selector-grid,.ei-result-grid,.ei-library-tools{grid-template-columns:1fr}.ei-wide{grid-column:auto}}
  @media print{body *{visibility:hidden!important}.ei-report,.ei-report *{visibility:visible!important}.ei-report{position:absolute;inset:0;background:white!important;color:#111!important}.ei-no-print{display:none!important}}
@@ -79,7 +81,7 @@ function renderGeologicalHistory(history={}) {
 }
 export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca: bibliotecaInicial=[],projectId=null,salvarRegistro,salvarItemBiblioteca,arquivarItemBiblioteca,rascunhoInicial=null,salvarRascunho,excluirRascunho,commercial=null}){
  styles();
- let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,draftData={},refreshCurrentHistory=null;
+ let nivel="simplificado",modo="embocamento",ultimoRelatorio=null,generatedSnapshot=null,draftData={},refreshCurrentHistory=null;
  let savedDraft=rascunhoInicial,draftBusy=false,draftMessage="",refreshDraftUi=null;
  let biblioteca=Array.isArray(bibliotecaInicial)?bibliotecaInicial:[];
  let historico=Array.isArray(registros)?registros.slice():[];
@@ -95,7 +97,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  };
  const fontesSelecionadas={};
  const indicesFontes={};
- const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||""].filter(Boolean).join(" · ");
+ const labelFonte=(item,tipo)=>[item.codigo||item.bancada||item.frente||item.projeto||"Registro",item.data||item.dataInspecao||item.dataAnalise||"Sem data",item._id?"ID "+String(item._id).slice(-8):"Sem ID"].filter(Boolean).join(" · ");
  const opcoesFonte=(tipo)=>fontesOperacionais[tipo].map((item,index)=>'<option value="'+index+'">'+esc(labelFonte(item,tipo))+'</option>').join("");
  const itensBiblioteca=()=>visibleLibraryEntries(biblioteca,projectId);
  const opts=(category,defaults=[])=>libraryOptions(itensBiblioteca(),category,defaults);
@@ -103,9 +105,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  const render=(preserveDraft=true)=>{
   const previousForm=app.querySelector("#ei-form");
   if(previousForm&&preserveDraft) draftData=Object.fromEntries(new FormData(previousForm).entries());
+  ultimoRelatorio=null;generatedSnapshot=null;
   app.innerHTML=`<section class="app-page ei-page">
    <div class="app-page-head"><div><span class="app-eyebrow">MÓDULO DE ENGENHARIA</span><h1>Engenharia Inteligente</h1><p>Análise integrada de bancada, perfuração, fragmentação e custos.</p></div><button class="app-btn secondary" id="ei-back">← Voltar</button></div>
-   <section class="ei-hero"><span class="ei-kicker">BLAST DESIGN · INTELLIGENT ENGINEERING</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica. Após gerar a análise, é possível solicitar revisão documental por IA.</p>
+   <section class="ei-hero"><span class="ei-kicker">BLAST 360 · ENGENHARIA</span><h1>Transforme dados de campo em análise técnica</h1><p>Preencha as informações disponíveis. O sistema organiza os dados, calcula indicadores geométricos e econômicos que tenham base suficiente, identifica lacunas e prepara um relatório para revisão técnica. Após gerar a análise, é possível solicitar revisão documental por IA.</p>
    <div class="ei-selector-grid">
     <button type="button" class="ei-choice ${nivel==="simplificado"?"active":""}" data-level="simplificado"><strong>01 · Modo Simplificado</strong><small>Campos básicos à vista; seções complementares disponíveis ao tocar.</small></button>
     <button type="button" class="ei-choice ${nivel==="avancado"?"active":""}" data-level="avancado"><strong>02 · Modo Avançado</strong><small>Memória técnica, referências, premissas, incertezas e histórico de revisão.</small></button>
@@ -115,7 +118,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <button type="button" class="ei-choice ${modo==="bancada"?"active":""}" data-mode="bancada"><strong>Bancada em Operação</strong><small>Análise de uma situação existente e comparação de custos e resultados observados.</small></button>
    </div></section>
    <details class="ei-panel ei-no-print ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Cadastro inteligente</h2></summary><p>Reaproveite os campos próprios de uma análise anterior. Selecione novamente as fontes, comparações e evidências para evitar misturar dados de operações diferentes.</p><div class="ei-form-grid"><label class="ei-field ei-wide"><span>Reaproveitar dados de análise anterior</span><select id="ei-reuse"><option value="">Começar um cadastro novo</option>${historico.map((item,index)=>`<option value="${index}">${esc(item.bancada||item.projeto||"Análise") } · ${item.dataAnalise?new Date(item.dataAnalise).toLocaleDateString("pt-BR"):"sem data"} · ${esc(item.modo||"")}</option>`).join("")}</select></label></div></details>
-   <details class="ei-panel ei-no-print ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Dados já cadastrados</h2></summary><p>Vincule os registros existentes. A Engenharia consulta esses dados como referência; a origem continua sendo o módulo responsável. Não é necessário recadastrar as mesmas informações.</p><div class="ei-form-grid">
+   <details class="ei-panel ei-no-print ei-collapsible" id="ei-linked-panel" ${nivel==="avancado"?"open":""}><summary><h2>Dados já cadastrados</h2></summary><p>Vincule os registros existentes. A Engenharia consulta esses dados como referência; a origem continua sendo o módulo responsável. Não é necessário recadastrar as mesmas informações.</p><div class="ei-form-grid">
     <label class="ei-field"><span>Bancada caracterizada</span><select id="ei-source-bancada"><option value="">Não vincular</option>${opcoesFonte("bancada")}</select></label>
     <label class="ei-field"><span>Registro de perfuração</span><select id="ei-source-perfuracao"><option value="">Não vincular</option>${opcoesFonte("perfuracao")}</select></label>
     <label class="ei-field"><span>Inspeção de qualidade</span><select id="ei-source-qualidade"><option value="">Não vincular</option>${opcoesFonte("qualidade")}</select></label>
@@ -143,7 +146,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <div id="ei-library-status" class="ei-library-status" aria-live="polite"></div>
     <div id="ei-library-items" class="ei-library-list">${itensBiblioteca().map(item=>`<div class="ei-library-item"><span><strong>${esc(item.name)}</strong><small>${item.entry_type==="profile"?"Perfil · "+esc(PROFILE_FIELDS[item.category]?.label||item.category)+" · revisão "+(Number(item.revision)||1)+" · "+(Array.isArray(item.revision_history)?item.revision_history.length:0)+" versão(ões) anterior(es)":"Catálogo · "+esc(LIBRARY_CATEGORIES[item.category]||item.category)} · ${item.project_id?"Projeto atual":"Biblioteca geral"}</small></span>${item.entry_type==="profile"?`<button type="button" class="ei-btn secondary" data-library-history="${esc(item.id)}">Histórico</button>`:""}<button type="button" class="ei-btn secondary" data-library-archive="${esc(item.id)}">Arquivar</button></div>`).join("")||'<p class="app-empty">Sua biblioteca ainda está vazia. Adicione uma opção ou salve um perfil abaixo.</p>'}</div>
    </details><form id="ei-form">
-    <section class="ei-panel"><h2>Dados básicos da análise</h2><p>Informe o responsável e o objetivo. Vincule os dados existentes acima quando disponíveis. É possível gerar um relatório preliminar com dados parciais; as lacunas continuam sinalizadas.</p><div class="ei-form-grid">
+    <section class="ei-panel"><h2>Dados básicos da análise</h2><div id="ei-live-summary" class="ei-notice" role="status"></div><button type="button" class="ei-btn secondary" id="ei-link-shortcut">Vincular dados dos módulos</button><p id="ei-analysis-status" role="status" class="ei-library-status"></p><p>Informe o responsável e o objetivo. Vincule os dados existentes acima quando disponíveis. É possível gerar um relatório preliminar com dados parciais; as lacunas continuam sinalizadas.</p><div class="ei-form-grid">
      ${field("responsavel","Responsável pela análise")}${select("objetivo","Objetivo principal",opts("objetivo",["Melhorar uniformidade da fragmentação","Reduzir custo global","Reduzir matacões","Reduzir finos excessivos","Aumentar produtividade","Avaliação inicial do embocamento","Outro"]))}</div>${nivel==="simplificado"?`<div class="ei-actions ei-no-print"><button class="ei-btn" type="submit">Gerar análise e relatório</button><button class="ei-btn secondary" type="button" id="ei-history-shortcut">Ver histórico</button></div>`:""}</section>
     <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Dados complementares e revisão</h2></summary><div class="ei-form-grid">
      ${field("malhaAtual","Identificação da referência de malha / croqui")}${fieldList("bitAtual","Bit — fabricante e modelo",opts("bit",["Epiroc","Sandvik","Mincon","Rockmore","Outro / informar"]))}${select("metodoFuracao","Método de perfuração complementar",opts("metodo_furacao",DRILLING.method))}${select("condicaoFuracao","Condição da furação complementar",opts("condicao_furacao",DRILLING.condition))}${field("vidaBit","Vida útil observada do bit (m ou furos)","number")}${field("numeroFogos","Quantidade de desmontes anteriores comparáveis","number")}${field("metaVariacao","Limite de variação de custo desejado (%)","number")}
@@ -179,8 +182,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      ${area("fonteMedicaoFragmentacao","Fonte, escala, peneiras ou software utilizado","Identifique relatório, escala de imagem, abertura das peneiras, método de amostragem e limitações.")}
     </div><div id="ei-fragmentation-preview" class="ei-library-status" aria-live="polite">Sem medição granulométrica registrada.</div></details>
     <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Comparação com cenário alternativo</h2></summary><p>Preencha somente valores de uma alternativa já estudada ou orçada. Os valores do cenário atual são consultados no módulo Gestão de Custos, sem novo lançamento nesta tela.</p><div class="ei-form-grid">
-     ${field("cenarioNome","Identificação do cenário alternativo")}${field("altCustoPerfuracao","Perfuração — alternativa (R$)","number")}${field("altCustoBits","Bits / ferramentas — alternativa (R$)","number")}${field("altCustoInsumos","Explosivos e outros custos diretos — alternativa (R$)","number")}${field("altCustoCarregamento","Carregamento — alternativa (R$)","number")}${field("altCustoTransporte","Transporte — alternativa (R$)","number")}${field("altCustoBritagem","Britagem / processamento — alternativa (R$)","number")}${field("altCustoRetrabalho","Matacões / retrabalho — alternativa (R$)","number")}${field("altOutrosCustos","Outros custos — alternativa (R$)","number")}${field("altProducao","Toneladas correspondentes (t)","number")}
-    </div><div id="ei-cost-preview" class="ei-result-grid"></div><div id="ei-scenario-preview" class="ei-result-grid"></div></details>
+     ${field("cenarioNome","Identificação do cenário alternativo")}${COST_CATEGORIES.map(([key,label])=>field(alternativeKey(key),label+" — alternativa (R$)","number")).join("")}${field("altProducao","Toneladas correspondentes (t)","number")}
+     <label class="ei-field ei-wide"><span>A alternativa usa a mesma abrangência, período, moeda, unidade de massa e critério contábil do lançamento atual?</span><select name="altBaseEquivalente"><option value="">Não conferido</option><option value="confirmada">Sim — base conferida</option><option value="diferente">Não — base diferente</option></select></label>
+     <p class="ei-wide">Preencha todas as categorias; informe 0 apenas quando o custo for efetivamente zero. Dados ausentes permanecem pendentes.</p>
+    </div><div id="ei-cost-preview" class="ei-result-grid"></div><div id="ei-scenario-preview" class="ei-result-grid"></div><div id="ei-cost-basis" class="ei-library-status" aria-live="polite"></div></details>
     <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Registros técnicos comparados</h2></summary><p>Selecione análises já cadastradas da bancada em operação. Os valores são históricos, não constituem recomendação nem comparação de segurança. Custos incompletos não são exibidos como custo total.</p><div class="ei-form-grid">
      ${[1,2,3].map(i=>`<label class="ei-field"><span>Registro ${i}</span><select name="comparacaoRegistro${i}"><option value="">Não selecionar</option>${analisesRegistradas.map(r=>`<option value="${esc(r.id)}">${esc([r.bench,r.label,r.date].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`).join("")}
     </div><div id="ei-comparacao-registros" aria-live="polite"></div></details>
@@ -195,10 +200,11 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    </form>
    <section id="ei-output" class="ei-panel ei-hidden"></section>
    <section class="ei-panel ei-no-print"><h2>Histórico de análises</h2><p>Registros salvos neste ambiente.</p><div id="ei-history"></div></section>
-   <section class="ei-panel ei-no-print"><h2>Emitir relatório de Engenharia Inteligente</h2><p>Imprima a análise atual gerada ou o histórico salvo deste módulo.</p><div class="ei-actions"><button type="button" class="ei-btn" id="ei-print-current">Gerar PDF da análise atual</button><button type="button" class="ei-btn secondary" id="ei-print-history">Gerar PDF das análises salvas</button></div><p id="ei-print-status" role="status"></p></section>
+   <section class="ei-panel ei-no-print"><h2>Emitir relatório de Engenharia Inteligente</h2><p>Imprima a análise atual gerada ou o histórico salvo deste módulo.</p><div class="ei-actions"><button type="button" class="ei-btn" id="ei-print-current" disabled>Gerar PDF da análise atual</button><button type="button" class="ei-btn secondary" id="ei-print-history">Gerar PDF das análises salvas</button></div><p id="ei-print-status" role="status"></p></section>
    <div class="ei-notice"><strong>Limite de utilização desta versão:</strong> este módulo organiza dados, verifica sua completude e calcula indicadores descritivos e econômicos. Ainda não executa nem valida dimensionamento de malha, escolha operacional de bit, carga ou sequência de iniciação. Qualquer alternativa de projeto deverá ser elaborada e aprovada pelo responsável técnico, com base em dados suficientes, normas aplicáveis e avaliação de risco.</div>
   </section>`;
   app.querySelector("#ei-back").onclick=voltar;
+  app.querySelector("#ei-link-shortcut").onclick=()=>{const panel=app.querySelector("#ei-linked-panel");panel.open=true;panel.scrollIntoView({behavior:"smooth",block:"start"});};
   app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{nivel=b.dataset.level;render();});
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{modo=b.dataset.mode;render();});
   const form=app.querySelector("#ei-form");
@@ -215,6 +221,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   saveDraftButton.onclick=async()=>{
    if(draftBusy)return;
    const fields=collectEditableDraftFields(form);
+   delete fields.altBaseEquivalente;
    const activeMappings=Object.fromEntries(Object.entries(mapasFontes).filter(([tipo])=>indicesFontes[tipo]!==undefined&&indicesFontes[tipo]!==""));
    for(const name of linkedFieldNames(activeMappings))delete fields[name];
    const draft=createEngineeringDraft({level:nivel,mode:modo,fields});
@@ -228,7 +235,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    if(!savedDraft||draftBusy)return;
    if(Object.keys(collectEditableDraftFields(form)).some(key=>String(form.elements.namedItem(key)?.value||"").trim())&&!window.confirm("Substituir o preenchimento atual pelo rascunho salvo?"))return;
    for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];}
-   nivel=savedDraft.level;modo=savedDraft.mode;draftData={...savedDraft.fields};ultimoRelatorio=null;
+   nivel=savedDraft.level;modo=savedDraft.mode;draftData={...savedDraft.fields,altBaseEquivalente:""};ultimoRelatorio=null;
    draftMessage="Rascunho retomado. Confira os dados e restabeleça os vínculos antes de emitir.";render(false);
   };
   deleteDraftButton.onclick=async()=>{
@@ -249,7 +256,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     if(reuse.value!==""&&!item)return;
     if(!confirm(item?"Carregar uma nova análise com os campos próprios deste registro? Os vínculos de fontes e a revisão anterior não serão reaproveitados.":"Começar um novo cadastro e limpar os campos atuais?")){reuse.value="";return;}
     for(const type of Object.keys(indicesFontes)){delete indicesFontes[type];delete fontesSelecionadas[type];}
-    draftData=prepareReuseDraft(item,[...linkedFieldNames(mapasFontes),...Array.from(form.querySelectorAll('input[type="hidden"][name]'),control=>control.name)]);
+    draftData=prepareReuseDraft(item,["altBaseEquivalente",...linkedFieldNames(mapasFontes),...Array.from(form.querySelectorAll('input[type="hidden"][name]'),control=>control.name)]);
     if(item?.nivel==="simplificado"||item?.nivel==="avancado")nivel=item.nivel;
     if(item?.modo==="embocamento"||item?.modo==="bancada")modo=item.modo;
     ultimoRelatorio=null;render(false);
@@ -258,18 +265,26 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    });
   const sourceStatus=app.querySelector("#ei-source-status");
    const sourceSummary=app.querySelector("#ei-source-summary");
-   const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&value!==null&&value!==undefined&&String(value).trim()!==""&&!["fotos"].includes(key)).slice(0,8);return `<div class="ei-metric"><small>${esc(labels[tipo])} · ${esc(ref.identificacao)}</small><strong>${campos.length} dados</strong><small>${campos.map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</small></div>`;}).join("")||"";};
+   const atualizarResumoFontes=()=>{if(!sourceSummary)return;const labels={bancada:"Bancada",perfuracao:"Perfuração",qualidade:"Controle de Qualidade",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};sourceSummary.innerHTML=Object.entries(fontesSelecionadas).map(([tipo,ref])=>{const item=fontesOperacionais[tipo][Number(app.querySelector("#ei-source-"+tipo)?.value)];if(!item)return "";const campos=Object.entries(item).filter(([key,value])=>!key.startsWith("_")&&["string","number","boolean"].includes(typeof value)&&String(value).trim()!==""&&!["fotos"].includes(key));return `<div class="ei-metric"><small>${esc(labels[tipo])}</small><strong>${esc(item.codigo||item.bancada||item.frente||"Sem identificação")}</strong><small>${esc(item.data||item.dataInspecao||item.dataAnalise||"Data não informada")} · ${campos.length} campos registrados · ${esc(ref.id||"Sem ID")}</small></div>`;}).join("")||"";};
   const textoEvidencias=(item,campos)=>campos.filter(([rotulo,chave])=>item[chave]!==undefined&&item[chave]!==null&&String(item[chave]).trim()!=="").map(([rotulo,chave])=>rotulo+": "+item[chave]).join(" · ");
   const mapasFontes={
    bancada:{bancada:item=>item.codigo||item.bancada||item.frente,projeto:"projeto",litologia:"material",maciço:"resistencia",alteracao:"grauAlteracao",agua:"agua",altura:"altura",extensao:"extensao",largura:"largura",condicaoFace:"condicaoFace",estrutura:item=>[item.fraturas,item.falhas].filter(Boolean).join(" · "),descricao:item=>[item.descricaoMaterial,item.orientacaoFraturas,item.detalheTrincas,item.detalheFalhas,item.observacoes].filter(Boolean).join(" · ")},
    perfuracao:{bancada:"bancada",equipamento:"equipamento",diametro:"diametro",profundidade:"profundidade"},
    qualidade:{bancada:"bancada",historico:item=>isQualityInspection(item)?[item.resumoInspecao,item.observacoes,item.naoConformidade,item.acaoCorretiva].filter(Boolean).join(" · "):textoEvidencias(item,[["Profundidade planejada (m)","profundidadePlanejada"],["Profundidade medida (m)","profundidadeExecutada"],["Quantidade planejada","quantidadePlanejada"],["Quantidade executada","quantidadeExecutada"],["Afastamento planejado (m)","afastamentoPlanejado"],["Espaçamento planejado (m)","espacamentoPlanejado"],["Inclinação planejada (°)","inclinacaoPlanejada"],["Inclinação medida (°)","inclinacaoExecutada"],["Azimute planejado (°)","azimutePlanejado"],["Azimute medido (°)","azimuteExecutado"],["Conformidade","conformidade"],["Desvios","naoConformidade"],["Ação corretiva","acaoCorretiva"]])},
    posDetonacao:{bancada:"bancada",litologia:"litologia",fragmentacao:"fragmentacao",historico:item=>textoEvidencias(item,[["Distribuição granulométrica / matacões","distribuicao"],["Deslocamento da pilha","deslocamento"],["Condição do piso","piso"],["Backbreak","backbreak"],["Projeção","projecao"],["Ocorrências","ocorrencia"],["Observações","observacoes"],["Conclusão","conclusao"]])},
-   custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos].reduce((total,value)=>total+(value===""||value==null?0:Number(value)||0),0)||"",custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
+   custos:{bancada:"bancada",custoPerfuracao:"custoPerfuracao",custoInsumos:item=>{const values=[item.custoExplosivos,item.custoAcessorios,item.custoEquipamentos];return values.every(value=>value!=null&&String(value).trim()!==""&&Number.isFinite(Number(value))&&Number(value)>=0)?values.reduce((total,value)=>total+Number(value),0):"";},custoCarregamento:"custoCarregamento",custoTransporte:"custoTransporte",outrosCustos:"outrosCustos",producaoCusto:"producaoToneladas",toneladas:"producaoToneladas",premissasCustos:"criterioApuracao"},
    sismografia:{bancada:"bancada",historico:item=>textoEvidencias(item,[["PPV (mm/s)","ppv"],["Frequência (Hz)","frequencia"],["Distância (m)","distancia"],["Sismógrafo","sismografo"],["Número de série","numeroSerie"],["Certificado de calibração","certificadoCalibracao"],["Ponto de monitoramento","pontoMonitoramento"],["Critério de referência","criterioReferencia"],["Resultado","resultado"],["Observações","observacoes"]])}
   };
+  const selectedRecords=()=>Object.fromEntries(Object.entries(indicesFontes).map(([type,index])=>[type,fontesOperacionais[type]?.[Number(index)]]).filter(([,value])=>value));
   const atualizarCamposVinculados=()=>{
     const values=composeLinkedFields(mapasFontes,fontesOperacionais,indicesFontes);
+    const selected=selectedRecords();
+    // Preserve the primary characterization and all source observations, not just the last linked module.
+    const primary=selected.bancada;
+    if(primary?.material)values.litologia=primary.material;
+    if(primary?.codigo||primary?.bancada||primary?.frente)values.bancada=primary.codigo||primary.bancada||primary.frente;
+    const history=Object.entries(selected).filter(([type])=>mapasFontes[type]?.historico).map(([type,item])=>{const detail=mapasFontes[type].historico(item);return detail?nomesModulosFonte[type]+": "+detail:"";}).filter(Boolean);
+    values.historico=history.join(" | ");
     for(const [name,value] of Object.entries(values)){
       const control=form.elements.namedItem(name);
       if(control)control.value=value;
@@ -289,8 +304,11 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const qualidade=dadosFonteSelecionada("qualidade");
    const sismografia=dadosFonteSelecionada("sismografia");
    return {
+    bancada:dadosFonteSelecionada("bancada"),
+    custos:dadosFonteSelecionada("custos"),
+    posDetonacao:dadosFonteSelecionada("posDetonacao"),
     perfuracao:perfuracao?{...perfuracao,validacao:validateDrillingRecord(perfuracao.dados)}:null,
-    controleQualidade:qualidade?{...qualidade,validacao:validateDrillingRecord(qualidade.dados)}:null,
+    controleQualidade:qualidade?{...qualidade,validacao:validateDrillingRecord(qualidade.dados),metricas:isQualityInspection(qualidade.dados)?qualityMetrics(qualidade.dados):null}:null,
     sismografia:sismografia?{...sismografia,validacao:validateVibrationMeasurement(sismografia.dados)}:null,
     historicoSismografia:summarizeVibrationHistory(fontesOperacionais.sismografia),
     historicoPosDetonacao:summarizeBlastOutcomeHistory(fontesOperacionais.posDetonacao),
@@ -304,6 +322,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    if(control&&indicesFontes[tipo]!==undefined)control.value=indicesFontes[tipo];
    control?.addEventListener("change",()=>{
     const index=control.value;
+    if(tipo==="custos")form.elements.namedItem("altBaseEquivalente").value="";
     if(index===""){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];atualizarCamposVinculados();draftData=Object.fromEntries(new FormData(form).entries());if(sourceStatus)sourceStatus.textContent="Vínculo removido e dados derivados atualizados conforme as fontes restantes.";atualizarResumoFontes();updateCosts();return;}
     const item=fontesOperacionais[tipo][Number(index)];if(!item)return;
     indicesFontes[tipo]=index;
@@ -347,13 +366,13 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelector("#ei-catalog-save").onclick=async()=>{const category=app.querySelector("#ei-catalog-category").value;const name=app.querySelector("#ei-catalog-name").value.trim();if(!name){libraryStatus.textContent="Informe o nome da opção que deseja cadastrar.";return;}try{const item=createLibraryEntry({entryType:"catalog_option",category,name,projectId:escopoAtual(),description:"Opção personalizada cadastrada pelo usuário."});const result=await persistLibraryItem(item);app.querySelector("#ei-catalog-name").value="";const message=result.setupRequired?"Salvo neste aparelho. Para sincronizar entre sessões, execute a migração supabase/engineering-library.sql no Supabase.":result.queued?"Salvo neste aparelho; sincronização será retomada quando houver conexão.":"Opção adicionada à biblioteca.";render();app.querySelector("#ei-library-status").textContent=message;}catch(error){libraryStatus.textContent=error.message;}};
   app.querySelector("#ei-profile-save").onclick=async()=>{const category=app.querySelector("#ei-profile-category").value;const name=app.querySelector("#ei-profile-name").value.trim();try{const payload=profilePayload(Object.fromEntries([...profileEditor.querySelectorAll("[name]")].map(control=>[control.name,control.value])),category);const item=createLibraryEntry({entryType:"profile",category,name,payload,projectId:escopoAtual(),description:PROFILE_FIELDS[category].label});const result=await persistLibraryItem(item);refreshLibrary();app.querySelector("#ei-profile-load").value=item.id;const message=result.setupRequired?"Perfil salvo neste aparelho. Execute a migração SQL para habilitar a sincronização em nuvem.":result.queued?"Perfil salvo localmente; sincronização pendente.":result.localOnly?"Perfil salvo neste aparelho, mas não sincronizado com a nuvem"+(result.syncError?": "+result.syncError:"."):"Perfil salvo e disponível para carregar.";app.querySelector("#ei-library-status").textContent=message;}catch(error){libraryStatus.textContent=error.message;}};
   app.querySelector("#ei-profile-update").onclick=async()=>{const id=app.querySelector("#ei-profile-load").value;const existing=itensBiblioteca().find(item=>String(item.id)===String(id));if(!existing||existing.entry_type!=="profile"){libraryStatus.textContent="Selecione um perfil salvo para atualizar.";return;}const name=app.querySelector("#ei-profile-name").value.trim()||existing.name;if(!confirm("Atualizar o perfil \""+existing.name+"\"? A revisão atual será incrementada e os relatórios já emitidos permanecerão inalterados."))return;try{const payload=profilePayload(Object.fromEntries([...profileEditor.querySelectorAll("[name]")].map(control=>[control.name,control.value])),existing.category);const revised=reviseLibraryProfile(existing,{name,payload,description:PROFILE_FIELDS[existing.category].label});const result=await persistLibraryItem(revised);refreshLibrary();app.querySelector("#ei-profile-load").value=revised.id;const message=result.setupRequired?"Nova revisão salva neste aparelho. A sincronização em nuvem depende da configuração do Supabase.":result.queued?"Nova revisão salva localmente; sincronização pendente.":result.localOnly?"Nova revisão salva neste aparelho, mas não sincronizada com a nuvem"+(result.syncError?": "+result.syncError:"."):"Perfil atualizado para a revisão "+revised.revision+".";app.querySelector("#ei-library-status").textContent=message;}catch(error){libraryStatus.textContent=error.message;}};
-  app.querySelector("#ei-profile-apply").onclick=()=>{const id=app.querySelector("#ei-profile-load").value;const item=itensBiblioteca().find(entry=>String(entry.id)===String(id));if(!item){libraryStatus.textContent="Selecione um perfil da biblioteca.";return;}if(item.category==="economia"&&!confirm("Este modelo contém valores econômicos de referência. Eles não são custos atuais confirmados. Deseja carregar os valores para conferência e atualização?"))return;const applied=applyProfileToForm(form,item);draftData=Object.fromEntries(new FormData(form).entries());updateCosts();libraryStatus.textContent=applied.length+" campo(s) preenchido(s) pelo perfil. Confira os dados e confirme os valores reais antes de gerar o relatório.";};
+  app.querySelector("#ei-profile-apply").onclick=()=>{const id=app.querySelector("#ei-profile-load").value;const item=itensBiblioteca().find(entry=>String(entry.id)===String(id));if(!item){libraryStatus.textContent="Selecione um perfil da biblioteca.";return;}const editablePayload=Object.fromEntries(Object.entries(item.payload||{}).filter(([key])=>{const c=form.elements.namedItem(key);return c&&c.type!=="hidden";}));const applied=applyProfileToForm(form,{...item,payload:editablePayload});draftData=Object.fromEntries(new FormData(form).entries());updateCosts();libraryStatus.textContent=applied.length+" campo(s) editável(is) preenchido(s) pelo perfil. Dados de origem e custos atuais são carregados exclusivamente dos módulos vinculados.";};
   app.querySelector("#ei-library-items").addEventListener("click",async event=>{const historyButton=event.target.closest("[data-library-history]");if(historyButton){const profile=biblioteca.find(entry=>String(entry.id)===historyButton.dataset.libraryHistory);if(!profile)return;const versions=[...(Array.isArray(profile.revision_history)?profile.revision_history:[]),{revision:Number(profile.revision)||1,name:profile.name,description:profile.description,payload:profile.payload,updated_at:profile.updated_at||profile.created_at,captured_at:"Versão atual"}];const summary=versions.map(version=>"REV. "+version.revision+" · "+(version.captured_at==="Versão atual"?"ATUAL":version.captured_at?new Date(version.captured_at).toLocaleString("pt-BR"):"data não registrada")+"\\n"+(version.name||"Sem nome")+"\\n"+Object.entries(version.payload||{}).map(([key,value])=>key+": "+String(value)).join("\\n")).join("\\n\\n--------------------\\n\\n");alert("Histórico do perfil: "+profile.name+"\\n\\n"+summary);return;}const button=event.target.closest("[data-library-archive]");if(!button)return;const item=biblioteca.find(entry=>String(entry.id)===button.dataset.libraryArchive);if(!item)return;if(!confirm("Arquivar este item? Ele deixará de aparecer nas seleções, mas o histórico de análises já emitidas será preservado."))return;button.disabled=true;try{if(commercial&&typeof arquivarItemBiblioteca!=="function")throw Error("Sem permissão de arquivamento.");if(typeof arquivarItemBiblioteca==="function")await arquivarItemBiblioteca(item);item.is_active=false;item.updated_at=new Date().toISOString();refreshLibrary();libraryStatus.textContent="Item arquivado. Análises antigas não foram alteradas.";}catch(error){button.disabled=false;libraryStatus.textContent="Não foi possível arquivar: "+error.message;}});
   refreshLibrary();
   for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
+  atualizarCamposVinculados();
   const costArea=app.querySelector("#ei-cost-preview");
-  const costIds=COST_FIELDS;
-  const altCostIds=ALTERNATIVE_COST_FIELDS;
+  const basisArea=app.querySelector("#ei-cost-basis");
   const scenarioArea=app.querySelector("#ei-scenario-preview");
   const readinessSummary=app.querySelector("#ei-readiness-summary");
   const readinessItems=app.querySelector("#ei-readiness-items");
@@ -377,18 +396,18 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const updateEngineeringReadiness=()=>{
    const data=Object.fromEntries(new FormData(form).entries());
    const linked=Object.keys(fontesSelecionadas);
-   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]).join(", "):"";
+   const sourceFor=(keys)=>linked.some(type=>keys.includes(type))?"Registro vinculado: "+keys.filter(type=>fontesSelecionadas[type]).map(type=>nomesModulosFonte[type]+" ("+fontesSelecionadas[type].identificacao+")").join(", "):"";
    const fields=[
-    {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada"])},
-    {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(["bancada"])},
+    {key:"projeto",label:"Projeto / identificação",value:data.projeto||data.bancada,required:true,source:sourceFor(["bancada","perfuracao","qualidade","posDetonacao","custos","sismografia"])},
+    {key:"litologia",label:"Litologia",value:data.litologia,required:true,source:sourceFor(selectedRecords().bancada?.material?["bancada"]:["posDetonacao"])},
     {key:"maciço",label:"Condição do maciço",value:data.maciço,required:true,source:sourceFor(["bancada"])},
     {key:"altura",label:"Altura da bancada",value:data.altura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
     {key:"extensao",label:"Extensão da frente",value:data.extensao,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
     {key:"largura",label:"Largura da praça",value:data.largura,required:true,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["bancada"])},
-    {key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",source:sourceFor(["perfuracao","qualidade"])},
-    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao","qualidade"])},
+    {key:"diametro",label:"Diâmetro de perfuração existente",value:data.diametro,required:modo==="bancada",source:sourceFor(["perfuracao"])},
+    {key:"profundidade",label:"Profundidade medida/informada",value:data.profundidade,required:modo==="bancada",requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:sourceFor(["perfuracao"])},
     {key:"fragmentacao",label:"Resultado pós-detonação",value:data.fragmentacao,required:modo==="bancada",source:sourceFor(["posDetonacao"])},
-    {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(["posDetonacao","qualidade","sismografia"])},
+    {key:"historico",label:"Histórico/evidências",value:data.historico||data.descricao,required:modo==="bancada",source:sourceFor(data.historico?["posDetonacao","qualidade","sismografia"]:["bancada"])},
     {key:"rqdObservado",label:"RQD observado",value:data.rqdObservado,requiresUnit:true,unit:"%",validate:value=>Number(value)>=0&&Number(value)<=100,source:data.fonteCaracterizacao},
     {key:"ucsObservada",label:"UCS observada",value:data.ucsObservada,requiresUnit:true,unit:"MPa",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
     {key:"espacamentoDescontinuidades",label:"Espaçamento de descontinuidades",value:data.espacamentoDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
@@ -401,8 +420,33 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"tipoDescontinuidade",label:"Estruturas / descontinuidades",value:data.tipoDescontinuidade,source:data.fonteCaracterizacao},
     {key:"metodoCaracterizacao",label:"Método de caracterização",value:data.metodoCaracterizacao,source:data.fonteCaracterizacao},
     {key:"fonteCaracterizacao",label:"Fonte documental da caracterização",value:data.fonteCaracterizacao,source:data.fonteCaracterizacao},
+    {key:"objetivo",label:"Objetivo principal",value:data.objetivo,required:true,source:"Informado no formulário"},
     {key:"responsavel",label:"Responsável pela análise",value:data.responsavel,required:true,source:"Informado no formulário"}
    ];
+   const selected=selectedRecords();
+   const economics=linkedEconomics(selected.custos,data);
+   const costsRequired=data.objetivo==="Reduzir custo global";
+   const costSource=selected.custos?nomesModulosFonte.custos+" · "+labelFonte(selected.custos,"custos"):"";
+   fields.push(
+    {key:"custosCompletos",label:"Apuração integral de custos",value:economics.current.total,required:costsRequired,requiresUnit:true,unit:"BRL",source:costSource},
+    {key:"massaCustos",label:"Massa correspondente à apuração",value:economics.current.tons,required:costsRequired,requiresUnit:true,unit:"t",source:costSource},
+    {key:"periodoCustos",label:"Período de apuração",value:economics.current.period,required:costsRequired,source:costSource},
+    {key:"criterioCustos",label:"Critério de apuração",value:economics.current.criterion,required:costsRequired,source:costSource}
+   );
+   for(const item of fields){
+    const direct=Object.entries(mapasFontes).filter(([type,mapping])=>selected[type]&&Object.hasOwn(mapping,item.key));
+    if(direct.length===1){
+     const [type,mapping]=direct[0],record=selected[type],origin=mapping[item.key];
+     const value=typeof origin==="function"?origin(record):record[origin];
+     if(value!=null&&String(value).trim()!==""&&String(item.value)===String(value)){
+      item.source=nomesModulosFonte[type]+" · "+labelFonte(record,type);
+      item.sourceType="Registro vinculado";item.capturedAt=record.data||record.dataInspecao||record.dataAnalise;item.responsible=record.responsavel;
+     }
+    }
+    if(item.key==="fonteCaracterizacao"||["rqdObservado","ucsObservada","espacamentoDescontinuidades","persistenciaDescontinuidades","aberturaDescontinuidades","mergulhoDescontinuidades","direcaoMergulho","alteracaoRocha","condicaoAguaGeomecanica","tipoDescontinuidade"].includes(item.key)){
+      item.method=data.metodoCaracterizacao;item.capturedAt=data.dataCaracterizacao;item.sourceType=data.fonteCaracterizacao?"Fonte documental declarada":null;
+    }
+   }
    const quality=assessDataQuality([{id:"Análise",fields}]);
    const labels={complete:"Registrado",missing_required:"Obrigatório ausente",missing_optional:"Opcional ausente",missing_unit:"Unidade ausente",invalid:"Valor inválido",source_unverified:"Origem documental pendente"};
    const summaryLabel=quality.readiness==="insuficiente"?"Dados insuficientes":quality.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão";
@@ -416,29 +460,48 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const evidenciaSelecionada=data=>evidenciasFragmentacao.find(r=>r.key===data.evidenciaFragmentacao)||null;
   const renderComparacao=rows=>rows.length?'<p>Valores individuais em ordem de seleção, sem ranking. Confira período, critérios de apuração e condições de cada registro.</p>'+rows.map(r=>`<div class="ei-quality-item"><div><strong>${esc(r.label)}</strong><br>${esc(r.bench||"Bancada não informada")} · ${esc(r.lithology||"Litologia não informada")}<br><small>ID: ${esc(r.id)} · ${esc(r.date||"Data não informada")}<br>Base de custos: ${esc(r.basis||"Não informada")}</small></div><div>${r.costPerTon===null?"R$/t indisponível":money(r.costPerTon)+"/t"}<br>${r.tons===null?"Massa pendente":number(r.tons)+" t"}</div></div>`).join(""):'<p>Nenhum registro selecionado. Cadastre e salve uma análise em Bancada em Operação com a identificação da malha no projeto atual.</p>';
   const renderEvidencia=r=>r?`<p><strong>${esc(r.bench||"Bancada não identificada")} · ${esc(r.date||"Data não informada")}</strong> · ${esc(r.imageName||"Fotografia")} · ${r.count} fragmentos<br>ID: ${esc(r.recordId)} / foto ${r.photoIndex+1} · versão ${esc(r.engineVersion||"Não informada")}<br>${["P20","P50","P80","P90"].map((p,i)=>p+": "+number(r.percentilesCm[i])+" cm").join(" · ")}<br>${esc(r.basis)} ${esc(r.status)}. Confira se a evidência corresponde à bancada e à data da análise.</p>`:'<p>Nenhuma fotografia vinculada. Salve uma análise de fragmentação no projeto atual para disponibilizá-la aqui.</p>';
+  const outputCurrent=()=>snapshotAnalysis(Object.fromEntries(new FormData(form).entries()),indicesFontes,nivel,modo);
+  const invalidateReport=()=>{
+   if(!ultimoRelatorio||generatedSnapshot===outputCurrent())return;
+   ultimoRelatorio=null;generatedSnapshot=null;
+   const output=app.querySelector("#ei-output");output.replaceChildren();output.classList.add("ei-hidden");output.classList.remove("ei-report");
+   app.querySelector("#ei-print-current").disabled=true;
+   app.querySelector("#ei-analysis-status").textContent="Dados alterados. Gere novamente a análise antes de salvar ou emitir o PDF.";
+  };
+  const econCards=(item,label)=>`<div class="ei-metric"><small>${label} — ${item.complete?"total apurado":"subtotal informado"}</small><strong>${money(item.complete?item.total:item.subtotal)}</strong><small>${item.supplied}/${COST_CATEGORIES.length} categorias</small></div><div class="ei-metric"><small>${label} — custo por tonelada</small><strong>${item.perTon===null?"Não calculável":money(item.perTon)+"/t"}</strong></div><div class="ei-metric"><small>${label} — massa</small><strong>${item.tons===null?"Pendente":number(item.tons)+" t"}</strong></div>`;
+  const costDetails=economics=>`<p><strong>Base atual:</strong> ${esc(economics.current.period||"Período pendente")} · ${esc(economics.current.criterion||"Critério pendente")}.</p><p>${economics.comparable?"Bases declaradas equivalentes; comparação exclusivamente contábil.":economics.reasons.map(esc).join(" ")}</p>`;
+  const renderIntegrity=integrity=>[...integrity.errors,...integrity.warnings].map(esc).join(" ");
   const updateCosts=()=>{
-   const data=Object.fromEntries(new FormData(form).entries());
+   invalidateReport();
+   const data=Object.fromEntries(new FormData(form).entries()),selected=selectedRecords();
    app.querySelector("#ei-comparacao-registros").innerHTML=renderComparacao(registrosComparados(data));
    app.querySelector("#ei-evidencia-fragmentacao").innerHTML=renderEvidencia(evidenciaSelecionada(data));
+   const quality=updateEngineeringReadiness();
+   updateGeomechanicalPreview();updateFragmentationPreview();
    const errors=validateNumericInputs(data);
-   if(errors.length){costArea.textContent="Revise os campos numéricos.";scenarioArea.textContent="";return;}
-   const economics=calculateEconomics(data);
-   const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,comparable,deltaPerTon:delta,percentageChange:pct}=economics;
-   updateEngineeringReadiness();
-   updateGeomechanicalPreview();
-   updateFragmentationPreview();
-   costArea.innerHTML=`<div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Base de produção</small><strong>${tons>0?number(tons)+" t":"Pendente"}</strong></div>`;
-   scenarioArea.innerHTML=`<div class="ei-metric"><small>Custo alternativo</small><strong>${altTotal>0?money(altTotal):"—"}</strong></div><div class="ei-metric"><small>Custo alternativo por tonelada</small><strong>${altTotal>0&&altTons>0?money(altTotal/altTons)+"/t":"—"}</strong></div><div class="ei-metric"><small>Variação por tonelada</small><strong>${comparable?(delta>0?"+":"")+money(delta)+"/t ("+(pct>0?"+":"")+number(pct)+"%)":"Preencha os dois cenários"}</strong></div>`;
+   const integrity=linkedSourceIntegrity(selected,projectId,evidenciaSelecionada(data));
+   const economics=linkedEconomics(selected.custos,data);
+   const missing=quality.items.filter(item=>item.required&&item.status!=="complete").map(item=>item.label);
+   const live=app.querySelector("#ei-live-summary");
+   const inspection=isQualityInspection(selected.qualidade)?qualityMetrics(selected.qualidade):null;
+   live.innerHTML=`<strong>${integrity.errors.length?"Vínculos incompatíveis":quality.completeRequired+"/"+quality.required+" campos obrigatórios registrados"}</strong> · ${Object.keys(selected).length}/6 fontes vinculadas.<p>${missing.length?"A conferir: "+missing.map(esc).join(", ")+".":"Dados mínimos registrados; revisão técnica necessária."}</p><p>${renderIntegrity(integrity)}</p><p>${economics.current.perTon===null?"Custo/t indisponível — confira Gestão de Custos.":"Custo/t apurado: "+money(economics.current.perTon)+"/t."}</p>${inspection?"<p>Inspeção vinculada: "+inspection.checkCount+"/"+inspection.checkTotal+" verificações registradas; "+inspection.open+" ocorrência(s) aberta(s). Confira no módulo Qualidade da Perfuração.</p>":""}`;
+   if(errors.length){costArea.textContent="Revise os campos numéricos.";scenarioArea.textContent="";basisArea.textContent=errors.join(" ");return;}
+   costArea.innerHTML=econCards(economics.current,"Atual");
+   scenarioArea.innerHTML=econCards(economics.alternative,"Alternativa")+(economics.comparable?`<div class="ei-metric"><small>Variação por tonelada</small><strong>${money(economics.deltaPerTon)}/t${economics.percentageChange===null?"": " ("+number(economics.percentageChange)+"%)"}</strong></div>`:"");
+   basisArea.innerHTML=costDetails(economics);
   };
-  form.querySelectorAll("input,select,textarea").forEach(el=>{el.addEventListener("input",updateCosts);el.addEventListener("change",updateCosts);});
-  form.addEventListener("reset",()=>{for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];const control=app.querySelector("#ei-source-"+tipo);if(control)control.value="";}ultimoRelatorio=null;const out=app.querySelector("#ei-output");out?.replaceChildren();out?.classList.add("ei-hidden");out?.classList.remove("ei-report");atualizarResumoFontes();if(sourceStatus)sourceStatus.textContent="Vínculos removidos.";setTimeout(()=>{if(form.isConnected){draftData=Object.fromEntries(new FormData(form).entries());updateCosts();}},0);});
+  form.querySelectorAll("input,select,textarea").forEach(el=>{const refresh=()=>{if((el.name.startsWith("alt")&&el.name!=="altBaseEquivalente")||el.name==="cenarioNome")form.elements.namedItem("altBaseEquivalente").value="";updateCosts();};el.addEventListener("input",refresh);el.addEventListener("change",refresh);});
+  form.addEventListener("reset",()=>{for(const tipo of Object.keys(indicesFontes)){delete indicesFontes[tipo];delete fontesSelecionadas[tipo];const control=app.querySelector("#ei-source-"+tipo);if(control)control.value="";}ultimoRelatorio=null;generatedSnapshot=null;app.querySelector("#ei-print-current").disabled=true;app.querySelector("#ei-analysis-status").textContent="";const out=app.querySelector("#ei-output");out?.replaceChildren();out?.classList.add("ei-hidden");out?.classList.remove("ei-report");atualizarResumoFontes();if(sourceStatus)sourceStatus.textContent="Vínculos removidos.";setTimeout(()=>{if(form.isConnected){draftData=Object.fromEntries(new FormData(form).entries());updateCosts();}},0);});
   updateCosts();
   form.onsubmit=async event=>{
    event.preventDefault();
    const data=Object.fromEntries(new FormData(form).entries());
-   const validationErrors=validateNumericInputs(data);
+   const selected=selectedRecords();
+   const integrity=linkedSourceIntegrity(selected,projectId,evidenciaSelecionada(data));
+   const validationErrors=[...validateNumericInputs(data),...integrity.errors];
+   if(data.statusRevisao==="Revisado — sem aprovação operacional"&&(!data.revisorTecnico?.trim()||!data.referenciaRevisao?.trim()))validationErrors.push("Para declarar revisão documental, informe revisor e referência da revisão.");
    const validationBox=app.querySelector("#ei-validation-errors");
-   if(validationBox){validationBox.innerHTML=validationErrors.length?`<div class="ei-notice" role="alert"><strong>Corrija os campos numéricos:</strong><ul>${validationErrors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`:"";}
+   if(validationBox){validationBox.innerHTML=validationErrors.length?`<div class="ei-notice" role="alert"><strong>Confira os dados e vínculos:</strong><ul>${validationErrors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`:"";}
    if(validationErrors.length){validationBox?.scrollIntoView({behavior:"smooth",block:"center"});return;}
    const geomechanicalValidation=validateGeomechanicalCharacterization(data);
    if(!geomechanicalValidation.valid){validationBox.innerHTML=`<div class="ei-notice" role="alert"><strong>Revise a caracterização geomecânica:</strong><ul>${geomechanicalValidation.errors.map(error=>`<li>${esc(error)}</li>`).join("")}</ul></div>`;validationBox.scrollIntoView({behavior:"smooth",block:"center"});return;}
@@ -454,39 +517,37 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     blastOutcomeHistory:integracaoDados.historicoPosDetonacao,
     economicHistory:integracaoDados.historicoEconomico
    });
-   const economics=calculateEconomics(data);
-   const {currentTotal:total,currentTons:tons,alternativeTotal:altTotal,alternativeTons:altTons,currentPerTon:atualPorTonelada,alternativePerTon:alternativaPorTonelada,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
+   const economics=linkedEconomics(selected.custos,data);
+   const {current,alternative,comparable:comparavel,deltaPerTon:variacaoPorTonelada,percentageChange:variacaoPercentual}=economics;
+   const total=current.total,tons=current.tons,altTotal=alternative.total,atualPorTonelada=current.perTon,alternativaPorTonelada=alternative.perTon;
    const dims=["altura","extensao","largura"];
    const missing=dims.filter(id=>!(Number(data[id])>0));
-   const completeness=[
-    ["Identificação",Boolean(data.projeto||data.bancada)],
-    ["Caracterização geológica",Boolean(data.litologia&&data.maciço)],
-    ["Geometria",missing.length===0],
-    ["Perfuração",Boolean(data.diametro&&data.equipamento&&Number(data.profundidade)>0)],
-    ["Histórico",modo==="embocamento"?Boolean(data.descricao||data.historico):Boolean(data.numeroFogos||data.historico)],
-    ["Custos",total>0&&tons>0]
-   ];
-   const percent=Math.round(completeness.filter(x=>x[1]).length/completeness.length*100);
+   const completeness=qualityAssessment.items.filter(item=>item.required).map(item=>[item.label,item.status==="complete"]);
+   const percent=qualityAssessment.required?Math.round(qualityAssessment.completeRequired/qualityAssessment.required*100):0;
    const documentControl=createDocumentControl(data,new Date().toISOString());
-   const report={...data,comparacaoRegistros:registrosComparados(data),evidenciaFragmentacaoVinculada:evidenciaSelecionada(data),_projectId:projectId||null,controleDocumental:documentControl,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:commercial?crypto.randomUUID():"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:documentControl.createdAt,custoTotal:total,custoPorTonelada:tons>0?total/tons:null,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"custos e massas informados pelo usuário"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:missing};
-   ultimoRelatorio=report;
+   const report={...data,comparacaoRegistros:registrosComparados(data),evidenciaFragmentacaoVinculada:evidenciaSelecionada(data),_projectId:projectId||null,controleDocumental:documentControl,qualidadeDados:qualityAssessment,validacaoFragmentacao:fragmentationValidation,validacaoGeomecanica:geomechanicalValidation,integracaoDados,fontesRelacionadas:{...fontesSelecionadas},_id:commercial?crypto.randomUUID():"ei-"+Date.now()+"-"+Math.random().toString(36).slice(2),modo,nivel,dataAnalise:documentControl.createdAt,integridadeVinculos:integrity,economiaAuditada:economics,custoSubtotalInformado:current.subtotal,custoTotal:total,custoPorTonelada:atualPorTonelada,custoAlternativo:altTotal,custoAlternativoPorTonelada:alternativaPorTonelada,comparacaoEconomica:comparavel?{atualPorTonelada,alternativaPorTonelada,variacaoPorTonelada,variacaoPercentual,criterio:"Categorias idênticas; base declarada equivalente"}:null,volumeGeometrico:calculateGeometricReference(data),completude:percent,pendencias:qualityAssessment.items.filter(item=>item.required&&item.status!=="complete").map(item=>item.label)};
+   ultimoRelatorio=report;generatedSnapshot=outputCurrent();
+   app.querySelector("#ei-print-current").disabled=false;app.querySelector("#ei-analysis-status").textContent="Análise atual gerada. Confira, salve ou emita o PDF.";
    const out=app.querySelector("#ei-output");
    out.classList.remove("ei-hidden");out.classList.add("ei-report");
-   out.innerHTML=`<div class="app-section-heading"><div><span class="app-eyebrow">RESULTADO DA ANÁLISE</span><h2>Relatório preliminar — ${esc(data.bancada||data.projeto||"Sem identificação")}</h2><p>${modo==="embocamento"?"Embocamento · sem histórico consolidado":"Bancada em operação"} · ${nivel==="avancado"?"Modo avançado":"Modo simplificado"}</p></div><span class="app-status-tag">${percent}% dos grupos de dados preenchidos</span></div>
+   out.innerHTML=`<div class="app-section-heading"><div><span class="app-eyebrow">RESULTADO DA ANÁLISE</span><h2>Relatório preliminar — ${esc(data.bancada||data.projeto||"Sem identificação")}</h2><p>${modo==="embocamento"?"Embocamento · sem histórico consolidado":"Bancada em operação"} · ${nivel==="avancado"?"Modo avançado":"Modo simplificado"}</p></div><span class="app-status-tag">${percent}% dos campos obrigatórios registrados</span></div>
     <h3>Governança e controle documental</h3>
     <p>Documento v${documentControl.documentVersion} · Revisão ${documentControl.revision} · Identificador: ${esc(report._id)}.</p>
     <p>Responsável pela análise: ${esc(documentControl.responsible||"Não informado")}. Revisor técnico: ${esc(documentControl.reviewer||"Não informado")}. Situação: <strong>${esc(documentControl.reviewStatus)}</strong>.</p>
     <p>Referência da revisão: ${esc(documentControl.reviewReference||"Não informada")}. Registro inicial: ${new Date(documentControl.createdAt).toLocaleString("pt-BR")}.</p>
-    <p>Trilha de auditoria: ${documentControl.auditTrail.map(item=>esc(item.event)+" — "+esc(item.actor||"Não identificado")+" — "+new Date(item.timestamp).toLocaleString("pt-BR")).join("; ")}.</p>
+    <p id="ei-audit-trail">Trilha de auditoria: ${documentControl.auditTrail.map(item=>esc(item.event)+" — "+esc(item.actor||"Não identificado")+" — "+new Date(item.timestamp).toLocaleString("pt-BR")).join("; ")}.</p>
     <p>Este controle não equivale a assinatura digital, validação independente ou autorização operacional.</p>
-    <div class="ei-result-grid"><div class="ei-metric"><small>Completude dos dados</small><strong>${percent}%</strong></div><div class="ei-metric"><small>Custo total informado</small><strong>${money(total)}</strong></div><div class="ei-metric"><small>Custo por tonelada</small><strong>${tons>0?money(total/tons)+"/t":"Não calculável"}</strong></div></div>
-    <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os grupos mínimos desta triagem estão preenchidos; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
+    <div class="ei-result-grid">${econCards(current,"Atual")}</div>
+    <div class="ei-notice"><strong>Diagnóstico:</strong> ${percent===100?"Os campos obrigatórios desta triagem estão registrados; isso não equivale a validação técnica.":"Há dados faltantes ou insuficientes. Complete os itens pendentes antes de considerar qualquer comparação técnica."} ${missing.length?"Geometria incompleta: "+missing.join(", ")+".":""}</div>
     <h3>Verificação de dados</h3><ul>${completeness.map(([label,ok])=>`<li class="${ok?"ei-good":"ei-warn"}">${ok?"✓":"○"} ${label}: ${ok?"informação registrada":"informação pendente / insuficiente"}</li>`).join("")}</ul>
+    <h3>Conferência dos vínculos</h3><p>${renderIntegrity(integrity)||"Nenhuma divergência de identificação detectada nos vínculos selecionados; isso não comprova equivalência dos eventos."}</p>${integrity.entries.length?'<ul>'+integrity.entries.map(item=>'<li>'+esc(nomesModulosFonte[item.type]||item.type)+' · '+esc(item.bench||"Bancada não identificada")+' · '+esc(item.date||"Data não informada")+' · ID '+esc(item.id||"não informado")+'</li>').join("")+'</ul>':""}
     ${renderDataProvenance(qualityAssessment)}
     ${renderEngineeringAudit(auditAssessment)}
     <h3>Qualidade e rastreabilidade dos dados</h3><p>Estado: <strong>${qualityAssessment.readiness==="insuficiente"?"Dados insuficientes":qualityAssessment.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão"}</strong>. Campos obrigatórios registrados: ${qualityAssessment.completeRequired}/${qualityAssessment.required}. Pendências bloqueantes: ${qualityAssessment.blockingCount}. A avaliação verifica preenchimento, unidade e origem declarada; não certifica a veracidade das medições.</p>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
-    <h3>Caracterização geológica e geomecânica observada</h3><p>${geomechanicalValidation.hasCharacterization?"Alteração: "+esc(data.alteracaoRocha||"Não informada")+". Água: "+esc(data.condicaoAguaGeomecanica||"Não informada")+". Estruturas: "+esc(data.tipoDescontinuidade||"Não informadas")+". RQD: "+esc(data.rqdObservado||"—")+"%. UCS: "+esc(data.ucsObservada||"—")+" MPa. Espaçamento: "+esc(data.espacamentoDescontinuidades||"—")+" m. Persistência: "+esc(data.persistenciaDescontinuidades||"—")+" m. Abertura: "+esc(data.aberturaDescontinuidades||"—")+" mm. Mergulho: "+esc(data.mergulhoDescontinuidades||"—")+"°. Direção: "+esc(data.direcaoMergulho||"—")+"°. Preenchimento: "+esc(data.preenchimentoDescontinuidades||"Não informado")+". Método: "+esc(data.metodoCaracterizacao||"Não informado")+". Data: "+esc(data.dataCaracterizacao||"Não informada")+". Fonte: "+esc(data.fonteCaracterizacao||"Não informada")+".":"Nenhuma caracterização geomecânica complementar registrada."} O sistema não calcula RMR, Q, GSI ou outra classificação nesta etapa.</p>\n    <h3>Fragmentação observada</h3><p>${fragmentationValidation.hasMeasurement?"Método: "+esc(data.metodoMedicaoFragmentacao||"Não informado")+". D10: "+esc(data.d10Observado||"—")+" mm; D50: "+esc(data.d50Observado||"—")+" mm; D80: "+esc(data.d80Observado||"—")+" mm. Finos: "+esc(data.percentualFinosObservado||"—")+"%; matacões: "+esc(data.percentualMatacoesObservado||"—")+"%. Amostras: "+esc(data.amostrasFragmentacao||"Não informado")+". Fonte: "+esc(data.fonteMedicaoFragmentacao||"Não informada")+".":"Nenhuma medição granulométrica quantitativa registrada."}</p>\n    <h3>Integração com perfuração e monitoramento sismográfico</h3>
+    <h3>Caracterização geológica e geomecânica observada</h3><p>${geomechanicalValidation.hasCharacterization?"Alteração: "+esc(data.alteracaoRocha||"Não informada")+". Água: "+esc(data.condicaoAguaGeomecanica||"Não informada")+". Estruturas: "+esc(data.tipoDescontinuidade||"Não informadas")+". RQD: "+esc(data.rqdObservado||"—")+"%. UCS: "+esc(data.ucsObservada||"—")+" MPa. Espaçamento: "+esc(data.espacamentoDescontinuidades||"—")+" m. Persistência: "+esc(data.persistenciaDescontinuidades||"—")+" m. Abertura: "+esc(data.aberturaDescontinuidades||"—")+" mm. Mergulho: "+esc(data.mergulhoDescontinuidades||"—")+"°. Direção: "+esc(data.direcaoMergulho||"—")+"°. Preenchimento: "+esc(data.preenchimentoDescontinuidades||"Não informado")+". Método: "+esc(data.metodoCaracterizacao||"Não informado")+". Data: "+esc(data.dataCaracterizacao||"Não informada")+". Fonte: "+esc(data.fonteCaracterizacao||"Não informada")+".":"Nenhuma caracterização geomecânica complementar registrada."} O sistema não calcula RMR, Q, GSI ou outra classificação nesta etapa.</p>
+    <h3>Fragmentação observada</h3><p>${fragmentationValidation.hasMeasurement?"Método: "+esc(data.metodoMedicaoFragmentacao||"Não informado")+". D10: "+esc(data.d10Observado||"—")+" mm; D50: "+esc(data.d50Observado||"—")+" mm; D80: "+esc(data.d80Observado||"—")+" mm. Finos: "+esc(data.percentualFinosObservado||"—")+"%; matacões: "+esc(data.percentualMatacoesObservado||"—")+"%. Amostras: "+esc(data.amostrasFragmentacao||"Não informado")+". Fonte: "+esc(data.fonteMedicaoFragmentacao||"Não informada")+".":"Nenhuma medição granulométrica quantitativa registrada."}</p>
+    <h3>Integração com perfuração e monitoramento sismográfico</h3>
     <p><strong>Perfuração:</strong> ${integracaoDados.perfuracao?"Registro "+esc(integracaoDados.perfuracao.identificacao)+". Equipamento: "+esc(integracaoDados.perfuracao.dados.equipamento||"Não informado")+". Diâmetro: "+esc(integracaoDados.perfuracao.dados.diametro||"—")+". Profundidade registrada: "+esc(integracaoDados.perfuracao.dados.profundidade||"—")+" m. Quantidade: "+esc(integracaoDados.perfuracao.dados.quantidade||"—")+". Validação: "+(integracaoDados.perfuracao.validacao.valid?"sem inconsistências numéricas detectadas":integracaoDados.perfuracao.validacao.errors.map(esc).join("; "))+".":"Nenhum registro de perfuração vinculado."}</p>
     <p><strong>Controle de qualidade:</strong> ${integracaoDados.controleQualidade?(isQualityInspection(integracaoDados.controleQualidade.dados)?"Inspeção "+esc(integracaoDados.controleQualidade.identificacao)+" · "+esc(integracaoDados.controleQualidade.dados.resumoInspecao||"Registro documental")+". Sem liberação automática.":"Registro "+esc(integracaoDados.controleQualidade.identificacao)+". Profundidade planejada/executada: "+esc(integracaoDados.controleQualidade.dados.profundidadePlanejada||"—")+" / "+esc(integracaoDados.controleQualidade.dados.profundidadeExecutada||"—")+" m. Quantidade planejada/executada: "+esc(integracaoDados.controleQualidade.dados.quantidadePlanejada||"—")+" / "+esc(integracaoDados.controleQualidade.dados.quantidadeExecutada||"—")+". Conformidade declarada: "+esc(integracaoDados.controleQualidade.dados.conformidade||"Não informada")+"."):"Nenhuma inspeção de qualidade vinculada."}</p>
     <p><strong>Sismografia:</strong> ${integracaoDados.sismografia?"Registro "+esc(integracaoDados.sismografia.identificacao)+". PPV: "+esc(integracaoDados.sismografia.dados.ppv||"—")+" mm/s. Frequência: "+esc(integracaoDados.sismografia.dados.frequencia||"—")+" Hz. Distância: "+esc(integracaoDados.sismografia.dados.distancia||"—")+" m. Equipamento: "+esc(integracaoDados.sismografia.dados.sismografo||"Não informado")+". Certificado: "+esc(integracaoDados.sismografia.dados.certificadoCalibracao||"Não informado")+". Critério: "+esc(integracaoDados.sismografia.dados.criterioReferencia||"Não informado")+". "+(integracaoDados.sismografia.validacao.errors.length?"Pendências de consistência: "+integracaoDados.sismografia.validacao.errors.map(esc).join("; "):"Sem inconsistências numéricas detectadas.")+" "+(integracaoDados.sismografia.validacao.warnings.length?"Alertas de rastreabilidade: "+integracaoDados.sismografia.validacao.warnings.map(esc).join("; "):"Metadados essenciais registrados."):"Nenhum monitoramento sismográfico vinculado."}</p>
@@ -496,6 +557,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     <p>PPV (mm/s) — mínimo: ${integracaoDados.historicoSismografia.ppv.min??"—"}; média: ${integracaoDados.historicoSismografia.ppv.average===null?"—":integracaoDados.historicoSismografia.ppv.average.toFixed(2)}; mediana: ${integracaoDados.historicoSismografia.ppv.median===null?"—":integracaoDados.historicoSismografia.ppv.median.toFixed(2)}; máximo: ${integracaoDados.historicoSismografia.ppv.max??"—"}.</p>
     <p>Frequência (Hz): ${integracaoDados.historicoSismografia.frequency.min??"—"} a ${integracaoDados.historicoSismografia.frequency.max??"—"}. Distância sensor-fonte (m): ${integracaoDados.historicoSismografia.distance.min??"—"} a ${integracaoDados.historicoSismografia.distance.max??"—"}.</p>
     <p><strong>Ressalvas:</strong> ${integracaoDados.historicoSismografia.warnings.length?integracaoDados.historicoSismografia.warnings.map(esc).join(" "):"Nenhuma ressalva automática identificada na série."} Os indicadores são descritivos e não permitem, isoladamente, concluir conformidade, causalidade ou equivalência entre desmontes.</p>
+    <p>${integracaoDados.controleQualidade?.metricas?"Inspeção estruturada: "+integracaoDados.controleQualidade.metricas.checkCount+"/"+integracaoDados.controleQualidade.metricas.checkTotal+" verificações registradas · "+integracaoDados.controleQualidade.metricas.open+" ocorrência(s) aberta(s) · "+integracaoDados.controleQualidade.metricas.closed+" fechada(s). Cobertura de unidades: "+(integracaoDados.controleQualidade.metricas.coverage===null?"não calculável":number(integracaoDados.controleQualidade.metricas.coverage)+"%")+". Não constitui aprovação operacional.":""}</p>
     <h3>Histórico de resultados pós-detonação — comparação descritiva</h3>
     <p>Registros disponíveis: ${integracaoDados.historicoPosDetonacao.totalRecords}. Com resultados observados: ${integracaoDados.historicoPosDetonacao.recordsWithOutcomes}. Sem resultado registrado: ${integracaoDados.historicoPosDetonacao.excludedRecords}.</p>
     ${integracaoDados.historicoPosDetonacao.groups.length?integracaoDados.historicoPosDetonacao.groups.map(group=>`<div class="ei-quality-item"><strong>${esc(group.bancada)} · ${esc(group.litologia)}</strong><span>${group.records.length} registro(s)</span></div><ul>${group.records.map(record=>`<li>${esc(record.data||"Data não informada")}: ${Object.entries(record.outcomes).map(([key,value])=>esc(key)+": "+esc(value)).join(" · ")}</li>`).join("")}</ul>`).join(""):"<p>Não há grupos com identificação simultânea de bancada e litologia.</p>"}
@@ -512,7 +574,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      ${integracaoDados.historicoEconomico.records.length?'<ul>'+integracaoDados.historicoEconomico.records.map(record=>'<li>'+esc(record.bancada||'Bancada não identificada')+' · '+esc(record.date||'Data não informada')+' · '+(record.costPerTon===null?'Custo/t não calculado':money(record.costPerTon)+'/t')+' · '+(record.valid?'custos e produção completos':'pendências: '+esc([...record.missingCostCategories,...record.errors].join('; ')))+'</li>').join('')+'</ul>':'<p>Nenhum lançamento de Gestão de Custos disponível para este projeto.</p>'}
      ${integracaoDados.historicoEconomico.comparableGroups.length?integracaoDados.historicoEconomico.comparableGroups.map(group=>'<div class="ei-quality-item"><strong>Base coincidente · '+esc(group.basis.period)+' · '+esc(group.basis.scope)+'</strong><span>'+group.records.length+' registros</span></div><ul>'+group.records.map(record=>'<li>'+esc(record.bancada||'Bancada não identificada')+': '+money(record.costPerTon)+'/t ('+number(record.tons)+' t)</li>').join('')+'</ul>').join(''):'<p>Não há dois ou mais lançamentos completos com período, projeto e critério de apuração coincidentes.</p>'}
      <p><strong>Ressalvas:</strong> ${integracaoDados.historicoEconomico.warnings.map(esc).join(' ')}</p>
-<h3>Comparação econômica</h3><p>${comparavel?"Cenário atual: "+money(atualPorTonelada)+"/t. Alternativa ("+esc(data.cenarioNome||"sem identificação")+"): "+money(alternativaPorTonelada)+"/t. Variação: "+(variacaoPorTonelada>0?"+":"")+money(variacaoPorTonelada)+"/t ("+(variacaoPercentual>0?"+":"")+number(variacaoPercentual)+"%). A comparação considera somente custos e massas informados; não comprova equivalência técnica ou operacional.":"Comparação não calculada: informe custos e toneladas dos dois cenários."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
+<h3>Apuração e comparação econômica</h3><div class="ei-table-wrap"><table><thead><tr><th>Categoria</th><th>Atual (R$)</th><th>Alternativa (R$)</th></tr></thead><tbody>${current.rows.map((row,i)=>'<tr><td>'+esc(row.label)+'</td><td>'+money(row.value)+'</td><td>'+money(alternative.rows[i].value)+'</td></tr>').join("")}</tbody></table></div>${costDetails(economics)}<p>${comparavel?"Atual: "+money(atualPorTonelada)+"/t; alternativa: "+money(alternativaPorTonelada)+"/t; variação: "+money(variacaoPorTonelada)+"/t"+(variacaoPercentual===null?" (percentual indisponível para base zero)":" ("+number(variacaoPercentual)+"%)")+". Não comprova equivalência técnica.":"Comparação não calculada."}</p><h3>Referências e memória técnica</h3><p>Modelos selecionados: ${esc(data.modelos||"Não selecionados")}. Referências declaradas: ${esc(data.referencias||"Não informadas")}. A aplicabilidade, calibração e validade de cada modelo ainda exigem avaliação técnica específica.</p>
     <h3>Registros técnicos comparados</h3>${renderComparacao(report.comparacaoRegistros)}
     <h3>Evidência fotográfica de fragmentação</h3>${renderEvidencia(report.evidenciaFragmentacaoVinculada)}
     <h3>Conclusão preliminar</h3><p>Este relatório organiza as informações fornecidas e os indicadores calculáveis. Não constitui plano de fogo, não prescreve alteração de malha ou diâmetro de bit e não autoriza execução operacional. As alternativas de engenharia devem ser avaliadas por profissional habilitado, com documentação das premissas, riscos, requisitos legais e aprovação formal.</p>
@@ -522,6 +584,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    out.scrollIntoView({behavior:"smooth",block:"start"});
    out.querySelector("#ei-print").onclick=printCurrentAnalysis;
    out.querySelector("#ei-save").onclick=async buttonEvent=>{
+    if(ultimoRelatorio!==report||generatedSnapshot!==outputCurrent()){invalidateReport();return;}
     const button=buttonEvent.currentTarget;button.disabled=true;button.textContent="Salvando...";
     const saveEvent={event:"Registro salvo",actor:documentControl.responsible||"Usuário autenticado",timestamp:new Date().toISOString()};
      documentControl.auditTrail.push(saveEvent);
@@ -531,6 +594,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      historico=upsertAnalysisHistory(historico,report);
      analisesRegistradas=recordedAnalyses(historico,projectId);
      button.textContent=commercial?"Análise confirmada na nuvem":result?.queued?"Salva no aparelho · sincronização pendente":"Análise salva no aparelho";
+     if(ultimoRelatorio===report){const trail=out.querySelector("#ei-audit-trail");if(trail)trail.textContent="Trilha de auditoria: "+documentControl.auditTrail.map(item=>item.event+" — "+item.actor+" — "+new Date(item.timestamp).toLocaleString("pt-BR")).join("; ")+ ".";}
      refreshCurrentHistory?.();
    };
   };
@@ -553,6 +617,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
    const status=app.querySelector("#ei-print-status"),output=app.querySelector("#ei-output");
    try{
     commercial?.check();
+    if(generatedSnapshot!==outputCurrent())invalidateReport();
     if(!ultimoRelatorio||!output?.classList.contains("ei-report")){status.textContent="Gere uma análise antes de emitir o relatório.";return;}
     const clone=output.cloneNode(true);
     clone.querySelectorAll(".ei-no-print,button,input,textarea,select,script").forEach(node=>node.remove());
@@ -578,5 +643,6 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
  };
  render();
 }
+
 
 

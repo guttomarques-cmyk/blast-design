@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("../src/engenharia-inteligente.js", import.meta.url), "utf8");
 
-test("all prior engineering form field helpers remain present", () => {
+test("essential technical fields remain present; alternative costs share ledger categories", () => {
   const fields = [...source.matchAll(/\$\{(?:field|fieldList|area|select)\("([^"]+)"/g)].map(match => match[1]).sort();
-  assert.deepEqual(fields, ["aberturaDescontinuidades","altCustoBits","altCustoBritagem","altCustoCarregamento","altCustoInsumos","altCustoPerfuracao","altCustoRetrabalho","altCustoTransporte","altOutrosCustos","altProducao","alteracaoRocha","amostrasFragmentacao","bitAtual","cenarioNome","condicaoAguaGeomecanica","condicaoFuracao","confianca","d10Observado","d50Observado","d80Observado","dataCaracterizacao","dataMedicaoFragmentacao","direcaoMergulho","espacamentoDescontinuidades","fonteCaracterizacao","fonteDados","fonteMedicaoFragmentacao","malhaAtual","mergulhoDescontinuidades","metaVariacao","metodoCaracterizacao","metodoFuracao","metodoMedicaoFragmentacao","modelos","numeroFogos","objetivo","percentualFinosObservado","percentualMatacoesObservado","persistenciaDescontinuidades","preenchimentoDescontinuidades","premissas","referenciaRevisao","referencias","responsavel","revisorTecnico","rqdObservado","statusRevisao","tipoDescontinuidade","ucsObservada","vidaBit"]);
+  assert.match(source,/COST_CATEGORIES\.map\(\(\[key,label\]\)=>field\(alternativeKey\(key\),/);
+  assert.match(source,/name="altBaseEquivalente"/);
+  assert.deepEqual(fields, ["aberturaDescontinuidades","altProducao","alteracaoRocha","amostrasFragmentacao","bitAtual","cenarioNome","condicaoAguaGeomecanica","condicaoFuracao","confianca","d10Observado","d50Observado","d80Observado","dataCaracterizacao","dataMedicaoFragmentacao","direcaoMergulho","espacamentoDescontinuidades","fonteCaracterizacao","fonteDados","fonteMedicaoFragmentacao","malhaAtual","mergulhoDescontinuidades","metaVariacao","metodoCaracterizacao","metodoFuracao","metodoMedicaoFragmentacao","modelos","numeroFogos","objetivo","percentualFinosObservado","percentualMatacoesObservado","persistenciaDescontinuidades","preenchimentoDescontinuidades","premissas","referenciaRevisao","referencias","responsavel","revisorTecnico","rqdObservado","statusRevisao","tipoDescontinuidade","ucsObservada","vidaBit"]);
 });
 
 test("optional panels default closed in simplified mode and open in advanced mode", () => {
@@ -24,3 +26,4 @@ test("simplified shortcuts use the existing form and report actions", () => {
   assert.match(source, /heading\.after\(actions\)/);
   assert.match(source, /new FormData\(form\)/);
 });
+

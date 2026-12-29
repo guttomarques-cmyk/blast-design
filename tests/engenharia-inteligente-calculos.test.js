@@ -14,15 +14,15 @@ test("soma custos e calcula custo por tonelada", () => {
   assert.equal(result.currentPerTon, 6);
 });
 
-test("compara cenários com bases de produção informadas", () => {
+test("não compara cenários legados sem categorias completas e base equivalente", () => {
   const result = calculateEconomics({
     custoPerfuracao: 120000, producaoCusto: 20000,
     altCustoPerfuracao: 112000, altProducao: 24000
   });
-  assert.equal(result.comparable, true);
-  assert.equal(result.currentPerTon, 6);
-  assert.equal(result.alternativePerTon, 112000 / 24000);
-  assert.ok(Math.abs(result.percentageChange - (-22.2222222222)) < 1e-8);
+  assert.equal(result.comparable, false);
+  assert.equal(result.currentPerTon, null);
+  assert.equal(result.alternativePerTon, null);
+  assert.equal(result.percentageChange, null);
 });
 
 test("não compara cenários sem massa ou custo positivo nos dois lados", () => {
@@ -32,10 +32,10 @@ test("não compara cenários sem massa ou custo positivo nos dois lados", () => 
   assert.equal(result.percentageChange, null);
 });
 
-test("custos em branco são tratados como zero, não como NaN", () => {
+test("custos em branco permanecem não calculáveis", () => {
   const result = calculateEconomics({ custoPerfuracao: "", producaoCusto: 100 });
-  assert.equal(result.currentTotal, 0);
-  assert.equal(result.currentPerTon, 0);
+  assert.equal(result.currentTotal, null);
+  assert.equal(result.currentPerTon, null);
   assert.equal(result.comparable, false);
 });
 
@@ -59,3 +59,4 @@ test("não calcula volume se alguma dimensão for ausente, zero ou inválida", (
   assert.equal(calculateGeometricReference({ altura: 15, extensao: "", largura: 30 }), null);
   assert.equal(calculateGeometricReference({ altura: 15, extensao: 0, largura: 30 }), null);
 });
+

@@ -467,6 +467,7 @@ try{
  await dp.locator('[data-workspace-module="Gestão de Custos"]').click();
  await checkSectionHeaders(dp);
  assert(new URL(dp.url()).hash.includes("projeto="));
+ await dp.locator('#form-registro [name="bancada"]').fill("BANC-OFICIAL");
  await dp.locator('#form-registro [name="custoPerfuracao"]').fill("100");
  await dp.locator('#form-registro [name="producaoToneladas"]').fill("10");
  await dp.locator("#custos-resultados").getByText("Subtotal informado",{exact:true}).waitFor();
@@ -475,6 +476,16 @@ try{
  await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
  const [download]=await Promise.all([dp.waitForEvent("download"),dp.locator("[data-cost-export]").click()]);
  assert.equal(download.suggestedFilename(),"blast-design-custos.csv");
+ // A complete ledger with explicit zeros in every unused category.
+ await dp.locator('#form-registro [name="bancada"]').fill("BANC-OFICIAL");
+ await dp.locator('#form-registro [name="periodo"]').fill("Dezembro sintético");
+ await dp.locator('#form-registro [name="criterioApuracao"]').fill("Apuração sintética");
+ for(const key of ["custoPerfuracao","custoExplosivos","custoAcessorios","custoCarregamento","custoEquipamentos","custoTransporte","outrosCustos"])
+  await dp.locator('#form-registro [name="'+key+'"]').fill(key==="custoPerfuracao"?"100":"0");
+ await dp.locator('#form-registro [name="producaoToneladas"]').fill("10");
+ await dp.locator('#form-registro button[type="submit"]').click();
+ await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
+
  await dp.goBack();
  await dp.locator('[data-workspace-module="Sismografia"]').waitFor();
  await dp.locator('[data-workspace-module="Engenharia Inteligente"]').click();
@@ -497,6 +508,27 @@ try{
  // The mobile-size demonstration has no access to any production service.
  assert(await dp.locator("#ei-print-current").isVisible());
  assert(await dp.locator("#ei-print-history").isVisible());
+ // Engineering must not invent totals for partial ledgers and may not print a stale report.
+ await dp.locator("#ei-link-shortcut").click();
+ const sourceOptions=await dp.locator("#ei-source-custos option").evaluateAll(options=>options.filter(o=>o.value!=="").map(o=>o.value));
+ assert(sourceOptions.length>=2);
+ let matchedPartial=false,matchedComplete=false;
+ for(const value of sourceOptions){
+  await dp.locator("#ei-source-custos").selectOption(value);
+  const text=await dp.locator("#ei-live-summary").innerText();
+  if(text.includes("Custo/t indisponível"))matchedPartial=true;
+  if(text.includes("Custo/t apurado"))matchedComplete=true;
+ }
+ assert(matchedPartial&&matchedComplete,"both partial and complete cost ledgers must be distinguished");
+ await dp.locator("#ei-source-bancada").selectOption({index:1});
+ await dp.locator('#ei-form button[type="submit"]').first().click();
+ await dp.locator("#ei-output.ei-report").waitFor();
+ assert.equal(await dp.locator("#ei-print-current").isDisabled(),false);
+ await responsible.fill("Responsável alterado");
+ assert.equal(await dp.locator("#ei-print-current").isDisabled(),true);
+ assert.equal(await dp.locator("#ei-output").isVisible(),false);
+ console.log("Browser smoke: Engenharia distingue apuração parcial/completa e invalida relatório alterado.");
+
  await dp.locator("#ei-back").click();
  // Presentation-only regression: no drilling data entered or changed.
  await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
@@ -755,6 +787,7 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
 

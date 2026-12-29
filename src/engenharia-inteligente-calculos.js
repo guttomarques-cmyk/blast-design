@@ -12,6 +12,7 @@ export const ALTERNATIVE_COST_FIELDS = [
 ];
 export const NUMERIC_FIELDS = [
   ...COST_FIELDS, ...ALTERNATIVE_COST_FIELDS,
+  "altCustoExplosivos", "altCustoAcessorios", "altCustoEquipamentos",
   "altura", "extensao", "largura", "profundidade", "vidaBit",
   "numeroFogos", "toneladas", "producaoCusto", "altProducao", "metaVariacao"
 ];
@@ -25,7 +26,9 @@ function readOptionalNumber(value, label) {
 }
 
 function sumFields(data, fields) {
-  return fields.reduce((sum, key) => sum + readOptionalNumber(data[key], key), 0);
+  const supplied=fields.filter(key=>data[key]!=null&&String(data[key]).trim()!=="");
+  const total=supplied.reduce((sum,key)=>sum+readOptionalNumber(data[key],key),0);
+  return supplied.length===fields.length&&Number.isFinite(total)?total:null;
 }
 
 export function validateNumericInputs(data, fields = NUMERIC_FIELDS) {
@@ -45,10 +48,9 @@ export function calculateEconomics(data) {
   const alternativeTotal = sumFields(data, ALTERNATIVE_COST_FIELDS);
   const currentTons = readOptionalNumber(data.producaoCusto, "Produção do cenário atual");
   const alternativeTons = readOptionalNumber(data.altProducao, "Produção do cenário alternativo");
-  const currentPerTon = currentTons > 0 ? currentTotal / currentTons : null;
-  const alternativePerTon = alternativeTons > 0 ? alternativeTotal / alternativeTons : null;
-  const comparable = currentTotal > 0 && currentTons > 0 &&
-    alternativeTotal > 0 && alternativeTons > 0;
+  const currentPerTon = currentTotal!==null&&currentTons > 0&&Number.isFinite(currentTotal/currentTons) ? currentTotal / currentTons : null;
+  const alternativePerTon = alternativeTotal!==null&&alternativeTons > 0&&Number.isFinite(alternativeTotal/alternativeTons) ? alternativeTotal / alternativeTons : null;
+  const comparable = false; // Legacy categories have no proof of equivalent basis. Use linkedEconomics.
   const deltaPerTon = comparable ? alternativePerTon - currentPerTon : null;
   const percentageChange = comparable && currentPerTon > 0
     ? deltaPerTon / currentPerTon * 100 : null;
@@ -68,5 +70,7 @@ export function calculateGeometricReference({ altura, extensao, largura }) {
     return parsed;
   });
   if (values.some(value => value === null)) return null;
-  return values.reduce((product, value) => product * value, 1);
+  const volume = values.reduce((product, value) => product * value, 1);
+  return Number.isFinite(volume) ? volume : null;
 }
+
