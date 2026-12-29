@@ -1,3 +1,4 @@
+import {QUALITY_MODULE,isQualityInspection,qualityMetrics,CHECKS,CHECK_STATES,UNIT_STATES,ISSUE_STATES,PRIORITIES} from "./quality-inspection.js";
 import {TEAM_MODULE,isAttendance,attendanceRows,snapshotStaff} from "./team-attendance.js";
 import {COMPARISON_MODULE,comparisonNotice,comparisonRows} from "./comparison-record.js";
 import {reportPhotos,reportFragmentationRecord,REPORT_PRINT_CSS} from "./report-presentation.js";
@@ -22,6 +23,22 @@ export function reportTable(record,fields=[]){
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
+ if(name===QUALITY_MODULE&&isQualityInspection(record)){
+  const m=qualityMetrics(record),esc=reportEscape;
+  const heading=esc(record.codigo||"Inspeção");
+  const pairs=[["Bancada / área",record.bancada],["Data e hora",[record.data,record.hora].filter(Boolean).join(" ")],["Inspetor",record.responsavel],["Empresa",record.empresa],["Equipamento",record.equipamento],["Operador / equipe",record.operador],["Turno",record.turno],["Método",record.metodo],["Instrumento",record.instrumento],["Identificação / série",record.identificacaoInstrumento],["Validade da calibração",record.validadeCalibracao],["Referência documental",record.referencia],["Referência vinculada",record.fonteInspecao?.label],["Revisão",record.revisaoInspecao],["Observações",record.observacoes]];
+  const table=(heads,rows)=>'<table class="data-table"><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+lines(v??"—")+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+  const issues=Array.isArray(record.ocorrenciasInspecao)?record.ocorrenciasInspecao:[];
+  const units=Array.isArray(record.unidadesInspecao)?record.unidadesInspecao:[];
+  return '<article class="record"><h3>'+heading+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+
+   table(["Identificação","Registro"],pairs.filter(([,v])=>v!==undefined&&v!==null&&String(v)!==""))+
+   '<h3>Cobertura documental</h3><p>'+esc(m.total?m.inspected+" de "+m.total+" itens inspecionados · "+m.observed+" sem irregularidade observada · "+m.issue+" com ocorrência · "+m.unknown+" não inspecionados":"Sem lista de itens vinculada; verificação registrada por checklist.")+'</p><p>'+m.open+' ocorrência(s) pendente(s) · '+m.closed+' encerrada(s). A conferência não constitui liberação operacional.</p>'+
+   '<h3>Checklist</h3>'+table(["Item","Situação declarada"],CHECKS.map(([k,label])=>[label,CHECK_STATES[record.checklistInspecao?.[k]]||CHECK_STATES.unknown]))+
+   (units.length?'<h3>Inspeção individual</h3>'+table(["Furo / item","Situação"],units.map(u=>[u.id,UNIT_STATES[u.state]||UNIT_STATES.unknown])):"")+
+   '<h3>Ocorrências e tratamento</h3>'+(issues.length?issues.map((i,n)=>'<h4>Ocorrência '+(n+1)+' · '+esc(ISSUE_STATES[i.state]||"Aberta")+'</h4>'+table(["Campo","Registro"],[["Item relacionado",i.unidade],["Categoria",i.categoria],["Descrição",i.descricao],["Prioridade",PRIORITIES[i.prioridade]],["Evidência",i.evidencia],["Responsável",i.responsavel],["Prazo",i.prazo],["Ação",i.acao],["Verificação",i.verificacao],["Reinspetor",i.reinspector],["Data da reinspeção",i.dataReinspecao]].filter(([,v])=>v))).join(""):'<p>Nenhuma ocorrência registrada.</p>')+
+   reportPhotos(record.fotos,QUALITY_MODULE,esc)+
+   '<h3>Histórico de revisões</h3>'+table(["Data","Responsável","Alterações de situação"],(record.historicoInspecao||[]).map(h=>[h.data,h.responsavel,(h.alteracoes||[]).map(a=>a.id+": "+(ISSUE_STATES[a.anterior]||"Nova")+" → "+(ISSUE_STATES[a.novo]||"—")).join("; ")||"Revisão registrada"]))+'</article>';
+ }
  if(name===TEAM_MODULE){
   if(!isAttendance(record))return "";
   const staff=snapshotStaff(record.presentes);
@@ -29,6 +46,7 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
  }
  const heading=record?.codigo||record?.nome||record?.bancada||record?.dataAnalise||record?.data||"Registro "+(index+1);
  let details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
+ if(name===QUALITY_MODULE)details='<p class="empty">Modelo anterior preservado; não convertido em inspeção individual.</p>'+details;
  if(name===COMPARISON_MODULE){
   const notice=comparisonNotice(record);
   if(notice)details='<p class="empty">'+reportEscape(notice)+'</p>'+details;
@@ -86,3 +104,4 @@ export function openModuleReport(config,{windowRef=null,autoPrint=true}={}){
  try{return writePrintableWindow(win,moduleReportHtml(config),{autoPrint});}
  catch(error){if(!win.closed)win.close();throw error;}
 }
+
