@@ -3,3 +3,6 @@
 
 
 .project-card .app-btn.project-delete{color:#ffb6b6;border-color:#854d4d;background:#2c2022}.project-card .app-btn.project-delete:hover,.project-card .app-btn.project-delete:focus-visible{background:#492729;color:#ffe2e2}.project-portfolio .app-actions[hidden]{display:none}
+
+.volume-project-start{display:grid;gap:14px}.volume-project-start [hidden]{display:none!important}.volume-project-start .app-actions .app-btn{white-space:normal;max-width:100%;overflow-wrap:anywhere}.volume-project-start .project-details select{width:100%;max-width:100%;min-width:0}
+@media(max-width:680px){.volume-project-start .app-actions .app-btn{width:100%}}
