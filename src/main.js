@@ -1,6 +1,7 @@
 import {VOLUME_MODULE,VOLUME_FIELDS} from "./volumetry.js";
+import {mountVolumeProjectStart} from "./volumetry-project-start.js";
 import "./project-profile.css";
-import {PROJECT_FIELDS,archiveProject,projectArchived,projectDeletionDependencies} from "./project-profile.js";
+import {PROJECT_FIELDS,archiveProject,projectArchived,projectDeletionDependencies,projectRecord,projectDate} from "./project-profile.js";
 import {mountProjectForm,mountProjectList,projectOverview} from "./project-profile-ui.js";
 import "./quality-inspection.css";
 import "./post-blast.css";
@@ -837,9 +838,24 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
   app.querySelector("#volume-back").onclick=voltar;
   const host=app.querySelector("#volume-host");
   if(!project){
-   const panel=document.createElement("section");panel.className="app-panel";panel.innerHTML='<h2>Selecione o projeto</h2><p>Os levantamentos volumétricos ficam vinculados ao empreendimento para preservar seu histórico.</p>';
-   for(const p of ler("Projetos").filter(p=>!projectArchived(p))){const b=document.createElement("button");b.type="button";b.className="app-btn secondary";b.textContent=p.nome||"Projeto sem nome";b.onclick=()=>{projetoAtivoId=p._id;abrirModulo(VOLUME_MODULE,true);};panel.append(b);}
-   const b=document.createElement("button");b.type="button";b.className="app-btn";b.textContent="Meus projetos";b.onclick=()=>abrirModulo("Projetos");panel.append(b);host.append(panel);return;
+   const authorizeStart=()=>{if(!workspaceAuthorized||!host.isConnected||usuarioAtual?.id!==owner||projetoAtivoId!==scope)throw Error("A conta ou o contexto mudou. Reabra o módulo.");};
+   const projects=()=>{authorizeStart();return ler("Projetos");};
+   mountVolumeProjectStart({host,getProjects:projects,technician:accountTechnician(usuarioAtual,perfilAtual),
+    create:async fields=>{
+     authorizeStart();
+     const id=globalThis.crypto?.randomUUID?.()||"proj-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+     const record=projectRecord({id,fields:{...fields,data:projectDate()},all:projects(),legacyBenches:ler("Bancadas")});
+     if(projects().some(p=>p._id===id))throw Error("Identificação duplicada. Tente novamente.");
+     await salvarRegistroSupabase("Projetos",record);
+     authorizeStart();atualizarDashboard();return record;
+    },
+    open:id=>{
+     authorizeStart();const selected=projects().find(p=>p._id===id&&!projectArchived(p));
+     if(!selected)throw Error("Projeto indisponível ou arquivado. Reabra o módulo.");
+     projetoAtivoId=selected._id;abrirModulo(VOLUME_MODULE,true);
+    }
+   });
+   window.scrollTo(0,0);return;
   }
   const authorize=()=>{if(!workspaceAuthorized||!host.isConnected||usuarioAtual?.id!==owner||projetoAtivoId!==scope||!ler("Projetos").some(p=>p._id===scope))throw Error("A conta ou o projeto mudou. Reabra o módulo.");};
   host.textContent="Carregando o módulo de volumetria…";

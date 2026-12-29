@@ -407,6 +407,16 @@ try{
  const mobileNav=dp.locator("#bd-mobile-menu");
  assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
  assert.equal(await dp.locator("#open-legal-library").isVisible(),false);
+ // New users must be able to start a volume project without any existing project.
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
+ await dp.locator("#volume-project-create").waitFor();
+ assert.equal(await dp.locator('#volume-project-create [name="nome"]').inputValue(),"");
+ assert.equal(await dp.locator("#volume-existing-projects").isVisible(),false);
+ assert.equal(await dp.locator("#volume-project-submit").isVisible(),true);
+ assert(await dp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"new-project screen fits mobile viewport");
+ await dp.locator("#volume-back").click();
+ await dp.locator("#open-projects").waitFor();
  await mobileNav.click();
  assert.equal(await mobileNav.getAttribute("aria-expanded"),"true");
  await dp.locator("#open-legal-library").click();
@@ -939,6 +949,39 @@ try{
  assert(pdf.length>5000,"PDF should not be an empty or placeholder file");
  await reportPage.close();
  console.log("Browser smoke: PDF real A4 com dois anexos sintéticos incorporados, controles ocultos na impressão e escopo documental aprovados.");
+ // The global volumetry menu creates a real project and enters the survey
+ // directly. Existing projects remain optional and retain separate records.
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
+ const newVolumeProject=dp.locator("#volume-project-create");
+ await newVolumeProject.waitFor();
+ assert.equal(await dp.locator("#volume-existing-projects").isVisible(),true);
+ await newVolumeProject.locator('[name="nome"]').fill("Projeto sintético");
+ await dp.locator("#volume-project-submit").click();
+ await dp.locator("#volume-project-feedback").getByText("Já existe um projeto com esse nome",{exact:false}).waitFor();
+ await newVolumeProject.locator('[name="nome"]').fill("Levantamento direto fixture");
+ await newVolumeProject.locator('[name="cliente"]').fill("Cliente volumetria fixture");
+ await newVolumeProject.locator('[name="unidade"]').fill("Estoque fixture");
+ await dp.locator("#volume-project-submit").click();
+ await dp.locator("#volume-form").waitFor();
+ assert.equal(await dp.locator(".volume-project").innerText(),"Levantamento direto fixture");
+ const volumeProjectId=new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto");
+ assert(volumeProjectId&&volumeProjectId!==initialProjectId);
+ assert.match(await dp.locator("#volume-history").innerText(),/Nenhum levantamento/);
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
+ await dp.locator("#volume-existing-projects summary").click();
+ await dp.locator("#volume-project-select").selectOption(volumeProjectId);
+ await dp.locator("#volume-project-open").click();
+ await dp.locator("#volume-form").waitFor();
+ assert.equal(await dp.locator(".volume-project").innerText(),"Levantamento direto fixture");
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
+ await dp.locator("#volume-existing-projects summary").click();
+ await dp.locator("#volume-project-select").selectOption(initialProjectId);
+ await dp.locator("#volume-project-open").click();
+ await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();
+ console.log("Browser smoke: novo projeto criado diretamente na volumetria, nome duplicado bloqueado e histórico separado por projeto.");
  await demo.close();
  console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
 
