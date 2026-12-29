@@ -1,3 +1,4 @@
+import "./quality-inspection.css";
 import {registerPwaUpdate} from "./pwa-update.js";
 import {setupWorkspaceShell} from "./workspace-shell.js";
 import {mountLegalLibrary} from "./legal-library.js";
