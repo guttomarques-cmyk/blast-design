@@ -462,7 +462,7 @@ try{
  await dp.locator('#form-registro button[type="submit"]').click();
  await dp.waitForFunction(()=>document.querySelector("#registro-feedback")?.textContent.includes("Registro salvo"));
  assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
- await dp.locator("#registros").getByText("Em andamento",{exact:true}).waitFor();
+ await dp.locator("#registros article").getByText("Em andamento",{exact:true}).waitFor();
  dp.once("dialog",d=>d.accept());
  await dp.getByRole("button",{name:"Arquivar",exact:true}).click();
  await dp.getByRole("button",{name:"Reativar ficha",exact:true}).waitFor();
