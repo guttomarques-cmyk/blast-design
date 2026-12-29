@@ -5,6 +5,7 @@ registerPwaUpdate();
 
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import { croquisForReport } from "./croqui-drafts.js";
+import {TEAM_MODULE,teamRoster,attendanceRows,mountTeamAttendance,addAttendanceReportSelect} from "./team-attendance.js";
 import {COMPARISON_MODULE,COMPARISON_VERSION,COMPARISON_METRICS,croquiActual,comparisonRows,comparisonNotice} from "./comparison-record.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
@@ -159,7 +160,7 @@ const DESCRICOES_MODULO = {
  "Pós-Detonação":"Registro técnico dos resultados observados após o desmonte, com evidências, monitoramento e avaliação.",
  "Sismografia":"Registro dos monitoramentos de vibração, identificação dos equipamentos, pontos de medição, PPV, frequência e evidências.",
  "Gestão de Custos":"Lançamento e acompanhamento dos custos operacionais de perfuração, carregamento, explosivos, equipamentos e produção.",
- "Equipe":"Cadastro e organização dos profissionais envolvidos.",
+ "Equipe":"Cadastro de funcionários e presença por operação.",
  "Configurações":"Preferências gerais e identificação da unidade de trabalho."
 };
 const GRUPOS_FORMULARIO = {
@@ -213,6 +214,7 @@ const GRUPOS_FORMULARIO = {
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
 let projetoAtivoId=null;
+let teamAttendanceUi=null;
 function registrosDoProjeto(name){return scopedRecords(ler(name),projetoAtivoId,ler("Projetos"),name);}
 function atualizarDashboard(){
  const valores={"metric-projetos":"Projetos","metric-bancadas":"Bancadas","metric-furos":"Perfuração","metric-relatorios":"Carregamento"};
@@ -520,6 +522,7 @@ function iniciarPonteEngenhariaFragmentacao(){
  });
 }
 function renderLista(name,items){
+ if(name===TEAM_MODULE){items=teamRoster(ler(name));teamAttendanceUi?.refresh();}
  const target=document.getElementById("registros");if(!target)return;
  const old=target.querySelector("[data-record-query]");
  const query=old?.value||"";
@@ -571,14 +574,22 @@ function inserirRelatorioModulo(host,name,{projectId=null,projectDetails=false,b
  const panel=document.createElement("section");panel.className="app-panel";panel.dataset.moduleReport=name;
  panel.innerHTML='<div class="app-section-heading"><div><h2>Emitir relatório</h2><p>PDF somente de '+esc(name)+'. Inclui os registros e as fotografias salvos '+(projectId?'neste projeto.':'nesta área da sua conta.')+'</p></div></div><div class="app-actions"><button type="button" class="app-btn" data-module-pdf>Gerar relatório / salvar PDF</button>'+(backup?'<button type="button" class="app-btn secondary" data-project-backup>Exportar backup do projeto (JSON)</button>':'')+'</div><p class="app-feedback" role="status"></p>';
  host.append(panel);
+ let teamReport=null;
+ const teamRecords=()=>attendanceRows(reportScopeRecords(ler(TEAM_MODULE),projectId?ler("Projetos").find(p=>p._id===projectId):null,ler("Projetos"),TEAM_MODULE));
+ if(name===TEAM_MODULE){
+  const label=r=>ler("Projetos").find(p=>p._id===r._projectId)?.nome||"Sem projeto vinculado";
+  teamReport=addAttendanceReportSelect(panel,teamRecords(),{projectLabel:label});
+  panel.addEventListener("team-presence-saved",e=>teamReport.refresh(teamRecords(),e.detail));
+ }
  const authorized=()=>workspaceAuthorized&&panel.isConnected&&usuarioAtual?.id===owner&&projetoAtivoId===scopeAtOpen;
  panel.querySelector("[data-module-pdf]").onclick=()=>{
   const feedback=panel.querySelector("[role=status]");
   if(!authorized())return;
   const projects=ler("Projetos"),project=projectId?projects.find(p=>p._id===projectId):null;
   if(projectId&&!project){feedback.textContent="Projeto não encontrado.";return;}
-  const records=projectDetails?(project?[project]:[]):reportScopeRecords(ler(name),project,projects,name);
-  if(!records.length){feedback.textContent="Salve pelo menos um registro desta área antes de emitir o PDF.";return;}
+  const scoped=projectDetails?(project?[project]:[]):reportScopeRecords(ler(name),project,projects,name);
+  const records=name===TEAM_MODULE?attendanceRows(scoped,teamReport?.select.value||""):scoped;
+  if(!records.length){feedback.textContent=name===TEAM_MODULE?"Salve a presença da operação antes de emitir o PDF da equipe.":"Salve pelo menos um registro desta área antes de emitir o PDF.";return;}
   try{
    openModuleReport({title:"Relatório · "+name,project,scopeLabel:project?.nome||(name==="Projetos"?"Projetos cadastrados":"Todos os registros salvos nesta área da conta"),sections:[{name,records,fields:CAMPOS[name]||[],projectLabels:Object.fromEntries(projects.map(p=>[p._id,p.nome]))}]});
    feedback.textContent="Documento aberto para conferência e emissão. Apenas registros salvos foram incluídos.";
@@ -634,9 +645,9 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const projetos=ler("Projetos");
  const projeto=reportProjectId?projetos.find(p=>p._id===reportProjectId):null;
  if(reportProjectId&&!projeto){alert("Projeto não encontrado. Selecione novamente o escopo.");return;}
- const registrosNoEscopo=name=>reportScopeRecords(ler(name),projeto,projetos,name);
+ const registrosNoEscopo=name=>{const records=reportScopeRecords(ler(name),projeto,projetos,name);return name===TEAM_MODULE?attendanceRows(records,config.presencaEquipe||""):records;};
  const modulosRelatorio=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
- const registrosRelatorio=modulosRelatorio.map(n=>({nome:n,itens:registrosNoEscopo(n)})).filter(x=>x.itens.length);
+ const registrosRelatorio=modulosRelatorio.map(n=>({nome:n,itens:registrosNoEscopo(n)})).filter(x=>x.itens.length||x.nome===TEAM_MODULE);
  const croquiScopes=reportProjectId?[{id:reportProjectId,label:projeto?.nome||"Projeto"}]:[{id:null,label:"Croqui geral sem vínculo"},...projetos.map(p=>({id:p._id,label:p.nome||"Projeto sem nome"}))];
  const croquis=croquiScopes.flatMap(scope=>{let croqui={};try{croqui=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(scope.id||"geral"))||"{}");}catch{}return croquisForReport(croqui).map(croqui=>({...scope,croqui}));});
 
@@ -665,9 +676,9 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const fotos=(lista,titulo)=>reportPhotos(lista,titulo,esc);
  const registros=(lista,titulo)=>lista.length?lista.map((item,i)=>{
   const projectLabel=!projeto&&titulo!=="Projetos"?(projetos.find(p=>p._id===item._projectId)?.nome||item.projeto||"Sem vínculo de projeto registrado"):"";
-  if(titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
+  if(titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
   return '<article class="record"><h3>'+esc(titulo)+' · Registro '+(i+1)+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+(titulo==="Engenharia de Fragmentação"?reportFragmentationRecord(item,esc):tabela(item,["fotos"])+fotos(item.fotos,titulo))+'</article>';
- }).join(""):'<p class="empty">Nenhum registro encontrado.</p>';
+ }).join(""):(titulo===TEAM_MODULE?'<p class="empty">Nenhuma presença registrada na operação selecionada. O cadastro geral não foi incluído.</p>':'<p class="empty">Nenhum registro encontrado.</p>');
  const todosRegistrosHtml=registrosRelatorio.map(grupo=>"<section><h2>"+esc(grupo.nome.toUpperCase())+"</h2>"+registros(grupo.itens,grupo.nome)+"</section>").join("");
  const totalRegistrosRelatorio=registrosRelatorio.reduce((total,grupo)=>total+grupo.itens.length,0);
  const resumoGerencialHtml='<section><h2>RESUMO EXECUTIVO DOS REGISTROS</h2><p>Este resumo apresenta a quantidade de registros disponíveis no escopo deste relatório.</p><table class="data-table"><thead><tr><th>Módulo</th><th>Registros</th></tr></thead><tbody>'+registrosRelatorio.map(grupo=>'<tr><td>'+esc(grupo.nome)+'</td><td>'+grupo.itens.length+'</td></tr>').join("")+'<tr><th>Total de registros</th><th>'+totalRegistrosRelatorio+'</th></tr></tbody></table></section>';
@@ -749,6 +760,10 @@ function abrirModulo(name, atualizarHistorico=true){
   const histKey="blast-design-document-history-"+(usuarioAtual?.id||"local")+"-"+(projetoAtivoId||"geral");
 let hist=[];try{hist=JSON.parse(bdStorage.getItem(histKey)||"[]");if(!Array.isArray(hist))hist=[];}catch{hist=[];}const histNuvem=ler("Documentos").filter(x=>x._projectId===(projetoAtivoId||null)).map(x=>({revisao:x.revisao,data:x.data,responsavel:x.responsavel,descricao:x.descricao}));hist=[...histNuvem,...hist].filter((x,i,a)=>a.findIndex(y=>[y.revisao,y.data,y.responsavel,y.descricao].join("|")===[x.revisao,x.data,x.responsavel,x.descricao].join("|"))===i);
   const box=document.getElementById("final-report-panel");
+  const finalTeamSelector=addAttendanceReportSelect(box.querySelector("#form-pdf"),attendanceRows(reportScopeRecords(ler(TEAM_MODULE),projetoDoc,projetosDoc,TEAM_MODULE)),{projectLabel:r=>projetosDoc.find(p=>p._id===r._projectId)?.nome||"Sem projeto vinculado",defaultAll:!projetoDoc});
+  const finalSubmit=box.querySelector('#form-pdf [type="submit"]');
+  const teamLabel=finalTeamSelector.select.closest("label");const finalActions=finalSubmit.closest(".app-actions")||finalSubmit;
+  if(finalActions.parentElement===teamLabel.parentElement)finalActions.before(teamLabel);
   box.querySelector('[name="dataEmissao"]').value=localDate();
   box.querySelector('[name="revisao"]').value=String(hist.length).padStart(2,"0");
   box.querySelector('[name="responsavel"]').value=projetoDoc?.responsavel||accountTechnician(usuarioAtual,perfilAtual);
@@ -821,11 +836,26 @@ histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-tabl
  if(name==="Configurações"){const configuracaoAtual=ler("Configurações").slice().reverse().find(x=>x.emailRelatorios);const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=configuracaoAtual?.emailRelatorios||"gutto.marques@icloud.com";}
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
- const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));const bancadaForm=name==="Bancadas"?bindBenchForm(formRegistro,{projects:ler("Projetos"),activeProject:projetoAtual?{id:projetoAtual._id,name:projetoAtual.nome||""}:null,technician:accountTechnician(usuarioAtual,perfilAtual)}):null;document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name===COMPARISON_MODULE){if(!COMPARISON_METRICS.some(x=>String(data[x.planned]??"").trim())&&!String(data.observacoes??"").trim()){alert("Informe ao menos um valor planejado ou uma observação antes de salvar.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.versaoComparativo=COMPARISON_VERSION;data.origemExecutado=comparisonSource?"Croqui: "+comparisonSource.label:"Sem croqui vinculado";data.profundidadesConferidas=comparisonSource?comparisonSource.coverage.measured+" de "+comparisonSource.coverage.total:"";}const linkedBenchProject=bancadaForm?.project();if(bancadaForm){data.projeto=linkedBenchProject?.name||"";if(linkedBenchProject)data._projectId=linkedBenchProject.id;}if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(bancadaForm&&!bancadaForm.hasInput(data)){alert("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");return;}if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));
+ const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));const bancadaForm=name==="Bancadas"?bindBenchForm(formRegistro,{projects:ler("Projetos"),activeProject:projetoAtual?{id:projetoAtual._id,name:projetoAtual.nome||""}:null,technician:accountTechnician(usuarioAtual,perfilAtual)}):null;document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;delete data.perfilBibliotecaProjeto;if(name===COMPARISON_MODULE){if(!COMPARISON_METRICS.some(x=>String(data[x.planned]??"").trim())&&!String(data.observacoes??"").trim()){alert("Informe ao menos um valor planejado ou uma observação antes de salvar.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.versaoComparativo=COMPARISON_VERSION;data.origemExecutado=comparisonSource?"Croqui: "+comparisonSource.label:"Sem croqui vinculado";data.profundidadesConferidas=comparisonSource?comparisonSource.coverage.measured+" de "+comparisonSource.coverage.total:"";}const linkedBenchProject=bancadaForm?.project();if(bancadaForm){data.projeto=linkedBenchProject?.name||"";if(linkedBenchProject)data._projectId=linkedBenchProject.id;}if(name==="Projetos"&&perfilBibliotecaProjetoSelecionado){data._engineeringProfile={id:perfilBibliotecaProjetoSelecionado.id,name:perfilBibliotecaProjetoSelecionado.name,category:perfilBibliotecaProjetoSelecionado.category,revision:Number(perfilBibliotecaProjetoSelecionado.revision)||1,payload:{...(perfilBibliotecaProjetoSelecionado.payload||{})},description:perfilBibliotecaProjetoSelecionado.description||""};}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&name!==TEAM_MODULE&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(bancadaForm&&!bancadaForm.hasInput(data)){alert("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");return;}if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));
  if(name==="Configurações"){
   const panel=document.createElement("section");panel.className="app-panel";panel.innerHTML='<h2>Cópia de segurança</h2><button type="button" class="app-btn secondary" data-backup-all>Exportar backup completo (JSON)</button>';app.querySelector(".app-page").append(panel);
   const owner=usuarioAtual?.id;panel.querySelector("[data-backup-all]").onclick=()=>{if(panel.isConnected&&workspaceAuthorized&&usuarioAtual?.id===owner)exportarBackupRegistros();};
- }else inserirRelatorioModulo(app.querySelector(".app-page"),name,{projectId:name==="Projetos"?null:projetoAtivoId});
+ }else{
+  const host=app.querySelector(".app-page");
+  if(name===TEAM_MODULE){
+   const owner=usuarioAtual?.id,scope=projetoAtivoId||null,projects=ler("Projetos");
+   const scopes=scope?[{id:scope,label:projects.find(p=>p._id===scope)?.nome||"Projeto atual"}]:[{id:null,label:"Sem vínculo · relatório geral"},...projects.map(p=>({id:p._id,label:p.nome||"Projeto sem nome"}))];
+   teamAttendanceUi=mountTeamAttendance({host,getRoster:()=>teamRoster(ler(TEAM_MODULE)),getOperations:()=>ler(TEAM_MODULE),scopes,currentScope:scope,fixedScope:Boolean(scope),
+    save:async(record,previous)=>{
+     if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope)throw Error("A conta ou o projeto mudou. Reabra o módulo.");
+     if(record._projectId&&!ler("Projetos").some(p=>p._id===record._projectId)||scope&&record._projectId!==scope)throw Error("Projeto não autorizado neste formulário.");
+     if(previous&&!attendanceRows(ler(TEAM_MODULE)).some(r=>r._id===previous._id&&(r._projectId||null)===(record._projectId||null)))throw Error("Presença não encontrada neste projeto.");
+     await salvarRegistroSupabase(TEAM_MODULE,record);return record;
+    },onSaved:record=>{host.querySelector('[data-module-report="Equipe"]')?.dispatchEvent(new CustomEvent("team-presence-saved",{detail:record._id}));}
+   });
+  }
+  inserirRelatorioModulo(host,name,{projectId:name==="Projetos"?null:projetoAtivoId});
+ }
  atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(){
