@@ -56,7 +56,7 @@ try{
  assert(inventory.includes("/planos"));
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
- assert.match(await page.title(),/BLAST DESIGN/i);
+ assert.match(await page.title(),/BLAST 360/i);
  await page.goto(origin+"/fragmentacao.html",{waitUntil:"load"});
  assert.match(await page.title(),/Fragmenta/i);
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
