@@ -559,7 +559,25 @@ try{
  assert.match(await volumePDF.locator("body").innerText(),/8,00 m³/);
  assert.match(await volumePDF.locator("body").innerText(),/PRELIMINAR/);
  await volumePDF.close();
- await dp.reload();await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();
+ // Demonstration sessions intentionally get a new isolated namespace on a real reload.
+ // Verify durable IndexedDB contents, then reopen the module within this same session.
+ const persistedVolume=await dp.evaluate(()=>new Promise((resolve,reject)=>{
+  const namespace=sessionStorage.getItem("bd-demo-storage-session");
+  const request=indexedDB.open("blast-design-storage",1);
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const db=request.result,tx=db.transaction("kv","readonly");
+   const read=tx.objectStore("kv").get("bd-demo:"+namespace+":blast-design-registros-local-Topografia e Volumetria 3D");
+   read.onerror=()=>reject(read.error);
+   read.onsuccess=()=>resolve(JSON.parse(read.result?.value||"[]"));
+   tx.oncomplete=()=>db.close();
+  };
+ }));
+ assert.equal(persistedVolume.length,1,"The result was committed to IndexedDB");
+ assert.equal(persistedVolume[0].nome,"Levantamento sintético");
+ await dp.locator("#volume-back").click();
+ await dp.locator('[data-workspace-module="Topografia e Volumetria 3D"]').click();
+ await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();
  await dp.locator("#volume-history").getByRole("button",{name:"Visualizar 3D",exact:true}).click();
  await dp.locator(".volume-total strong").getByText("8,00 m³",{exact:true}).waitFor();
  console.log("Browser smoke: GeoTIFF real, volume exato da fixture, massa, PDF 3D e persistência do histórico.");
