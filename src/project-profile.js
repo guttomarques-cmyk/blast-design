@@ -70,3 +70,21 @@ export function filterProjects(projects,{query="",filter="all",sort="recent"}={}
 export function portfolioStats(items=[]){
  return {total:items.length,active:items.filter(p=>!projectArchived(p)).length,archived:items.filter(projectArchived).length,incomplete:items.filter(p=>!projectArchived(p)&&projectCompleteness(p).missing.length).length};
 }
+
+
+// Refuse to orphan any known record, including old name-only associations.
+// Archived records and drafts count too: deleting the parent is not a cascade.
+export function projectDeletionDependencies(project,modules,{croqui=false,draft=false}={}){
+ if(!project?._id)throw Error("Projeto não encontrado.");
+ const id=String(project._id),name=searchable(project.nome);
+ const dependencies=[];
+ for(const [module,rows] of Object.entries(modules)){
+  if(module==="Projetos")continue;
+  const count=rows.filter(row=>row&&(String(row._projectId??row.project_id??"")===id||
+   (!row._projectId&&!row.project_id&&name&&searchable(row.projeto)===name))).length;
+  if(count)dependencies.push(module+" ("+count+")");
+ }
+ if(croqui)dependencies.push("Croqui de Perfuração");
+ if(draft)dependencies.push("Rascunho de engenharia");
+ return dependencies;
+}
