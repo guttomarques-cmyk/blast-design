@@ -85,6 +85,65 @@ try{
  await page.locator('[data-document="abnt-9653"]').waitFor();
  assert.equal(await page.locator('[data-document="abnt-9653"] input[type=file]').count(),0);
  console.log("Browser smoke: biblioteca, pesquisa, favorito, PDF local, recarga offline e proteção ABNT aprovados.");
+ // Fragmentation: ten real uploaded images, synthetic model and isolated parent bridge.
+ const batchContext=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+ let healthCalls=0,segmentCalls=0;
+ await batchContext.route("**/*",async route=>{
+  const u=new URL(route.request().url());
+  if(u.origin!==origin)return route.abort();
+  if(u.pathname==="/batch-fixture"){
+   const html=readFileSync(join(root,"fragmentacao.html"),"utf8");
+   const body='<iframe id="batch-frame" style="width:100%;height:100vh"></iframe><script>const frame=document.getElementById("batch-frame");window.addEventListener("message",e=>{if(e.source!==frame.contentWindow)return;const m=e.data;const reply=p=>frame.contentWindow.postMessage({type:"fragmentation:response",requestId:m.requestId,...p},location.origin);if(m.type==="fragmentation:ready")reply({type:"fragmentation:init",projectName:"Projeto teste",records:[]});if(m.type==="fragmentation:auth")reply({ok:true,accessToken:"fixture"});if(m.type==="fragmentation:save"){window.savedBatch=m.record;reply({ok:true,record:m.record});}});frame.srcdoc='+JSON.stringify(html).replace(/<\/script/gi,"<\\/script")+';</script>';
+   return route.fulfill({contentType:"text/html",body});
+  }
+  if(u.pathname==="/api/fragmentacao/health"){
+   healthCalls++;return route.fulfill({json:{available:true,configured:true,modelName:"fixture-segmentation"}});
+  }
+  if(u.pathname==="/api/fragmentacao/segment"){
+   segmentCalls++;
+   const form=route.request().postDataBuffer().toString("latin1");
+   assert.match(form,new RegExp("foto-"+((segmentCalls-1)%10+1)+"\\.png|foto-3\\.png"));
+   if(segmentCalls===3)return route.fulfill({status:500,json:{error:"Falha simulada"}});
+   return route.fulfill({json:{imageWidth:640,imageHeight:640,modelName:"fixture-segmentation",modelVersion:"test",instances:[{polygon:[{x:10,y:10},{x:100+segmentCalls,y:10},{x:10,y:100}],confidence:.9}],imageQuality:{flags:[]}}});
+  }
+  return route.continue();
+ });
+ const batchPage=await batchContext.newPage();
+ await batchContext.addInitScript(()=>{window.print=()=>{window.printInvoked=true;};});
+ await batchPage.goto(origin+"/batch-fixture",{waitUntil:"load"});
+ const batchFrame=batchPage.frameLocator("#batch-frame");
+ const png=await batchPage.evaluate(()=>{
+  const c=document.createElement("canvas");c.width=c.height=640;
+  const ctx=c.getContext("2d"),d=ctx.createImageData(640,640);
+  let n=1;for(let i=0;i<d.data.length;i+=4){n=(Math.imul(n,1664525)+1013904223)>>>0;d.data[i]=n>>>24;d.data[i+1]=n>>>16&255;d.data[i+2]=n>>>8&255;d.data[i+3]=255;}
+  ctx.putImageData(d,0,0);return c.toDataURL("image/png").split(",")[1];
+ });
+ await batchFrame.locator("#image").setInputFiles(Array.from({length:10},(_,i)=>({name:"foto-"+(i+1)+".png",mimeType:"image/png",buffer:Buffer.from(png,"base64")})));
+ await batchFrame.locator("#photoSelect option").last().waitFor();
+ await batchFrame.getByText("10 de 10 fotografias nesta operação.",{exact:false}).waitFor({timeout:20000});
+ await batchFrame.locator("#spherePx").fill("50");
+ await batchFrame.locator("#runAI").click();
+ await batchFrame.getByText("Lote finalizado: 9 de 10",{exact:false}).waitFor({timeout:30000});
+ assert.equal(healthCalls,1);assert.equal(segmentCalls,10);
+ assert.match(await batchFrame.locator("#batchOverview").innerText(),/Falha na IA/);
+ await batchFrame.locator("#photoSelect").selectOption("2");
+ assert.match(await batchFrame.locator("#aiStatus").innerText(),/Falha simulada/);
+ await batchFrame.locator("#runSingleAI").click();
+ await batchFrame.getByText("Lote finalizado: 1 de 1",{exact:false}).waitFor({timeout:15000});
+ assert.equal(segmentCalls,11);assert.equal(healthCalls,2);
+ assert.equal(await batchFrame.locator("#spherePx").inputValue(),"");
+ assert.match(await batchFrame.locator("#annotations").innerText(),/Aguardando escala/);
+ await batchFrame.locator("#saveAnalysis").click();
+ await batchPage.waitForFunction(()=>window.savedBatch?.photos?.length===10);
+ const batchRecord=await batchPage.evaluate(()=>window.savedBatch);
+ assert.equal(batchRecord.photos.filter(p=>p.annotations.length===1).length,10);
+ assert.equal(batchRecord.photos.filter(p=>p.analysis?.count).length,1);
+ assert.equal(batchRecord.batchSummary.measured,1);
+ await batchFrame.locator("#print").click();
+ await batchFrame.locator("#multiPhotoReport article").last().waitFor({state:"attached",timeout:15000});
+ assert.equal(await batchFrame.locator("#multiPhotoReport article").count(),10);
+ await batchContext.close();
+ console.log("Browser smoke: lote de 10 fotografias, falha parcial, nova tentativa individual, escalas independentes, gravação e PDF.");
  // Real service worker upgrade: no forced refresh, no activation with another window.
  const upgrading=await browser.newContext({serviceWorkers:"allow"});
  await upgrading.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -643,4 +702,5 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
