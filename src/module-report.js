@@ -1,3 +1,4 @@
+import {TEAM_MODULE,isAttendance,attendanceRows,snapshotStaff} from "./team-attendance.js";
 import {COMPARISON_MODULE,comparisonNotice,comparisonRows} from "./comparison-record.js";
 import {reportPhotos,reportFragmentationRecord,REPORT_PRINT_CSS} from "./report-presentation.js";
 import {prepareReportAssets,installReportPrintControls} from "./report-readiness.js";
@@ -21,6 +22,11 @@ export function reportTable(record,fields=[]){
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
+ if(name===TEAM_MODULE){
+  if(!isAttendance(record))return "";
+  const staff=snapshotStaff(record.presentes);
+  return '<article class="record"><h3>'+reportEscape(record.operacao||"Operação")+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+reportEscape(projectLabel)+'</p>':'')+'<p><strong>Data:</strong> '+reportEscape(record.data||"—")+' · <strong>Presentes:</strong> '+staff.length+'</p>'+(staff.length?'<table class="data-table"><thead><tr><th>Funcionário presente</th><th>Função</th></tr></thead><tbody>'+staff.map(p=>'<tr><td>'+reportEscape(p.nome)+'</td><td>'+reportEscape(p.funcao||"—")+'</td></tr>').join("")+'</tbody></table>':'<p class="empty">Nenhum funcionário marcado como presente nesta operação.</p>')+'</article>';
+ }
  const heading=record?.codigo||record?.nome||record?.bancada||record?.dataAnalise||record?.data||"Registro "+(index+1);
  let details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
  if(name===COMPARISON_MODULE){
@@ -35,8 +41,9 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
 }
 
 export function moduleSectionHtml({name,records=[],fields=[],projectLabels={}}){
- return '<section data-report-module="'+reportEscape(name)+'"><h2>'+reportEscape(name)+'</h2><p>'+records.length+' registro(s) salvo(s).</p>'+
-  (records.length?records.map((record,index)=>moduleRecordHtml(name,record,fields,index,projectLabels[record._projectId]||"")).join(""):'<p class="empty">Nenhum registro salvo neste módulo.</p>')+'</section>';
+ if(name===TEAM_MODULE)records=attendanceRows(records);
+ return '<section data-report-module="'+reportEscape(name)+'"><h2>'+reportEscape(name)+'</h2><p>'+records.length+(name===TEAM_MODULE?' operação(ões) com presença registrada.':' registro(s) salvo(s).')+'</p>'+
+  (records.length?records.map((record,index)=>moduleRecordHtml(name,record,fields,index,projectLabels[record._projectId]||"")).join(""):(name===TEAM_MODULE?'<p class="empty">Nenhuma presença registrada. O cadastro geral não foi incluído.</p>':'<p class="empty">Nenhum registro salvo neste módulo.</p>'))+'</section>';
 }
 
 export function moduleReportHtml({title,project=null,scopeLabel,sections,conclusion="",responsible="",note=""}){

@@ -526,6 +526,54 @@ try{
  await dp.locator("#back").click();
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: planejado manual, executado do croqui arquivado, ausência de profundidade medida e PDF comparativo aprovados.");
+ // Staff directory and operation attendance must not be conflated in either PDF.
+ await dp.locator('[data-workspace-module="Equipe"]').click();
+ const teamForm=dp.locator("#form-registro"),presence=dp.locator("[data-team-attendance]");
+ const crew=[["FIXTURE-PRESENTE-ALFA","Técnico"],["FIXTURE-AUSENTE-BETA","Auxiliar"],["FIXTURE-PRESENTE-GAMA","Operador"]];
+ for(const [name,role] of crew){
+  await teamForm.locator('[name="nome"]').fill(name);
+  await teamForm.locator('[name="funcao"]').fill(role);
+  await teamForm.locator('button[type="submit"]').click();
+  await presence.locator("label").filter({hasText:name}).locator('input[type="checkbox"]').waitFor();
+ }
+ const staffCheck=name=>presence.locator("label").filter({hasText:name}).locator('input[type="checkbox"]');
+ assert.equal(await presence.locator("[data-team-person]").count(),3);
+ assert.equal(await presence.locator("[data-team-person]:checked").count(),0);
+ await presence.locator("#team-attendance-date").fill("2026-12-28");
+ await presence.locator("#team-attendance-name").fill("OP-FIXTURE-ATUAL");
+ await staffCheck(crew[0][0]).check();
+ await staffCheck(crew[2][0]).check();
+ await presence.getByRole("button",{name:"Salvar presença",exact:true}).click();
+ await presence.getByText("Presença salva: 2 funcionário(s).",{exact:true}).waitFor();
+ const attendanceId=await presence.locator("#team-attendance-operation").inputValue();
+ assert(attendanceId);
+ await presence.locator("#team-attendance-operation").selectOption("");
+ assert.equal(await presence.locator("[data-team-person]:checked").count(),0);
+ await presence.locator("#team-attendance-date").fill("2026-12-27");
+ await presence.locator("#team-attendance-name").fill("OP-FIXTURE-ANTERIOR");
+ await staffCheck(crew[1][0]).check();
+ await presence.getByRole("button",{name:"Salvar presença",exact:true}).click();
+ await presence.getByText("Presença salva: 1 funcionário(s).",{exact:true}).waitFor();
+ await presence.locator("#team-attendance-operation").selectOption(attendanceId);
+ assert.equal(await presence.locator("[data-team-person]:checked").count(),2);
+ assert(await staffCheck(crew[0][0]).isChecked());
+ assert(!(await staffCheck(crew[1][0]).isChecked()));
+ const teamReport=dp.locator('[data-module-report="Equipe"]');
+ await teamReport.locator("[data-team-report-select]").selectOption(attendanceId);
+ const [teamPDF]=await Promise.all([dp.waitForEvent("popup"),teamReport.locator("[data-module-pdf]").click()]);
+ await teamPDF.getByText(crew[0][0],{exact:true}).waitFor();
+ assert.equal(await teamPDF.getByText(crew[2][0],{exact:true}).count(),1);
+ assert.equal(await teamPDF.getByText(crew[1][0],{exact:true}).count(),0);
+ assert.equal(await teamPDF.getByText("OP-FIXTURE-ANTERIOR",{exact:true}).count(),0);
+ await teamPDF.close();
+ await dp.locator("#back").click();
+ await dp.locator('[data-workspace-module="Equipe"]').click();
+ await dp.locator("#team-attendance-operation").selectOption(attendanceId);
+ assert.equal(await dp.locator("[data-team-person]:checked").count(),2);
+ await dp.locator("#back").click();
+ await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
+ console.log("Browser smoke: cadastro geral, presença por operação, recuperação e PDF sem ausentes aprovados.");
+
 
  // A página estática está protegida contra navegação em iframe. Mesmo assim,
  // a composição local do módulo deve carregar no projeto e inicializar a ponte.
@@ -564,6 +612,7 @@ try{
  assert.equal(await dp.locator('[name="tipoRelatorio"],#pdf-modules-picker,#export').count(),0);
  await dp.getByRole("heading",{name:"Relatório técnico final",exact:true}).waitFor();
  await dp.locator('#form-pdf [name="titulo"]').fill("RELATORIO HOMOLOGACAO SINTETICA");
+ await dp.locator('#form-pdf [name="presencaEquipe"]').selectOption(attendanceId);
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
  await reportPage.locator("#report-print-action").waitFor({timeout:25000});
@@ -571,6 +620,9 @@ try{
  await reportPage.getByText("RELATORIO HOMOLOGACAO SINTETICA",{exact:true}).waitFor();
  const reportImages=await reportPage.locator(".photos img").evaluateAll(images=>images.map(img=>({ready:img.complete&&img.naturalWidth>0,src:img.getAttribute("src")?.startsWith("data:image/jpeg;base64,")})));
  assert.equal(reportImages.length,4);
+ assert.equal(await reportPage.getByText("FIXTURE-PRESENTE-ALFA",{exact:true}).count(),1);
+ assert.equal(await reportPage.getByText("FIXTURE-PRESENTE-GAMA",{exact:true}).count(),1);
+ assert.equal(await reportPage.getByText("FIXTURE-AUSENTE-BETA",{exact:true}).count(),0);
  assert.equal(await reportPage.getByText("CROQUI-ARQUIVO-FIXTURE",{exact:true}).count(),1);
  assert(reportImages.every(img=>img.ready&&img.src));
  assert.equal(await reportPage.getByText("anexo-sintetico-1.png",{exact:true}).count(),1);
