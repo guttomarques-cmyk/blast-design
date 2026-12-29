@@ -1,11 +1,12 @@
 import {iniciarEngenharia} from "./engenharia-inteligente.js";
 import {parseEngineeringDraft} from "./engineering-draft.js";
+import {MAX_FRAGMENTATION_PHOTOS} from "./fragmentation-batch.js";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const object=v=>v&&typeof v==="object"&&!Array.isArray(v);
 const textFields=p=>Object.fromEntries(Object.entries(p).filter(([k,v])=>typeof v==="string"||typeof v==="number"||typeof v==="boolean"));
 const scopedRecord=(row,project)=>({...row.payload,_id:row.id,_projectId:project});
 const sourceModules={fragmentacao:"Engenharia de Fragmentação",bancadas:"Bancadas",perfuracao:"Perfuração",qualidade:"Controle de Qualidade da Perfuração",posDetonacao:"Pós-Detonação",custos:"Gestão de Custos",sismografia:"Sismografia"};
-const validFragment=p=>object(p)&&object(p.metadata)&&object(p.analysis)&&object(p.calibration)&&(!p.photos||Array.isArray(p.photos)&&p.photos.length<=8&&p.photos.every(x=>object(x)&&object(x.analysis||{})&&object(x.canvasDimensions||{})&&Number(x.canvasDimensions?.width||1)>0&&Number(x.canvasDimensions?.width||1)<=4000&&Number(x.canvasDimensions?.height||1)>0&&Number(x.canvasDimensions?.height||1)<=4000));
+const validFragment=p=>object(p)&&object(p.metadata)&&object(p.analysis)&&object(p.calibration)&&(!p.photos||Array.isArray(p.photos)&&p.photos.length<=MAX_FRAGMENTATION_PHOTOS&&p.photos.every(x=>object(x)&&object(x.analysis||{})&&object(x.canvasDimensions||{})&&Number(x.canvasDimensions?.width||1)>0&&Number(x.canvasDimensions?.width||1)<=4000&&Number(x.canvasDimensions?.height||1)>0&&Number(x.canvasDimensions?.height||1)<=4000));
 const validLibrary=p=>object(p)&&["catalog_option","profile"].includes(p.entry_type)&&typeof p.category==="string"&&typeof p.name==="string"&&object(p.payload)&&Number.isInteger(p.revision)&&p.revision>0&&Array.isArray(p.revision_history);
 export function mountSpecialized({host,client,api,account,project,name,check,onBack,notify}){
  let alive=true,frame=null,messageHandler=null;
@@ -72,3 +73,4 @@ export function mountSpecialized({host,client,api,account,project,name,check,onB
  void load().catch(e=>{if(alive&&host.isConnected)notify("Não foi possível abrir o módulo: "+e.message);});
  return ()=>{alive=false;if(messageHandler)window.removeEventListener("message",messageHandler);frame?.remove();host.replaceChildren();};
 }
+
