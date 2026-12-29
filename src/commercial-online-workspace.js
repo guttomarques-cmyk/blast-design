@@ -1,3 +1,5 @@
+import {mountProjectForm,mountProjectList,projectOverview} from "./project-profile-ui.js";
+import {searchable} from "./project-profile.js";
 import {POST_MODULE,POST_SOURCES,isPostInspection,postSources} from "./post-blast-inspection.js";
 import {mountPostBlast} from "./post-blast-ui.js";
 import {QUALITY_MODULE,isQualityInspection,qualitySources} from "./quality-inspection.js";
@@ -166,25 +168,38 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   if(v===version&&body.childElementCount===0)body.append(button("← Contas",showAccounts));
  }
  function renderProjects(){
-  body.replaceChildren(button("← Contas",()=>{if(!busy)showAccounts();}),el("h2","Projetos · "+planLabel[account.planId]));
-  if(["owner","manager"].includes(account.role)&&account.planId!=="profissional"){body.append(button("Equipe e convites",()=>openSharing(account,"team")));}
-  if(access.canWrite){
-   const form=el("form",undefined,"app-panel");const input=el("input");input.required=true;input.maxLength=160;input.placeholder="Nome do projeto";input.setAttribute("aria-label","Nome do projeto");
-   const submit=el("button","Criar projeto","app-btn");submit.type="submit";form.append(input,submit);
-   let id=null;form.onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;id??=crypto.randomUUID();const a=account,desired=input.value.trim();void safe(async()=>{const saved=await api.project(a.accountId,"create",id,desired);projectRows=[...projectRows.filter(p=>p.projectId!==saved.projectId),saved];id=null;renderProjects();setStatus("Projeto criado e vaga confirmada.");});};body.append(form);
-  }else body.append(el("p","Somente consulta dos metadados. Alterações exigem cobertura verificada e permissão de edição."));
-  for(const p of projectRows){
-   const card=el("section",undefined,"app-panel");card.append(el("h3",p.title),el("p",p.archived?"Arquivado":"Ativo"),button("Abrir projeto",()=>openProject(p),"app-btn"));
-   if(access.canWrite&&!p.archived)card.append(button("Renomear",()=>{const value=window.prompt("Novo nome do projeto",p.title)?.trim();if(!value||value.length>160)return;void safe(async()=>{const saved=await api.project(account.accountId,"rename",p.projectId,value,p.revision);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);renderProjects();setStatus("Nome atualizado.");});}));
-   if(access.canArchive&&!p.archived)card.append(button("Arquivar",()=>{if(!window.confirm("Arquivar o projeto e liberar sua vaga? Os registros serão preservados."))return;void safe(async()=>{const saved=await api.project(account.accountId,"archive",p.projectId,null,p.revision);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);renderProjects();setStatus("Projeto arquivado.");});}));
-   body.append(card);
+  body.replaceChildren(button("← Contas",()=>{if(!busy&&confirmLeave())showAccounts();}),el("h2","Projetos · "+planLabel[account.planId]));
+  if(["owner","manager"].includes(account.role)&&account.planId!=="profissional")body.append(button("Equipe e convites",()=>openSharing(account,"team")));
+  const editor=el("div");body.append(editor);
+  function renderNameForm(p=null){
+   if(!access.canWrite)return;editor.replaceChildren();const form=el("form",undefined,"app-panel project-form-panel");
+   form.append(el("h3",p?"Renomear projeto":"Criar projeto"),el("p",p?"O nome oficial será atualizado sem alterar o ID nem os registros vinculados.":"Crie a identificação oficial. A ficha completa pode ser preenchida ao abrir o projeto."));
+   const input=el("input");input.name="nome";input.required=true;input.maxLength=160;input.placeholder="Nome do projeto";input.setAttribute("aria-label","Nome do projeto");input.value=p?.title||"";
+   const wrapper=el("label",undefined,"app-field");wrapper.append(el("span","Nome do projeto"),input);
+   const submit=el("button",p?"Salvar nome":"Criar projeto","app-btn");submit.type="submit";const actions=el("div",undefined,"app-actions");actions.append(submit);if(p)actions.append(button("Cancelar",()=>{if(!busy&&confirmLeave()){formDirty=false;renderNameForm();}}));form.append(wrapper,actions);
+   let id=p?.projectId||null;input.oninput=()=>{formDirty=true;};
+   form.onsubmit=e=>{e.preventDefault();if(busy||!input.value.trim())return;id??=crypto.randomUUID();const a=account,desired=input.value.trim(),v=version;
+    if(projectRows.some(x=>x.projectId!==id&&searchable(x.title)===searchable(desired))){setStatus("Já existe um projeto consultado com esse nome. Use outra identificação.");return;}
+    submit.disabled=true;void safe(async()=>{try{const saved=await api.project(a.accountId,p?"rename":"create",id,desired,p?.revision||null);check(v);projectRows=[...projectRows.filter(x=>x.projectId!==saved.projectId),saved];formDirty=false;renderProjects();setStatus(p?"Nome atualizado.":"Projeto criado e vaga confirmada.");}finally{if(form.isConnected)submit.disabled=false;}});
+   };editor.append(form);
   }
-  if(!projectRows.length)body.append(el("p","Nenhum projeto cadastrado."));
-  if(projectNext)body.append(button("Carregar mais projetos",()=>void safe(async()=>{const r=await api.projects(account.accountId,projectNext);projectRows.push(...r.rows);projectNext=r.next;access=r;renderProjects();})));
+  if(access.canWrite)renderNameForm();else editor.append(el("p","Somente consulta dos metadados. Alterações exigem cobertura verificada e permissão de edição."));
+  const list=el("div");body.append(list);
+  mountProjectList({host:list,getProjects:()=>projectRows,commercial:true,canWrite:access.canWrite,canArchive:access.canArchive,open:p=>openProject(p),
+   edit:p=>{if(!busy&&confirmLeave()){formDirty=false;renderNameForm(p);editor.scrollIntoView({block:"start"});}},
+   archive:(p)=>{if(busy||!confirmLeave()||!window.confirm("Arquivar o projeto e liberar sua vaga? Os registros serão preservados. A reativação não está disponível nesta tela."))return;void safe(async()=>{const v=version,saved=await api.project(account.accountId,"archive",p.projectId,null,p.revision);check(v);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);formDirty=false;renderProjects();setStatus("Projeto arquivado.");});},
+   onLoadMore:projectNext?()=>{if(busy||!confirmLeave())return;void safe(async()=>{const v=version,r=await api.projects(account.accountId,projectNext);check(v);projectRows.push(...r.rows.filter(x=>!projectRows.some(y=>y.projectId===x.projectId)));projectNext=r.next;access=r;formDirty=false;renderProjects();});}:null
+  });
  }
  function openProject(p){
   if(busy||!confirmLeave())return;clearView();project=p;mode="modules";moduleName=null;setStatus(p.archived?"Projeto arquivado. Consulta sujeita à cobertura vigente.":"Selecione um módulo. Os dados ficam na conta e no projeto indicados.");
   body.append(button("← Projetos",()=>void openAccount(account)),el("h2",p.title));
+  const profile=el("div",undefined,"app-panel");profile.append(el("h3","Ficha do projeto"),el("p","Consultando a ficha autorizada…"));body.append(profile);
+  const a=account,v=version;
+  void (async()=>{try{const r=await api.records(a.accountId,p.projectId,"Ficha do Projeto");check(v);if(!profile.isConnected)return;
+   if(r.rows.length===1&&!r.next)profile.replaceWith(projectOverview({...r.rows[0].payload,nome:p.title,archived:p.archived},{commercial:true}));
+   else profile.replaceChildren(el("h3","Ficha do projeto"),el("p",r.rows.length?"Há mais de uma ficha ou páginas adicionais. Abra Ficha do Projeto para conferir os registros.":"Nenhuma ficha complementar cadastrada. Abra Ficha do Projeto para completar a identificação."));
+  }catch{if(profile.isConnected)profile.replaceChildren(el("h3","Ficha do projeto"),el("p","Não foi possível consultar a ficha agora. Abra o módulo para tentar novamente."));}})();
   const grid=el("div",undefined,"app-report-grid");
   for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
@@ -227,6 +242,27 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  }
  function renderModule(){
   const name=moduleName,sourceName=name==="Ficha do Projeto"?"Projetos":name,fs=fields[sourceName];body.replaceChildren(button("← Projeto",()=>openProject(project)),el("h2",name),el("p",project.title));
+  if(name==="Ficha do Projeto"){
+   const a=account,p=project,v=version;
+   const current=editItem||(!moduleNext&&moduleRows.length===1?moduleRows[0]:null);
+   const asRecord=row=>({...row.payload,_id:row.id,_projectId:p.projectId});
+   if(current)body.append(projectOverview({...asRecord(current),nome:p.title,archived:p.archived},{commercial:true}));
+   if(access.canWrite&&(current||(!moduleRows.length&&!moduleNext))){
+    mountProjectForm({host:body,record:current?asRecord(current):null,officialTitle:p.title,technician,formId:"commercial-project-form",submitLabel:"Salvar ficha na nuvem",makeId:()=>crypto.randomUUID(),externalBusy:()=>busy,onDirty:x=>{formDirty=x;},
+     save:async(updated,previous)=>{check(v);if(busy||!access.canWrite||updated._projectId&&updated._projectId!==p.projectId)throw Error("Ficha indisponível para edição.");
+      busy=true;try{const confirmed=await api.record(a.accountId,p.projectId,name,current?"update":"create",updated._id,{...updated,_projectId:p.projectId},current?.revision||null);check(v);moduleRows=[confirmed,...moduleRows.filter(x=>x.id!==confirmed.id)];editItem=null;formDirty=false;return confirmed;}finally{busy=false;}},
+     onSaved:()=>{renderModule();setStatus("Ficha do projeto confirmada na nuvem.");},
+     onCancel:()=>{editItem=null;formDirty=false;renderModule();}
+    });
+   }else if(!access.canWrite)body.append(el("p","Consulta somente. Não há permissão para editar."));
+   if(!current&&moduleRows.length)body.append(el("p","Há fichas anteriores ou páginas adicionais. Selecione o registro correto antes de editar; nenhuma ficha foi substituída automaticamente.","app-feedback"));
+   for(const row of moduleRows){
+    const card=recordCard(row,fs);if(access.canWrite&&row.id!==current?.id)card.append(button("Editar ficha",()=>{if(busy||!confirmLeave())return;editItem=row;formDirty=false;renderModule();}));body.append(card);
+   }
+   if(moduleNext)body.append(button("Carregar mais fichas",()=>{if(busy||!confirmLeave())return;void safe(async()=>{const result=await api.records(a.accountId,p.projectId,name,moduleNext);check(v);moduleRows.push(...result.rows.filter(x=>!moduleRows.some(y=>y.id===x.id)));moduleNext=result.next;access=result;formDirty=false;editItem=null;renderModule();});}));
+   body.append(button("Gerar relatório / salvar PDF",()=>printModule(name,fs),"app-btn"));
+   return;
+  }
   if(name===POST_MODULE){
    const a=account,p=project,v=version;
    const rows=()=>moduleRows.map(row=>({...row.payload,_id:row.id,_projectId:p.projectId}));
@@ -380,5 +416,6 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  showAccounts();
  return ()=>{disposed=true;version++;if(disposeSharing)disposeSharing();clearData();window.removeEventListener("offline",offline);window.removeEventListener("online",online);host.replaceChildren();};
 }
+
 
 
