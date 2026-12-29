@@ -1,8 +1,9 @@
 import { validateCalibration, analyzeFragments, classifyFragment, equivalentDiameterCm, FRAGMENTATION_ENGINE_VERSION } from "./engenharia-fragmentacao-engine.js";
 import { preparePhotoEvidence, storedPhotoEvidence, loadPhotoImage, resolveReportPhoto } from "./fragmentation-photo-evidence.js";
-import { assessImageForInference, checkFragmentationAI, segmentRockFragments, FragmentationAIUnavailableError } from "./fragmentation-ai-provider.js";
+import { checkFragmentationAI, segmentRockFragments, FragmentationAIUnavailableError } from "./fragmentation-ai-provider.js";
 import { evaluatePhotoValidation, storedPhotoValidation, validationReportLines } from "./fragmentation-validation.js";
 import { mountFragmentationValidation } from "./fragmentation-validation-ui.js";
+import { MAX_FRAGMENTATION_PHOTOS, photoEligibility, analyzePhotoBatch, summarizePhotoRecords } from "./fragmentation-batch.js";
 
 // about:srcdoc mantém a origem efetiva do documento pai, mas location.origin
 // é "null". Use a origem efetiva para a ponte e nunca "*" no postMessage.
@@ -13,12 +14,13 @@ const ctx = canvas.getContext("2d");
 let image = null, imageFile = null, imageName = "", mode = null, firstPoint = null, annotations = [], spherePixels = null;
 let originalWidth = 0, originalHeight = 0, scaleFactor = 1;
 let photos = [], activePhoto = -1, busy = false, loadingPhotos = false;
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = MAX_FRAGMENTATION_PHOTOS;
+let batchController = null;
 const photoInput = $("image");
 photoInput.multiple = true;
 photoInput.parentElement.firstChild.textContent = "Adicionar fotografias da pilha";
 const photoControls = document.createElement("div");
-photoControls.innerHTML = '<label class="field">Fotografia em revisão<select id="photoSelect"></select></label><div class="actions"><button class="btn secondary" id="removePhoto" type="button">Remover foto selecionada</button><label class="hint"><input id="fillColors" type="checkbox" checked> Preencher contornos com cor</label></div><p class="hint" id="photoSummary" role="status"></p><label class="field">Tipo de fotografia<select id="photoKind"><option value="amostra">Amostra / detalhe</option><option value="panoramica">Panorâmica / documentação</option></select></label>';
+photoControls.innerHTML = '<label class="field">Fotografia em revisão<select id="photoSelect"></select></label><div class="actions"><button class="btn secondary" id="removePhoto" type="button">Remover foto selecionada</button><label class="hint"><input id="fillColors" type="checkbox" checked> Preencher contornos com cor</label></div><p class="hint" id="photoSummary" role="status"></p><label class="field">Tipo de fotografia<select id="photoKind"><option value="amostra">Amostra / detalhe</option><option value="panoramica">Panorâmica / documentação</option></select></label><div id="batchOverview" class="batch-overview" aria-label="Situação das fotografias"></div>';
 photoInput.parentElement.after(photoControls);
 const report = document.createElement("section");
 report.id = "multiPhotoReport";
@@ -42,7 +44,23 @@ function refreshPhotoControls() {
   select.disabled = busy || loadingPhotos || !photos.length;
   photoInput.disabled = busy || loadingPhotos || photos.length >= MAX_PHOTOS;
   $("removePhoto").disabled = busy || loadingPhotos || activePhoto < 0;
-  $("runAI").disabled = busy || loadingPhotos;
+  $("runAI").disabled = busy || loadingPhotos || !photos.length;
+  $("runSingleAI").disabled = busy || loadingPhotos || activePhoto < 0;
+  $("cancelAI").hidden = !batchController;
+  for(const id of ["sphere","fragment","undo","clear","photoKind","sphereCm","spherePx","green","yellow"]) $(id).disabled=busy||loadingPhotos;
+  $("batchOverview").replaceChildren();
+  const batchRows = photos.map((p,i)=>{
+    const fragments=(p.annotations||[]).filter(x=>x.kind==="fragment");
+    const calibration=validateCalibration({sphereDiameterCm:p.sphereCm,sphereDiameterPx:p.spherePx});
+    const state=p.kind==="panoramica"?"Documentação":({processing:"Processando",success:"IA concluída",failed:"Falha na IA",skipped:"Não analisada",cancelled:"Cancelada"}[p.batchState]||(fragments.length?"Medições registradas":"Pendente"));
+    const row=document.createElement("div");row.className="batch-photo-row";
+    const name=document.createElement("button");name.type="button";name.className="btn secondary";name.disabled=busy||loadingPhotos;
+    name.textContent=(i+1)+". "+p.imageName;name.onclick=()=>{snapshotPhoto();activatePhoto(i);};
+    const detail=document.createElement("span");detail.textContent=state+(p.kind!=="panoramica"?(fragments.length?" · "+fragments.length+" contornos":"")+(calibration.valid?" · Calibrada":" · Sem escala"):"");
+    if(p.aiStatus)detail.title=p.aiStatus;
+    row.append(name,detail);return row;
+  });
+  $("batchOverview").append(...batchRows);
   $("saveAnalysis").disabled = busy || loadingPhotos;
   $("print").disabled = busy || loadingPhotos;
   $("export").disabled = busy || loadingPhotos;
@@ -64,19 +82,11 @@ function activatePhoto(index) {
 $("photoSelect").onchange = () => { if (busy || loadingPhotos) return; const n = Number($("photoSelect").value); snapshotPhoto(); activatePhoto(n); };
 $("removePhoto").onclick = () => { if (busy || loadingPhotos || activePhoto < 0) return; if (!confirm("Remover esta fotografia e suas medições da operação atual?")) return; photos.splice(activePhoto,1); activatePhoto(Math.min(activePhoto, photos.length-1)); };
 $("fillColors").onchange = () => draw();
-$("photoKind").onchange = () => { snapshotPhoto(); validationPanel?.refresh(); };
+$("photoKind").onchange = () => { update(); };
 
 let projectContext = { projectId: null, projectName: "", records: [] };
 const pendingParentRequests = new Map();
 
-function polygonArea(points) {
-  let area = 0;
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
-    area += a.x * b.y - b.x * a.y;
-  }
-  return Math.abs(area) / 2;
-}
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (image) {
@@ -128,6 +138,7 @@ function update() {
   }).join("") : '<p class="hint">Nenhuma medição registrada.</p>';
   $("feedback").textContent = analysis ? `${analysis.count} fragmento(s) analisado(s). Motor ${FRAGMENTATION_ENGINE_VERSION}. Base estatística: área projetada aparente.` : "Conclua a calibração para visualizar os indicadores.";
   draw(); validationPanel?.refresh();
+  snapshotPhoto(); refreshPhotoControls();
 }
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
@@ -172,6 +183,7 @@ async function loadSavedRecord(record) {
         width:p.canvasDimensions?.width || 900,height:p.canvasDimensions?.height || 500,
         annotations:[...(p.referenceAnnotation?.kind==="sphere"?[p.referenceAnnotation]:[]),...(Array.isArray(p.annotations)?p.annotations:[])],
         sphereCm:p.calibration?.sphereDiameterCm ?? 20,spherePx:p.calibration?.sphereDiameterPx ?? "",kind:p.kind || "amostra",
+        batchState:p.batchState||null,
         aiStatus:restoredImage ? "Cópia reduzida e medições recuperadas. A reanálise automática requer uma fotografia original." : "Medições recuperadas. A fotografia está indisponível neste registro."
       };
     }));
@@ -218,7 +230,7 @@ function validationContext() {
 function photoRecord(p,limits=getLimits()) {
   const calibration=validateCalibration({sphereDiameterCm:p.sphereCm,sphereDiameterPx:p.spherePx});
   const fragments=(p.annotations||[]).filter(x=>x.kind==="fragment");
-  return {imageName:p.imageName,kind:p.kind,...storedPhotoEvidence(p),originalImageSha256:p.originalImageSha256||"",providerQualityFlags:p.providerQualityFlags||[],
+  return {imageName:p.imageName,kind:p.kind,batchState:p.batchState||null,...storedPhotoEvidence(p),originalImageSha256:p.originalImageSha256||"",providerQualityFlags:p.providerQualityFlags||[],
     referenceAnnotation:(p.annotations||[]).find(x=>x.kind==="sphere")||null,
     imageDimensions:{width:p.originalWidth,height:p.originalHeight},canvasDimensions:{width:p.width,height:p.height},
     calibration:{sphereDiameterCm:Number(p.sphereCm),sphereDiameterPx:Number(p.spherePx),pixelsPerCm:calibration.pixelsPerCm},
@@ -248,7 +260,7 @@ function buildOperationRecord() {
     metadata:{project:$("project").value,bench:$("bench").value,date:$("date").value,lithology:$("lithology").value,crusher:$("crusher").value,feed:$("feed").value,notes:$("notes").value},
     limits:getLimits(),photos:records,validationStatus:"preliminary_unvalidated",
     documentaryReviewStatus:records.filter(p=>p.analysis?.count).length && records.filter(p=>p.analysis?.count).every(p=>p.validation.status==="documentary_reviewed")?"documentary_reviewed":"preliminary_unvalidated",
-    analysisScope:"individual_photo_only_no_combined_curve"};
+    batchSummary:summarizePhotoRecords(records),analysisScope:"individual_photo_only_no_combined_curve"};
 }
 let pendingSaveId = null;
 function saveAnalysis() {
@@ -285,7 +297,7 @@ photoInput.addEventListener("change", async event => {
   const errors = [];
   try {
     for (const file of files) {
-      if (photos.length >= MAX_PHOTOS) { errors.push("Limite de oito fotografias alcançado."); break; }
+      if (photos.length >= MAX_PHOTOS) { errors.push("Limite de "+MAX_PHOTOS+" fotografias alcançado. As primeiras "+MAX_PHOTOS+" foram mantidas; as demais não foram incluídas."); break; }
       if (photos.some(p => p.imageFile && p.imageFile.name === file.name && p.imageFile.size === file.size && p.imageFile.lastModified === file.lastModified)) { errors.push(file.name + ": já adicionada."); continue; }
       const url = URL.createObjectURL(file);
       try {
@@ -299,7 +311,7 @@ photoInput.addEventListener("change", async event => {
         const factor = Math.min(1,1200/w,900/h);
         photos.push({image:img,imageData,imageFile:file,imageName:file.name,originalImageSha256,originalWidth:w,originalHeight:h,scaleFactor:factor,
           width:Math.max(1,Math.round(w*factor)),height:Math.max(1,Math.round(h*factor)),annotations:[],sphereCm:"20",spherePx:"",
-          kind:"amostra",validationDraft:{source:"unknown",sourceRef:file.name},aiStatus:"Imagem carregada: "+w+" × "+h+" px. Calibre a esfera antes de analisar."});
+          kind:"amostra",validationDraft:{source:"unknown",sourceRef:file.name},aiStatus:"Imagem carregada: "+w+" × "+h+" px. A IA pode detectar contornos; os tamanhos dependem da calibração desta foto."});
       } catch { errors.push(file.name + ": não foi possível abrir."); } finally { URL.revokeObjectURL(url); }
     }
   } finally {
@@ -309,51 +321,47 @@ photoInput.addEventListener("change", async event => {
     if (errors.length) $("feedback").textContent = errors.join(" ");
   }
 });
-$("runAI").onclick = async () => {
-  if (!imageFile || !image) { $("aiStatus").textContent = "Selecione uma fotografia antes de iniciar a análise."; return; }
-  const calibration = currentCalibration();
-  if (!calibration.valid) { $("aiStatus").textContent = "Calibre primeiro a esfera de referência para converter pixels em centímetros."; return; }
-  const quality = assessImageForInference({ type: imageFile.type, size: imageFile.size, width: originalWidth, height: originalHeight });
-  if (!quality.eligible) { $("aiStatus").textContent = quality.errors.join(" "); return; }
-  if (annotations.some(item=>item.kind==="fragment") && !confirm("Uma nova análise automática substituirá as medições e contornos desta fotografia somente se retornar fragmentos válidos. Exporte ou salve a análise atual antes de continuar. Substituir medições?")) return;
-  const currentFile = imageFile;
-  const dimensions = { imageWidth: originalWidth, imageHeight: originalHeight };
-  busy = true; refreshPhotoControls();
-  $("aiStatus").textContent = "Verificando disponibilidade do serviço de IA…";
-  try {
-    const auth = await requestParent("fragmentation:auth");
-    if (!auth?.ok || !auth.accessToken) throw new FragmentationAIUnavailableError(auth?.error || "Abra o módulo pelo BLAST DESIGN e entre com uma conta administrativa.");
-    const health = await checkFragmentationAI({ accessToken: auth.accessToken, commercialScope:auth.commercialScope });
-    if (!health.available) throw new FragmentationAIUnavailableError(health.reason || "Modelo de IA indisponível.");
-    $("aiStatus").textContent = `Configuração ${health.modelName || "do SAM 3"} detectada. Testando conexão e processando imagem…`;
-    const result = await segmentRockFragments(currentFile, { accessToken: auth.accessToken, commercialScope:auth.commercialScope, metadata: dimensions });
-    if (imageFile !== currentFile || !image) {
-      $("aiStatus").textContent = "A fotografia mudou durante a análise. Execute a IA novamente.";
-      return;
-    }
-    if (!result.instances.length) {
-      $("aiStatus").textContent = `O modelo ${result.modelName} respondeu, mas não retornou fragmentos válidos. As medições existentes foram preservadas. ${result.imageQuality.flags.join(" ")}`;
-      return;
-    }
-    const mapped = result.instances.map(instance => {
-      const polygonCanvas = instance.polygon.map(p => ({ x: p.x * scaleFactor, y: p.y * scaleFactor }));
-      const areaPx2 = polygonArea(polygonCanvas);
-      const midX = polygonCanvas.reduce((s,p)=>s+p.x,0)/polygonCanvas.length;
-      const midY = polygonCanvas.reduce((s,p)=>s+p.y,0)/polygonCanvas.length;
-      return { kind:"fragment", polygonCanvas, areaPx2, midX, midY, source:"ai_instance_segmentation", modelName:result.modelName, modelVersion:result.modelVersion, inferenceId:result.inferenceId, confidence:instance.confidence, reviewRequired:instance.reviewRequired, category:"unclassified" };
-    });
-    photos[activePhoto].providerQualityFlags=result.imageQuality.flags.slice(0,12).map(flag=>String(flag).slice(0,200));
-    annotations = annotations.filter(x => x.kind === "sphere").concat(mapped);
-    update();
-    $("aiStatus").textContent = `Análise preliminar concluída com ${result.modelName} v${result.modelVersion}: ${result.summary.detectedCount} fragmentos identificados; ${result.summary.reviewCount} precisam de revisão. ${result.imageQuality.flags.join(" ")}`;
-  } catch (error) {
-    $("aiStatus").textContent = error instanceof FragmentationAIUnavailableError
-      ? `${error.message} A medição assistida está disponível abaixo.`
-      : `Não foi possível concluir a análise automática: ${error.message}`;
-  } finally {
-    busy = false; snapshotPhoto(); refreshPhotoControls();
+async function runAIForPhotos(targets) {
+  if (busy || loadingPhotos || !targets.length) return;
+  snapshotPhoto();
+  const eligible=targets.filter(p=>photoEligibility(p).eligible);
+  if(!eligible.length){
+    $("batchStatus").textContent="Nenhuma fotografia original adequada para a IA. Confira o formato, tamanho, resolução e tipo de cada imagem.";
+    for(const p of targets){p.batchState="skipped";p.aiStatus=photoEligibility(p).reason;}
+    activatePhoto(activePhoto);return;
   }
-};
+  if(eligible.some(p=>p.annotations?.some(x=>x.kind==="fragment")) &&
+    !confirm("A IA será executada em "+eligible.length+" foto(s). Medições existentes serão substituídas somente se a respectiva foto retornar fragmentos válidos. Continuar?"))return;
+  busy=true;batchController=new AbortController();const signal=batchController.signal;
+  const original=activePhoto;
+  refreshPhotoControls();
+  $("batchStatus").textContent="Verificando acesso e disponibilidade da IA para "+eligible.length+" fotografia(s)…";
+  try{
+    const auth=await requestParent("fragmentation:auth");
+    if(signal.aborted)return;
+    if(!auth?.ok||!auth.accessToken)throw new FragmentationAIUnavailableError(auth?.error||"Entre no BLAST DESIGN para acessar a IA.");
+    const health=await checkFragmentationAI({accessToken:auth.accessToken,commercialScope:auth.commercialScope});
+    if(signal.aborted)return;
+    if(!health.available)throw new FragmentationAIUnavailableError(health.reason||"Modelo de IA indisponível.");
+    const summary=await analyzePhotoBatch(targets,{
+      signal,
+      segment:(file,metadata,signal)=>segmentRockFragments(file,{accessToken:auth.accessToken,commercialScope:auth.commercialScope,metadata,signal}),
+      onProgress:progress=>{
+        $("batchStatus").textContent="Lote: "+(progress.completed+progress.failed+progress.skipped)+" de "+progress.total+" finalizadas · "+progress.completed+" concluídas · "+progress.failed+" falhas · "+progress.skipped+" não processadas"+(progress.photo?.batchState==="processing"?" · Analisando "+progress.photo.imageName:"");
+        refreshPhotoControls();
+      }
+    });
+    $("batchStatus").textContent="Lote finalizado: "+summary.completed+" de "+summary.total+" foto(s) analisada(s) pela IA, "+summary.failed+" falha(s), "+summary.skipped+" não processada(s) e "+summary.cancelled+" cancelada(s). Confira os contornos e a escala individual; fotos com falha podem ser analisadas novamente.";
+  }catch(error){
+    $("batchStatus").textContent="Não foi possível iniciar a IA: "+String(error?.message||error)+". Nenhuma medição foi descartada.";
+  }finally{
+    if(signal.aborted && !$("batchStatus").textContent.startsWith("Lote finalizado"))$("batchStatus").textContent="Análise cancelada. Resultados já concluídos foram preservados.";
+    busy=false;batchController=null;activatePhoto(original);
+  }
+}
+$("runAI").onclick=()=>runAIForPhotos([...photos]);
+$("runSingleAI").onclick=()=>runAIForPhotos(photos[activePhoto]?[photos[activePhoto]]:[]);
+$("cancelAI").onclick=()=>batchController?.abort();
 $("sphere").onclick = () => { mode = "sphere"; firstPoint = null; $("mode").textContent = "Modo esfera: clique nas duas extremidades do diâmetro aparente da esfera."; };
 $("fragment").onclick = () => { mode = "fragment"; firstPoint = null; $("mode").textContent = "Medição assistida: clique nas duas extremidades do eixo medido de cada fragmento."; };
 canvas.addEventListener("click", event => {
@@ -377,7 +385,7 @@ canvas.addEventListener("click", event => {
   firstPoint = null; update();
 });
 $("undo").onclick = () => { if (busy || loadingPhotos) return; annotations.pop(); firstPoint = null; update(); };
-$("clear").onclick = () => { if (busy || loadingPhotos) return; annotations = []; firstPoint = null; $("spherePx").value = ""; update(); };
+$("clear").onclick = () => { if (busy || loadingPhotos) return; annotations = []; firstPoint = null; $("spherePx").value = ""; if(photos[activePhoto]){photos[activePhoto].batchState=null; $("aiStatus").textContent="Medições limpas. Fotografia disponível para nova análise.";} update(); };
 ["sphereCm", "spherePx", "green", "yellow"].forEach(id => $(id).addEventListener("input", update));
 $("saveAnalysis").onclick = saveAnalysis;
 $("export").onclick = () => {
@@ -398,6 +406,7 @@ $("print").onclick = async () => {
   reportText(report,"h1","BLAST DESIGN · Relatório de fragmentação");
   reportText(report,"p",["Cliente / projeto: "+record.metadata.project,"Bancada: "+record.metadata.bench,"Data: "+record.metadata.date,"Litologia: "+record.metadata.lithology,"Britador: "+record.metadata.crusher,"Observações: "+record.metadata.notes].join(" | "));
   reportText(report,"p","Fotografias: "+record.photos.length+" · Verde: até "+record.limits.greenMaxCm+" cm; amarelo: acima do desejado até "+record.limits.yellowMaxCm+" cm; vermelho: acima desse limite.");
+  reportText(report,"p","Resumo do lote: "+record.batchSummary.measured+" amostra(s) com medidas calibradas de "+record.batchSummary.samples+" amostra(s); "+record.batchSummary.panoramic+" panorâmica(s) documentais; "+record.batchSummary.failed+" falha(s) na IA. As fotos são avaliadas individualmente.");
   reportText(report,"p","Resultados preliminares por imagem, ponderados pela área aparente. Não representam distribuição mássica ou a totalidade da pilha. Não foram somados entre imagens devido ao risco de sobreposição e diferenças de escala.");
   const old=activePhoto;
   const fmt=v=>v==null?"—":Number(v).toFixed(1)+" cm";
@@ -423,7 +432,7 @@ $("print").onclick = async () => {
       const q=p.analysis.percentilesAreaProxy;
       reportText(section,"p","Fragmentos medidos: "+p.analysis.count+" | P20: "+fmt(q.P20)+" | P50: "+fmt(q.P50)+" | P80: "+fmt(q.P80)+" | P90: "+fmt(q.P90)+" | Máximo: "+fmt(p.analysis.xMaxObservedCm));
       reportText(section,"p",p.analysis.byClass.map(c=>({target:"Verde",near_limit:"Amarelo",oversize:"Vermelho"}[c.category])+": "+c.count+" fragmentos; "+(c.areaProxyPercent==null?"—":c.areaProxyPercent.toFixed(1)+"%")+" da área aparente").join(" | "));
-    } else reportText(section,"p","Sem medição quantitativa validamente calibrada. Registro fotográfico.");
+    } else reportText(section,"p","Sem medição quantitativa validamente calibrada. "+(p.annotations?.length||0)+" contorno(s) registrado(s); confira a escala ou utilize como registro fotográfico.");
     reportText(section,"h3","Validação documental por fotografia");
     if(p.originalImageSha256) reportText(section,"p","SHA-256 do arquivo original: "+p.originalImageSha256+" (identificação do arquivo, não certificação).");
     for(const line of validationReportLines(p.validation)) reportText(section,"p",line);
@@ -441,4 +450,5 @@ window.addEventListener("afterprint",()=>{document.body.classList.remove("multi-
 validationPanel=mountFragmentationValidation($("fragmentation-validation"),{getInput:currentValidationInput});
 ["project","bench","date","lithology"].forEach(id=>$(id).addEventListener("input",()=>validationPanel?.refresh()));
 refreshPhotoControls();draw();update();
+
 
