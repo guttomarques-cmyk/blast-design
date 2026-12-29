@@ -78,7 +78,7 @@ const executarSincronizacao=createQueueSynchronizer({
 async function sincronizarFilaOffline(){
  if(DEMO_MODE||!navigator.onLine||!usuarioAtual?.id||validatedLegacyAdmin!==usuarioAtual.id)return;
  try{await executarSincronizacao(usuarioAtual.id);}
- catch(error){console.error("BLAST DESIGN: fila local preservada; não foi possível confirmar a sincronização.",error);}
+ catch(error){console.error("BLAST 360: fila local preservada; não foi possível confirmar a sincronização.",error);}
  atualizarStatusConexao();
 }
 function atualizarStatusConexao(mensagem){
@@ -306,7 +306,7 @@ async function carregarRegistrosSupabase(){
   try{
    const scopedRaw=bdStorage.getItem(scopedKey);
    localItems=parseRecordList(scopedRaw);
-  }catch(error){console.warn("BLAST DESIGN: cache inválido preservado para "+name,error);legadoMigradoIntegralmente=false;continue;}
+  }catch(error){console.warn("BLAST 360: cache inválido preservado para "+name,error);legadoMigradoIntegralmente=false;continue;}
   let legacyItems=[];
   if(podeMigrarLegado){
    try{
@@ -314,7 +314,7 @@ async function carregarRegistrosSupabase(){
     if(legacyRaw)legacyItems=JSON.parse(legacyRaw)||[];
     if(!Array.isArray(legacyItems))legacyItems=[];
    }catch(error){
-    console.warn("BLAST DESIGN: registro legado de "+name+" não pôde ser interpretado; conteúdo original preservado.",error);
+    console.warn("BLAST 360: registro legado de "+name+" não pôde ser interpretado; conteúdo original preservado.",error);
     legadoMigradoIntegralmente=false;
    }
   }
@@ -335,7 +335,7 @@ async function carregarRegistrosSupabase(){
    try{await salvarRegistroSupabase(name,item,{sync:false});}
    catch(error){
     moduloSincronizado=false;legadoMigradoIntegralmente=false;
-    console.warn("BLAST DESIGN: registro local preservado; recuperação pendente.",error);
+    console.warn("BLAST 360: registro local preservado; recuperação pendente.",error);
    }
   }
   if(usuarioAtual?.id!==ownerAtLoad)return;
@@ -351,7 +351,7 @@ async function carregarRegistrosSupabase(){
    });
   }catch(error){
    legadoMigradoIntegralmente=false;
-   console.warn("BLAST DESIGN: cache original preservado.",error);
+   console.warn("BLAST 360: cache original preservado.",error);
   }
  }
  // A biblioteca usa uma tabela própria para não modificar a estrutura dos registros operacionais.
@@ -378,13 +378,13 @@ async function carregarRegistrosSupabase(){
     const {error}=await supabase.from("bd_engineering_library").upsert({...item,owner_id:usuarioAtual.id});
     if(error)throw error;
    }catch(error){
-    if(!falhaDeConexao(error))console.warn("BLAST DESIGN: biblioteca local preservada; sincronização em nuvem requer a migração SQL da biblioteca.",error);
+    if(!falhaDeConexao(error))console.warn("BLAST 360: biblioteca local preservada; sincronização em nuvem requer a migração SQL da biblioteca.",error);
    }
   }
   const merged=[...remotos,...locaisPendentes.filter(item=>!remotos.some(remote=>String(remote.id)===String(item.id)))];
   bdStorage.setItem(key("Biblioteca Engenharia"),JSON.stringify(merged));
  }catch(error){
-  if(!falhaDeConexao(error))console.warn("BLAST DESIGN: biblioteca em nuvem indisponível. Os cadastros locais continuam acessíveis; confira a migração supabase/engineering-library.sql.",error);
+  if(!falhaDeConexao(error))console.warn("BLAST 360: biblioteca em nuvem indisponível. Os cadastros locais continuam acessíveis; confira a migração supabase/engineering-library.sql.",error);
  }
  if(legadoMigradoIntegralmente){
   try{bdStorage.setItem(legacyOwnerKey,usuarioAtual.id);}catch{}
@@ -493,13 +493,13 @@ function iniciarPonteEngenhariaFragmentacao(){
   if(event.origin!==location.origin||!fragmentationFrame||event.source!==fragmentationFrame.contentWindow)return;
   const message=event.data;
   if(!message||typeof message!=="object")return;
-  const reply=(payload)=>{try{event.source.postMessage({type:"fragmentation:response",requestId:message.requestId||null,...payload},location.origin);}catch(error){console.warn("BLAST DESIGN: não foi possível responder ao módulo de fragmentação.",error);}};
+  const reply=(payload)=>{try{event.source.postMessage({type:"fragmentation:response",requestId:message.requestId||null,...payload},location.origin);}catch(error){console.warn("BLAST 360: não foi possível responder ao módulo de fragmentação.",error);}};
   if(message.type==="fragmentation:auth"){
    try{
     const {data:{session},error}=await supabase.auth.getSession();
-    if(error||!session?.access_token)reply({ok:false,error:"Sessão administrativa não encontrada. Entre novamente no BLAST DESIGN."});
+    if(error||!session?.access_token)reply({ok:false,error:"Sessão administrativa não encontrada. Entre novamente no BLAST 360."});
     else reply({ok:true,accessToken:session.access_token});
-   }catch{reply({ok:false,error:"Não foi possível validar a sessão do BLAST DESIGN."});}
+   }catch{reply({ok:false,error:"Não foi possível validar a sessão do BLAST 360."});}
    return;
   }
   if(message.type==="fragmentation:ready"||message.type==="fragmentation:list"){
@@ -526,7 +526,7 @@ function iniciarPonteEngenhariaFragmentacao(){
     atualizarStatusConexao("análise de fragmentação salva");
     reply({ok:true,record,syncQueued:saveResult.queued,localOnly:saveResult.localOnly});
    }catch(error){
-    console.error("BLAST DESIGN: falha ao salvar análise de fragmentação.",error);
+    console.error("BLAST 360: falha ao salvar análise de fragmentação.",error);
     reply({ok:false,error:"Não foi possível salvar a análise: "+String(error?.message||error)});
    }
   }
@@ -797,7 +797,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  return '<section><h2>CROQUI, PERFURAÇÃO E CARREGAMENTO</h2>'+(!reportProjectId?'<p><strong>Projeto:</strong> '+esc(label)+'</p>':'')+tabela(croquiResumo)+(produtos.length?'<h3>Produtos e quantidades registrados</h3>'+produtosHtml:'')+(desenho?'<h3>Representação 2D do croqui</h3>'+desenho:'')+(desenho3d?'<h3>Representação 3D esquemática</h3>'+desenho3d:'')+(croqui.fotoBancada?'<h3>Registro fotográfico da bancada</h3>'+fotos([{nome:"Foto de referência da bancada",data:croqui.fotoBancada}],"Bancada"):'')+(croqui.fotosCarregamento?.length?'<h3>Fotografias do carregamento</h3>'+fotos(croqui.fotosCarregamento,"Carregamento"):'')+(furos.length?'<h3>Conferência individual dos furos</h3>'+furosHtml:'')+'</section>';
  };
  const nome=("BLAST-DESIGN-"+tituloDocumento+"-"+(projeto?.nome||"GERAL")+"-REV-"+revisao).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"-");
- w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(nome)+'</title><style>'+REPORT_PRINT_CSS+'</style></head><body><header><div class="brand">BLAST DESIGN · MINING & BLASTING MANAGEMENT</div><h1>'+esc(tituloDocumento)+'</h1><b>'+esc(projeto?.nome||"Relatório geral de operações")+'</b><p>Documento: '+esc(nome)+' · Revisão: '+esc(revisao)+'</p><p>Cliente: '+esc(projeto?.cliente||"—")+' · Unidade: '+esc(projeto?.unidade||"—")+'</p><p>Responsável técnico: '+esc(responsavelDocumento)+' · Data de emissão: '+esc(dataEmissao.split("-").reverse().join("/"))+'</p><p>Data de referência: '+esc(projeto?.data||"—")+'</p></header>'+resumoGerencialHtml+identificacaoProjetos+todosRegistrosHtml+croquis.map(renderCroquiSection).join("")+'<section><h2>CONCLUSÃO E PARECER TÉCNICO</h2><div class="conclusion">'+(conclusao?esc(conclusao).replace(/\n/g,"<br>"):"Conclusão não informada.")+'</div><h2>HISTÓRICO DE REVISÕES</h2>'+historicoHtml+'<div class="signature"><strong>Responsável técnico: '+esc(responsavelDocumento)+'</strong><p>Assinatura: __________________________________________</p></div></section><div class="footer">Documento gerado pelo BLAST DESIGN · Conferir dados, anexos e responsabilidade técnica antes da assinatura e emissão oficial.</div></body></html>');
+ w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(nome)+'</title><style>'+REPORT_PRINT_CSS+'</style></head><body><header><div class="brand">BLAST 360 · MINING & BLASTING MANAGEMENT</div><h1>'+esc(tituloDocumento)+'</h1><b>'+esc(projeto?.nome||"Relatório geral de operações")+'</b><p>Documento: '+esc(nome)+' · Revisão: '+esc(revisao)+'</p><p>Cliente: '+esc(projeto?.cliente||"—")+' · Unidade: '+esc(projeto?.unidade||"—")+'</p><p>Responsável técnico: '+esc(responsavelDocumento)+' · Data de emissão: '+esc(dataEmissao.split("-").reverse().join("/"))+'</p><p>Data de referência: '+esc(projeto?.data||"—")+'</p></header>'+resumoGerencialHtml+identificacaoProjetos+todosRegistrosHtml+croquis.map(renderCroquiSection).join("")+'<section><h2>CONCLUSÃO E PARECER TÉCNICO</h2><div class="conclusion">'+(conclusao?esc(conclusao).replace(/\n/g,"<br>"):"Conclusão não informada.")+'</div><h2>HISTÓRICO DE REVISÕES</h2>'+historicoHtml+'<div class="signature"><strong>Responsável técnico: '+esc(responsavelDocumento)+'</strong><p>Assinatura: __________________________________________</p></div></section><div class="footer">Documento gerado pelo BLAST 360 · Conferir dados, anexos e responsabilidade técnica antes da assinatura e emissão oficial.</div></body></html>');
  w.document.close();
  const printControls=installReportPrintControls(w.document,()=>{if(w.closed)return;w.focus();w.print();});
  const prepararImpressao=async()=>{
@@ -1027,7 +1027,7 @@ function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>DESIGN</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST DESIGN</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar conta para resgatar convite</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
+ if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>360</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST 360</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar conta para resgatar convite</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
  gate.hidden=false;
  const form=document.getElementById("bd-auth-form");
  form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
@@ -1053,7 +1053,7 @@ function iniciarInterface(){
  interfaceIniciada=true;
  setupWorkspaceShell();
  iniciarPonteEngenhariaFragmentacao();
- if(!app||!painel){console.error("BLAST DESIGN: estrutura principal não encontrada.");return;}
+ if(!app||!painel){console.error("BLAST 360: estrutura principal não encontrada.");return;}
  window.addEventListener("online",()=>{atualizarStatusConexao();sincronizarFilaOffline();});
  window.addEventListener("offline",()=>atualizarStatusConexao());
  atualizarStatusConexao();
@@ -1110,7 +1110,7 @@ async function validarAcessoDaConta(){
   if(usuarioAtual?.id!==ownerAtValidation)throw new Error("A sessão mudou durante a validação.");
   if(resposta.error)throw resposta.error;
   profile=resposta.data;
-  if(profile){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST DESIGN: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
+  if(profile){try{bdStorage.setItem(profileKey,JSON.stringify({...profile,validatedAt:new Date().toISOString()}));}catch(cacheError){console.warn("BLAST 360: cache local do perfil indisponível; validação online mantida.",cacheError);}}else{try{bdStorage.removeItem(profileKey);}catch{}}
  }catch(error){
   if(!falhaDeConexao(error))throw error;
   try{profile=JSON.parse(bdStorage.getItem(profileKey)||"null");}catch{profile=null;}
@@ -1154,7 +1154,7 @@ async function iniciarAutenticado(){
  try{await validarAcessoDaConta();}
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
-inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST DESIGN: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
+inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST 360: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
 
 

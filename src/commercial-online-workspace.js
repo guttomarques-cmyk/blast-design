@@ -131,7 +131,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  const status=el("p",undefined,"app-feedback");status.setAttribute("role","status");
  const body=el("div",undefined,"app-page"); const head=el("div",undefined,"app-page-head");
  host.className="app-page";host.style.cssText="max-width:1120px;margin:0 auto;padding:1rem;min-height:100vh";
- const title=el("h1","BLAST DESIGN"); const info=el("p","Ambiente comercial · conexão obrigatória");
+ const title=el("h1","BLAST 360"); const info=el("p","Ambiente comercial · conexão obrigatória");
  const left=el("div");left.append(title,info);
  const logout=button("Sair",onLogout);
  const legalLibrary=button("Biblioteca de Normas",()=>{if(!busy&&confirmLeave())showLegal();});

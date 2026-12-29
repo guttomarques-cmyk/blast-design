@@ -19,7 +19,7 @@ export async function abrirPortal(container) {
 }
 
 function renderLogin(root){
- root.innerHTML=`<div class="app-panel portal-login"><h2>Entrar no Portal</h2><p>Use o e-mail e a senha fornecidos pelo administrador do BLAST DESIGN.</p><form id="portal-login-form">
+ root.innerHTML=`<div class="app-panel portal-login"><h2>Entrar no Portal</h2><p>Use o e-mail e a senha fornecidos pelo administrador do BLAST 360.</p><form id="portal-login-form">
  <label class="app-field">E-mail<input name="email" type="email" autocomplete="username" required></label>
  <label class="app-field">Senha<input name="password" type="password" autocomplete="current-password" required></label>
  <div class="app-actions"><button class="app-btn" type="submit">Entrar</button></div></form><div id="portal-msg" class="portal-msg"></div></div>`;

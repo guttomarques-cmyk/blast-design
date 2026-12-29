@@ -7,7 +7,7 @@ export function mountLegalLibrary(host,{onBack}={}){
  const style=document.createElement("style");
  style.textContent=styles;
  const shell=document.createElement("div");shell.className="library-shell";
- shell.innerHTML=`<header class="top"><a class="back" href="/" aria-label="Voltar ao BLAST DESIGN">← BLAST DESIGN</a><span id="connection" role="status"></span></header>
+ shell.innerHTML=`<header class="top"><a class="back" href="/" aria-label="Voltar ao BLAST 360">← BLAST 360</a><span id="connection" role="status"></span></header>
 <main>
  <div class="heading"><div><p class="overline">BIBLIOTECA TÉCNICA</p><h1>Normas e legislação</h1><p>Consulte as referências oficiais de segurança, saúde e legislação mineral.</p></div><div class="date">Acervo revisado em <strong>28/12/2026</strong></div></div>
  <section class="stats" aria-label="Acervo"><div><strong>36</strong><span>NRs vigentes</span></div><div><strong>22</strong><span>NRMs no índice</span></div><div><strong>147</strong><span>Portaria COLOG</span></div><div><strong id="saved-count">0</strong><span>PDFs no aparelho</span></div></section>
@@ -16,7 +16,7 @@ export function mountLegalLibrary(host,{onBack}={}){
   <nav aria-label="Pastas da biblioteca" id="folders" class="folders"></nav>
   <section class="results" aria-label="Documentos">
    <div class="controls"><label for="search">Pesquisar normas</label><input id="search" type="search" placeholder="Ex.: NR 22, poeira, CIPAMIN, COLOG 147"><div class="filters"><label><input id="favorite-filter" type="checkbox"> Somente favoritos</label><label><input id="offline-filter" type="checkbox"> PDFs salvos</label></div></div>
-   <details class="help"><summary>Como consultar sem internet</summary><p>O catálogo é disponível offline após a instalação do cache do BLAST DESIGN. Abra a fonte oficial, baixe o PDF público permitido e selecione “Salvar PDF no aparelho” na respectiva norma. O arquivo é armazenado somente neste navegador e continuará disponível sem internet, salvo se o navegador limpar os dados. As referências ABNT não aceitam cópias. A edição e autenticidade do PDF importado devem ser verificadas pelo usuário.</p></details>
+   <details class="help"><summary>Como consultar sem internet</summary><p>O catálogo é disponível offline após a instalação do cache do BLAST 360. Abra a fonte oficial, baixe o PDF público permitido e selecione “Salvar PDF no aparelho” na respectiva norma. O arquivo é armazenado somente neste navegador e continuará disponível sem internet, salvo se o navegador limpar os dados. As referências ABNT não aceitam cópias. A edição e autenticidade do PDF importado devem ser verificadas pelo usuário.</p></details>
    <p id="feedback" role="status" aria-live="polite"></p><p id="count" aria-live="polite"></p>
    <div id="documents"></div>
   </section>
