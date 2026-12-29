@@ -478,11 +478,13 @@ export function summarizeEconomicHistory(records = []) {
       const value = Number(item[key]);
       return !Number.isFinite(value) || value < 0;
     });
-    const total = invalid.length ? null : supplied.reduce((sum, [key]) => sum + Number(item[key]), 0);
+    const sum = invalid.length || !supplied.length ? null : supplied.reduce((sum, [key]) => sum + Number(item[key]), 0);
+    const subtotal = Number.isFinite(sum) ? sum : null;
     const tons = hasValue(item.producaoToneladas) ? Number(item.producaoToneladas) : null;
     const validTons = tons !== null && Number.isFinite(tons) && tons > 0;
-    const completeCostBreakdown = supplied.length === costFields.length && invalid.length === 0;
-    const valid = supplied.length > 0 && invalid.length === 0 && validTons && completeCostBreakdown;
+    const completeCostBreakdown = supplied.length === costFields.length && invalid.length === 0 && subtotal!==null;
+    const total = completeCostBreakdown ? subtotal : null;
+    const valid = supplied.length > 0 && invalid.length === 0 && validTons && completeCostBreakdown && Number.isFinite(total/tons);
     return {
       index,
       id: item._id || null,
@@ -494,6 +496,7 @@ export function summarizeEconomicHistory(records = []) {
       currency: "BRL",
       costCategories: supplied.map(([key]) => key),
       totalCost: total,
+      subtotalCost: subtotal,
       tons: validTons ? tons : null,
       costPerTon: valid ? total / tons : null,
       completeCostBreakdown,
@@ -705,3 +708,4 @@ export function summarizeGeologicalHistory(records = []) {
   return {totalRecords:source.length,recordsWithCharacterization:snapshots.length,
     excludedRecords:source.length-snapshots.length,groups,ungrouped,warnings,descriptiveOnly:true};
 }
+
