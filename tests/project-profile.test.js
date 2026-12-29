@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {projectRecord,projectCompleteness,archiveProject,projectArchived,projectStatus,filterProjects,portfolioStats} from "../src/project-profile.js";
+import {projectRecord,projectCompleteness,archiveProject,projectArchived,projectStatus,filterProjects,portfolioStats,projectDeletionDependencies} from "../src/project-profile.js";
 import {scopedRecords} from "../src/workspace-navigation.js";
 import {moduleRecordHtml} from "../src/module-report.js";
 const base={id:"p-000000000001",fields:{nome:"Projeto Árvore"},photos:[],now:"2026-12-29T00:00:00Z"};
@@ -36,4 +36,12 @@ test("ficha comercial respeita título oficial e relatório traduz status sem pr
  const commercial=make({officialTitle:"Título autorizado",fields:{nome:"Nome alterado",situacaoProjeto:"pausado",descricao:"<anotação>"}});
  assert.equal(commercial.nome,"Título autorizado");const html=moduleRecordHtml("Ficha do Projeto",commercial);
  assert.match(html,/Título autorizado/);assert.match(html,/Pausado/);assert.match(html,/&lt;anotação&gt;/);assert.match(html,/não representa avanço físico/);assert.doesNotMatch(html,/Nome alterado/);
+});
+
+
+test("exclusão só permite ficha sem vínculos; protege registros legados, arquivos e rascunhos",()=>{
+ const p=make({});
+ assert.deepEqual(projectDeletionDependencies(p,{Bancadas:[{_projectId:"other",projeto:p.nome}],Equipe:[{_projectId:"other"}]}),[]);
+ assert.deepEqual(projectDeletionDependencies(p,{Bancadas:[{projeto:"PROJETO ARVORE"}],Documentos:[{_projectId:p._id}],"Biblioteca Engenharia":[{project_id:p._id,is_active:false}]},{croqui:true,draft:true}),["Bancadas (1)","Documentos (1)","Biblioteca Engenharia (1)","Croqui de Perfuração","Rascunho de engenharia"]);
+ assert.throws(()=>projectDeletionDependencies(null,{}),/Projeto não encontrado/);
 });
