@@ -645,7 +645,7 @@ try{
  assert.equal(await frag.locator("#project").inputValue(),"Projeto sintético");
  assert(await frag.getByRole("button",{name:"Gerar relatório de fragmentação / salvar PDF"}).isVisible());
  assert.equal(await dp.locator("#fragmentation-loading").isVisible(),false);
- await frag.locator("#runAI").click();
+ assert.equal(await frag.locator("#runAI").isEnabled(),false);
  assert.match(await frag.locator("#aiStatus").innerText(),/Selecione uma fotografia/);
  await dp.locator("#fragmentation-back").click();
  console.log("Browser smoke: módulo de fragmentação carrega com contexto do projeto mesmo com navegação em iframe bloqueada.");
