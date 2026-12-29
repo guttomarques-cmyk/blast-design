@@ -102,7 +102,7 @@ try{
   if(u.pathname==="/api/fragmentacao/segment"){
    segmentCalls++;
    const form=route.request().postDataBuffer().toString("latin1");
-   assert.match(form,new RegExp("foto-"+((segmentCalls-1)%10+1)+"\\.png|foto-3\\.png"));
+   assert.ok(form.includes("filename=\"foto-"+(segmentCalls===11?3:segmentCalls)+".png\""));
    if(segmentCalls===3)return route.fulfill({status:500,json:{error:"Falha simulada"}});
    return route.fulfill({json:{imageWidth:640,imageHeight:640,modelName:"fixture-segmentation",modelVersion:"test",instances:[{polygon:[{x:10,y:10},{x:100+segmentCalls,y:10},{x:10,y:100}],confidence:.9}],imageQuality:{flags:[]}}});
   }
@@ -119,7 +119,7 @@ try{
   ctx.putImageData(d,0,0);return c.toDataURL("image/png").split(",")[1];
  });
  await batchFrame.locator("#image").setInputFiles(Array.from({length:10},(_,i)=>({name:"foto-"+(i+1)+".png",mimeType:"image/png",buffer:Buffer.from(png,"base64")})));
- await batchFrame.locator("#photoSelect option").last().waitFor();
+ await batchFrame.locator("#photoSelect option").last().waitFor({state:"attached"});
  await batchFrame.getByText("10 de 10 fotografias nesta operação.",{exact:false}).waitFor({timeout:20000});
  await batchFrame.locator("#spherePx").fill("50");
  await batchFrame.locator("#runAI").click();
@@ -142,6 +142,8 @@ try{
  await batchFrame.locator("#print").click();
  await batchFrame.locator("#multiPhotoReport article").last().waitFor({state:"attached",timeout:15000});
  assert.equal(await batchFrame.locator("#multiPhotoReport article").count(),10);
+ await batchFrame.locator("#multiPhotoReport img").nth(19).waitFor({state:"attached",timeout:15000});
+ assert.equal(await batchFrame.locator("#multiPhotoReport img").count(),20);
  await batchContext.close();
  console.log("Browser smoke: lote de 10 fotografias, falha parcial, nova tentativa individual, escalas independentes, gravação e PDF.");
  // Real service worker upgrade: no forced refresh, no activation with another window.
