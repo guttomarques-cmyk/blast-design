@@ -28,6 +28,19 @@ export function mountGeotechnicalPanel(form){
  extra.className="ei-geo-extras";
  extra.innerHTML=css+'<section class="ei-geo-block"><h3>Métodos complementares e confiabilidade</h3><p>Marque todos os métodos usados além do principal. Registre a confiabilidade declarada, sem transformar uma estimativa em medição.</p><div class="ei-geo-methods">'+GEO_METHODS.map(m=>'<label class="ei-geo-method"><input type="checkbox" data-geo-method value="'+esc(m)+'"'+(state.methods.includes(m)?" checked":"")+'><span>'+esc(m)+'</span></label>').join("")+'</div><label class="ei-field" style="margin-top:12px"><span>Confiabilidade geral das informações</span><select data-geo-confidence>'+options(GEO_CONFIDENCE,state.confidence)+'</select></label></section><section class="ei-geo-block"><h3>Famílias de descontinuidades</h3><p>Registre cada conjunto separadamente, sem substituir os dados gerais. As medições de uma família não são copiadas para outra.</p><div data-geo-families></div><button class="ei-btn secondary" type="button" data-geo-add>+ Adicionar família</button><p class="ei-geo-note">Até '+GEO_MAX_FAMILIES+' famílias por ficha.</p></section><p class="ei-geo-note">'+esc(GEO_LIMIT)+'</p>';
  let helpSequence=0;
+ const extraHelp=(label,title,description)=>{
+  if(!label)return;
+  const w=document.createElement("div");w.className="ei-geo-field";
+  label.before(w);w.append(label);
+  const id="ei-geo-help-"+(++helpSequence),button=document.createElement("button"),guideBox=document.createElement("div");
+  button.type="button";button.className="ei-geo-help";button.textContent="? Ajuda";button.setAttribute("aria-label","Ajuda: "+title);button.setAttribute("aria-controls",id);button.setAttribute("aria-expanded","false");
+  guideBox.id=id;guideBox.className="ei-geo-guide";guideBox.hidden=true;guideBox.textContent=description;
+  button.onclick=()=>{guideBox.hidden=!guideBox.hidden;button.setAttribute("aria-expanded",String(!guideBox.hidden));};
+  w.append(button,guideBox);
+ };
+ extraHelp(extra.querySelector("[data-geo-confidence]")?.closest("label"),"Confiabilidade geral","Alta: evidência identificável e documentada; média: evidência parcial; baixa: estimativa ou evidência limitada. É uma declaração do responsável, não uma validação automática.");
+ const methodList=extra.querySelector(".ei-geo-methods");
+ extraHelp(methodList,"Métodos complementares","Marque os procedimentos realmente utilizados; seleções repetidas com o método principal são consolidadas sem duplicação no relatório.");
  const adorn=(wrapper,key,origin="",primary=false)=>{
   const meta=document.createElement("div");meta.className="ei-geo-meta";
   if(primary?GEO_OBSERVATIONS.includes(key):true)meta.innerHTML='<select '+(primary?'data-geo-origin="'+key+'"':'data-family-origin="'+key+'"')+' aria-label="Origem — '+esc(GEO_FIELDS[key].label)+'">'+options(GEO_STATUS,origin)+'</select>';
@@ -50,6 +63,10 @@ export function mountGeotechnicalPanel(form){
    const box=document.createElement("div");box.className="ei-geo-family";
    box.innerHTML='<div class="ei-geo-family-head"><h3>Família '+(i+1)+'</h3><button type="button" class="ei-btn secondary" data-geo-remove>Remover família</button></div><div class="ei-geo-family-grid"><label class="ei-field"><span>Identificação da família</span><input data-family-name maxlength="80" placeholder="Ex.: F1" value="'+esc(f.name)+'"></label><label class="ei-field"><span>Tipo de descontinuidade</span><select data-family-type>'+listOptions(GEO_TYPES,f.type)+'</select></label><label class="ei-field"><span>Confiabilidade da família</span><select data-family-confidence>'+options(GEO_CONFIDENCE,f.confidence)+'</select></label></div><div class="ei-geo-family-grid" data-family-fields style="margin-top:10px"></div><label class="ei-field" style="margin-top:10px"><span>Observações da família</span><textarea data-family-notes rows="2" maxlength="180">'+esc(f.notes)+'</textarea></label>';
    familyHost.append(box);
+   extraHelp(box.querySelector("[data-family-name]").closest("label"),"Identificação da família","Use uma identificação que diferencie o conjunto de outros conjuntos observados, por exemplo F1 ou J1. Não representa uma classificação automática.");
+   extraHelp(box.querySelector("[data-family-type]").closest("label"),"Tipo de descontinuidade","Selecione o tipo identificado na observação ou marque não avaliada. Registre um conjunto por ficha de família.");
+   extraHelp(box.querySelector("[data-family-confidence]").closest("label"),"Confiabilidade da família","Registre o grau de confiança neste conjunto específico; não precisa ser igual ao grau geral da ficha.");
+   extraHelp(box.querySelector("[data-family-notes]").closest("label"),"Observações da família","Anote limitações, área observada ou referência do levantamento desta família; não presuma condições não observadas.");
    const grid=box.querySelector("[data-family-fields]");
    for(const key of FAMILY_FIELDS){
     const def=GEO_FIELDS[key],w=document.createElement("div");w.className="ei-geo-field";
@@ -79,7 +96,7 @@ export function mountGeotechnicalPanel(form){
    el.textContent=classification?"Classe descritiva: "+classification+" · "+GEO_STATUS[origin]:"";
   }
  }
- function sync(notify=true){readState();store.value=encodeGeotechnicalDetails(state);updateClasses();if(notify)store.dispatchEvent(new Event("input",{bubbles:true}));}
+ function sync(notify=true){readState();store.value=encodeGeotechnicalDetails(state)||(Object.keys(GEO_FIELDS).some(key=>String(form.elements.namedItem(key)?.value||"").trim())?JSON.stringify(normalizeGeotechnicalDetails(state)):"");updateClasses();if(notify)store.dispatchEvent(new Event("input",{bubbles:true}));}
  add.onclick=()=>{readState();if(state.families.length>=GEO_MAX_FAMILIES)return;state.families.push({name:"",type:"",confidence:"",values:{},origins:{},notes:""});drawFamilies();sync();familyHost.lastElementChild?.querySelector("[data-family-name]")?.focus();};
  drawFamilies();
  const onChange=e=>{if(e.target===store)return;if(e.target.matches("input,select,textarea"))sync();};
