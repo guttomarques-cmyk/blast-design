@@ -19,7 +19,7 @@ import {mountQualityInspection} from "./quality-inspection-ui.js";
 import {TEAM_MODULE,teamRoster,attendanceRows,mountTeamAttendance,addAttendanceReportSelect} from "./team-attendance.js";
 import {COMPARISON_MODULE,COMPARISON_VERSION,COMPARISON_METRICS,croquiActual,comparisonRows,comparisonNotice} from "./comparison-record.js";
 import { abrirPortal } from "./portal.js";
-import { supabase } from "./supabase.js";
+import { supabase, initialRecoveryRedirect, observePasswordRecovery } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
@@ -49,7 +49,7 @@ function closeCommercialWorkspace(){if(disposeCommercialWorkspace){disposeCommer
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
 const RECOVERY_MARKER="bd:recovery-pending";
-let recoveryPending=recoveryIntent(location),recoveryActor=null,recoveryUpdated=false,recoveryNotice="";
+let recoveryPending=initialRecoveryRedirect||recoveryIntent(location),recoveryActor=null,recoveryUpdated=false,recoveryNotice="";
 try{recoveryPending=recoveryPending||sessionStorage.getItem(RECOVERY_MARKER)==="1";}catch{}
 function markRecoveryPending(value){
  recoveryPending=value;
@@ -1236,13 +1236,13 @@ async function iniciarAutenticado(){
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST 360: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
-if(!DEMO_MODE)supabase.auth.onAuthStateChange((event,session)=>{
+if(!DEMO_MODE)observePasswordRecovery(actor=>{
  // Never call another Auth method within this callback (the SDK may hold a lock).
- if(event==="PASSWORD_RECOVERY"){
-  recoveryActor=session?.user?.id||null;recoveryUpdated=false;markRecoveryPending(true);
-  usuarioAtual=null;perfilAtual=null;validatedLegacyAdmin=null;
-  setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
- }
+ recoveryActor=actor;recoveryUpdated=false;markRecoveryPending(true);
+ usuarioAtual=null;perfilAtual=null;validatedLegacyAdmin=null;
+ setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
+});
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{
  if(event==="SIGNED_OUT"){
   usuarioAtual=null;perfilAtual=null;projetoAtivoId=null;markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();
   document.body.classList.remove("bd-client-only");mostrarAcesso("login",recoveryNotice);
