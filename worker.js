@@ -1,3 +1,5 @@
+import { onRequest as financeDiagnostic } from "./functions/api/comercial/diagnostico-financeiro.js";
+import { onRequest as financeBilling } from "./functions/api/comercial/faturamento-administrativo.js";
 import { onRequestGet as engineeringReviewGet, onRequestPost as engineeringReviewPost } from "./functions/api/engenharia/revisao.js";
 import { onRequestGet } from "./functions/api/fragmentacao/health.js";
 import { onRequestPost } from "./functions/api/fragmentacao/segment.js";
@@ -8,6 +10,7 @@ function apiError(message, status, allow) {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       ...(allow ? { Allow: allow } : {})
     }
   });
@@ -30,6 +33,15 @@ export default {
     }
     if (path === "/api/fragmentacao" || path.startsWith("/api/fragmentacao/")) {
       return apiError("Endpoint de fragmentação não encontrado.", 404);
+    }
+    if (path === "/api/comercial/diagnostico-financeiro") {
+      return financeDiagnostic({request, env});
+    }
+    if (path === "/api/comercial/faturamento-administrativo") {
+      return financeBilling({request, env});
+    }
+    if (path === "/api/comercial" || path.startsWith("/api/comercial/")) {
+      return apiError("Endpoint comercial não encontrado.", 404);
     }
     return env.ASSETS.fetch(request);
   }

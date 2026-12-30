@@ -6,7 +6,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUB=/^sub_[a-zA-Z0-9_-]{3,80}$/;
 const PAY=/^pay_[a-zA-Z0-9_-]{3,80}$/;
 const HEADERS={"content-type":"application/json; charset=utf-8","cache-control":"private, no-store, max-age=0","x-content-type-options":"nosniff","vary":"Authorization"};
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:HEADERS});
+const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...HEADERS,...(status===405?{Allow:"GET"}:{})}});
 const fail=(status,message)=>json({message,accessGranted:false},status);
 const oneOf=(value,values)=>values.includes(value)?value:"UNKNOWN";
 const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:null;

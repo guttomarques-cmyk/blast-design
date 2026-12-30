@@ -4,7 +4,7 @@ const OFFICIAL_ORIGIN = "https://blast-design-br.pages.dev";
 const ENDPOINT = "https://api.asaas.com/v3/subscriptions?limit=1&offset=0";
 const headers = {"content-type":"application/json; charset=utf-8","cache-control":"private, no-store, max-age=0","x-content-type-options":"nosniff","vary":"Authorization"};
 function state(status,message,http=200,connected=false){
- return new Response(JSON.stringify({environment:"production",status,connected,checkoutEnabled:false,message}),{status:http,headers});
+ return new Response(JSON.stringify({environment:"production",status,connected,checkoutEnabled:false,message}),{status:http,headers:{...headers,...(http===405?{Allow:"GET"}:{})}});
 }
 
 // Read-only production connectivity check. Never writes to Asaas or Supabase.
