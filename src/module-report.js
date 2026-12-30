@@ -26,7 +26,7 @@ export function reportTable(record,fields=[]){
 
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
-export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
+export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel="",{includeHistory=true}={}){
  if(name===VOLUME_MODULE)return volumeRecordHtml(record,projectLabel);
  if(name==="Projetos"||name==="Ficha do Projeto"){
   const m=projectCompleteness(record),esc=reportEscape;
@@ -55,7 +55,7 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
     '<h3>Ocorrências e acompanhamento</h3>'+(issues.length?issues.map((i,n)=>'<h4>Ocorrência '+(n+1)+' · '+esc(POST_ISSUE_STATES[i.state]||"Aberta")+'</h4>'+entries([["Identificação",i.id],["Aspecto",issueName(i.categoria)],["Descrição",i.descricao],["Prioridade declarada",POST_PRIORITIES[i.prioridade]],["Evidência",i.evidencia],["Responsável",i.responsavel],["Prazo",i.prazo],["Tratamento registrado",i.acao],["Verificação",i.verificacao],["Revisor",i.revisor],["Data da verificação",i.dataVerificacao]])).join(""):'<p>Nenhuma ocorrência registrada; isto não comprova ausência de ocorrências.</p>')+
     '<h3>Fontes documentais vinculadas</h3>'+(refs.length?refs.map(r=>entries([["Módulo",r.module],["ID da origem",r.id],["Bancada",r.bench],["Data da origem",r.date],["Revisão da origem",r.revision||"Não informada"],["Vínculo",r.relationship],["Nota da origem",r.detail]])).join(""):'<p>Nenhuma fonte vinculada.</p>')+
     entries([["Notas de campo",record.observacoes],["Conclusão declarada",record.conclusao]])+reportPhotos(record.fotos,POST_MODULE,esc)+
-    '<h3>Histórico de revisões</h3>'+((record.historicoPos||[]).map((h,n)=>'<h4>Revisão '+(n+1)+' · '+esc(h.data)+' · '+esc(h.responsavel)+'</h4>'+entries([["Data da avaliação",h.contexto?.dataInspecao],["Abrangência / limitações",h.contexto?.abrangencia],["Litologia",h.contexto?.litologia],["Método",h.contexto?.metodo],["Observações",h.contexto?.observacoes],["Conclusão",h.contexto?.conclusao]])+table(["Aspecto","Situação","Resultado","Detalhes"],checks(h.avaliacoes))+(h.alteracoes||[]).map(a=>entries([["Ocorrência",a.id],["Situação anterior",POST_ISSUE_STATES[a.anterior]||"Nova"],["Situação registrada",POST_ISSUE_STATES[a.novo]||"—"],["Descrição",a.registro?.descricao],["Tratamento",a.registro?.acao],["Verificação",a.registro?.verificacao],["Revisor",a.registro?.revisor],["Data da verificação",a.registro?.dataVerificacao]])).join("")).join("")||'<p>Sem revisões anteriores.</p>')+'</article>';
+    (includeHistory?'<h3>Histórico de revisões</h3>'+((record.historicoPos||[]).map((h,n)=>'<h4>Revisão '+(n+1)+' · '+esc(h.data)+' · '+esc(h.responsavel)+'</h4>'+entries([["Data da avaliação",h.contexto?.dataInspecao],["Abrangência / limitações",h.contexto?.abrangencia],["Litologia",h.contexto?.litologia],["Método",h.contexto?.metodo],["Observações",h.contexto?.observacoes],["Conclusão",h.contexto?.conclusao]])+table(["Aspecto","Situação","Resultado","Detalhes"],checks(h.avaliacoes))+(h.alteracoes||[]).map(a=>entries([["Ocorrência",a.id],["Situação anterior",POST_ISSUE_STATES[a.anterior]||"Nova"],["Situação registrada",POST_ISSUE_STATES[a.novo]||"—"],["Descrição",a.registro?.descricao],["Tratamento",a.registro?.acao],["Verificação",a.registro?.verificacao],["Revisor",a.registro?.revisor],["Data da verificação",a.registro?.dataVerificacao]])).join("")).join("")||'<p>Sem revisões anteriores.</p>'):'')+'</article>';
  }
  if(name===QUALITY_MODULE&&isQualityInspection(record)){
   const m=qualityMetrics(record),esc=reportEscape;
@@ -71,7 +71,7 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel=""){
    (units.length?'<h3>Inspeção individual</h3>'+table(["Furo / item","Situação"],units.map(u=>[u.id,UNIT_STATES[u.state]||UNIT_STATES.unknown])):"")+
    '<h3>Ocorrências e tratamento</h3>'+(issues.length?issues.map((i,n)=>'<h4>Ocorrência '+(n+1)+' · '+esc(ISSUE_STATES[i.state]||"Aberta")+'</h4>'+table(["Campo","Registro"],[["Item relacionado",i.unidade],["Categoria",i.categoria],["Descrição",i.descricao],["Prioridade",PRIORITIES[i.prioridade]],["Evidência",i.evidencia],["Responsável",i.responsavel],["Prazo",i.prazo],["Ação",i.acao],["Verificação",i.verificacao],["Reinspetor",i.reinspector],["Data da reinspeção",i.dataReinspecao]].filter(([,v])=>v))).join(""):'<p>Nenhuma ocorrência registrada.</p>')+
    reportPhotos(record.fotos,QUALITY_MODULE,esc)+
-   '<h3>Histórico de revisões</h3>'+table(["Data","Responsável","Alterações de situação"],(record.historicoInspecao||[]).map(h=>[h.data,h.responsavel,(h.alteracoes||[]).map(a=>a.id+": "+(ISSUE_STATES[a.anterior]||"Nova")+" → "+(ISSUE_STATES[a.novo]||"—")).join("; ")||"Revisão registrada"]))+'</article>';
+   (includeHistory?'<h3>Histórico de revisões</h3>'+table(["Data","Responsável","Alterações de situação"],(record.historicoInspecao||[]).map(h=>[h.data,h.responsavel,(h.alteracoes||[]).map(a=>a.id+": "+(ISSUE_STATES[a.anterior]||"Nova")+" → "+(ISSUE_STATES[a.novo]||"—")).join("; ")||"Revisão registrada"])):'')+'</article>';
  }
  if(name===TEAM_MODULE){
   if(!isAttendance(record))return "";

@@ -24,7 +24,8 @@ import {registerCustomer,registrationInput,registrationError} from "./customer-r
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
-import {reportScopeRecords, reportPhotos, reportFragmentationRecord, REPORT_PRINT_CSS} from "./report-presentation.js";
+import {reportScopeRecords, reportPhotos, reportFragmentationRecord, hasCroquiEvidence, REPORT_PRINT_CSS} from "./report-presentation.js";
+import {finalReportProject, finalReportChoices, selectFinalReportChoices} from "./final-report-selection.js";
 import {prepareReportAssets, installReportPrintControls} from "./report-readiness.js";
 import {openModuleReport,moduleRecordHtml} from "./module-report.js";
 import {moduleHash,workspaceRoute,scopedRecords} from "./workspace-navigation.js";
@@ -753,16 +754,30 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  app.querySelectorAll("[data-workspace-module]").forEach(b=>b.onclick=()=>abrirModulo(b.dataset.workspaceModule));window.scrollTo(0,0);
 }
 
+function opcoesRelatorioFinal(projectId,projects){
+ const project=finalReportProject(projectId,projects);
+ if(!project)return [];
+ const nomes=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
+ const recordsByModule=Object.fromEntries(nomes.map(n=>[n,n===TEAM_MODULE?attendanceRows(ler(n)):ler(n)]));
+ let storedDrawing={};
+ try{storedDrawing=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+project._id)||"{}");}catch{}
+ return finalReportChoices({projectId:project._id,projects,recordsByModule,storedDrawing,hasEvidence:hasCroquiEvidence});
+}
+
 async function gerarRelatorioTecnicoCompleto(config={}){
- const reportProjectId=projetoAtivoId;
- const projetos=ler("Projetos");
- const projeto=reportProjectId?projetos.find(p=>p._id===reportProjectId):null;
- if(reportProjectId&&!projeto){alert("Projeto não encontrado. Selecione novamente o escopo.");return;}
- const registrosNoEscopo=name=>{const records=reportScopeRecords(ler(name),projeto,projetos,name);return name===TEAM_MODULE?attendanceRows(records,config.presencaEquipe||""):records;};
- const modulosRelatorio=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
- const registrosRelatorio=modulosRelatorio.map(n=>({nome:n,itens:registrosNoEscopo(n)})).filter(x=>x.itens.length||x.nome===TEAM_MODULE);
- const croquiScopes=reportProjectId?[{id:reportProjectId,label:projeto?.nome||"Projeto"}]:[{id:null,label:"Croqui geral sem vínculo"},...projetos.map(p=>({id:p._id,label:p.nome||"Projeto sem nome"}))];
- const croquis=croquiScopes.flatMap(scope=>{let croqui={};try{croqui=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+(scope.id||"geral"))||"{}");}catch{}return croquisForReport(croqui).map(croqui=>({...scope,croqui}));});
+ const reportProjectId=config.projectId,projetos=ler("Projetos"),projeto=finalReportProject(reportProjectId,projetos);
+ if(!workspaceAuthorized||!projeto||projetoAtivoId!==reportProjectId||usuarioAtual?.id!==config.owner){alert("Selecione um projeto válido antes de emitir o relatório.");return;}
+ let selected;
+ try{selected=selectFinalReportChoices(opcoesRelatorioFinal(reportProjectId,projetos),config.selectedKeys);}
+ catch(error){alert(error.message);return;}
+ const registrosRelatorio=[];
+ for(const choice of selected.filter(x=>x.kind==="record")){
+  let group=registrosRelatorio.find(x=>x.nome===choice.module);
+  if(!group){group={nome:choice.module,itens:[]};registrosRelatorio.push(group);}
+  group.itens.push(choice.record);
+ }
+ const croquis=selected.filter(x=>x.kind!=="record").map(x=>({id:reportProjectId,label:projeto.nome||"Projeto",croqui:x.record}));
+ const includeHistory=config.includeHistory===true;
 
  const dataEmissao=config.dataEmissao||localDate();
  const revisao=String(config.revisao||"00").trim();
@@ -770,7 +785,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const responsavelDocumento=String(config.responsavel||projeto?.responsavel||"Não informado").trim();
  const conclusao=String(config.conclusao||"").trim();
  const observacaoRevisao=String(config.observacaoRevisao||"Emissão inicial").trim();
- const chaveHistorico="blast-design-document-history-"+(usuarioAtual?.id||"local")+"-"+(reportProjectId||"geral");
+ const chaveHistorico="blast-design-document-history-"+(usuarioAtual?.id||"local")+"-"+reportProjectId;
  const w=window.open("","_blank");if(!w){alert("Permita a abertura de janelas para gerar o relatório em PDF.");return;}
  let historicoDocumento=[];try{historicoDocumento=JSON.parse(bdStorage.getItem(chaveHistorico)||"[]");if(!Array.isArray(historicoDocumento))historicoDocumento=[];}catch{historicoDocumento=[];}
  const historicoNuvem=ler("Documentos").filter(x=>x._projectId===(reportProjectId||null)).map(x=>({revisao:x.revisao,data:x.data,titulo:x.titulo,responsavel:x.responsavel,descricao:x.descricao,emitidoEm:x.emitidoEm}));
@@ -781,7 +796,7 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  bdStorage.setItem(chaveHistorico,JSON.stringify(historicoDocumento));
  const registroDocumento={_id:"doc-"+(usuarioAtual?.id||"local")+"-"+Date.now()+"-"+Math.random().toString(36).slice(2),_projectId:reportProjectId||null,...novoHistorico};
  try{await salvarRegistroSupabase("Documentos",registroDocumento);}catch(error){console.error("Histórico documental não confirmado.",error);alert("Não foi possível confirmar a gravação do histórico documental neste aparelho. O relatório será preparado, mas o histórico requer revisão.");}
- const historicoHtml='<table class="data-table"><thead><tr><th>Revisão</th><th>Data</th><th>Descrição da alteração</th><th>Responsável</th></tr></thead><tbody>'+historicoDocumento.slice().reverse().map(x=>'<tr><td>'+esc(x.revisao||"—")+'</td><td>'+esc(x.data||"—")+'</td><td>'+esc(x.descricao||"—")+'</td><td>'+esc(x.responsavel||"—")+'</td></tr>').join("")+'</tbody></table>';
+ const historicoHtml='<table class="data-table"><thead><tr><th>Revisão</th><th>Data</th><th>Descrição da alteração</th><th>Responsável</th></tr></thead><tbody>'+(includeHistory?historicoDocumento.slice().reverse():[novoHistorico]).map(x=>'<tr><td>'+esc(x.revisao||"—")+'</td><td>'+esc(x.data||"—")+'</td><td>'+esc(x.descricao||"—")+'</td><td>'+esc(x.responsavel||"—")+'</td></tr>').join("")+'</tbody></table>';
  const escHtml=v=>esc(v).replace(/\n/g,"<br>");
  const rotulos={codigo:"Código / identificação",projeto:"Projeto",frente:"Frente / setor / praça",data:"Data",responsavel:"Técnico responsável",material:"Litologia / material",descricaoMaterial:"Descrição do material",grauAlteracao:"Grau de alteração",resistencia:"Resistência aparente",altura:"Altura da bancada (m)",extensao:"Extensão da frente (m)",largura:"Largura da praça (m)",azimute:"Azimute (°)",anguloFace:"Ângulo da face (°)",larguraBerma:"Largura da berma (m)",condicaoFace:"Condição da face livre",trincas:"Presença de trincas",detalheTrincas:"Detalhes das trincas",fraturas:"Fraturas / juntas",orientacaoFraturas:"Orientação das fraturas",falhas:"Falhas / planos de fraqueza",detalheFalhas:"Detalhes das falhas",materialPe:"Material no pé",detalhePe:"Detalhes do material no pé",matacos:"Matacos / blocos soltos",detalheMatacos:"Detalhes dos matacos",degraus:"Degraus / ressaltos",detalheDegraus:"Detalhes dos degraus",crista:"Condição da crista",condicaoPe:"Condição do pé",agua:"Água / umidade",detalheAgua:"Detalhes da água",relevo:"Relevo / topografia",detalheRelevo:"Detalhes do relevo",obstrucoes:"Interferências",detalheObstrucoes:"Detalhes das interferências",acesso:"Acesso / circulação",observacoes:"Parecer técnico / observações",nome:"Nome",funcao:"Função",documento:"Documento de identificação (RG/CPF)",documentoIdentificacao:"Documento de identificação (RG/CPF)",contato:'Documento de identificação "CPF/RG"'};
  const valorCampo=(k,v)=>typeof v==="object"&&v!==null?JSON.stringify(v):String(v??"");
@@ -789,13 +804,13 @@ async function gerarRelatorioTecnicoCompleto(config={}){
  const fotos=(lista,titulo)=>reportPhotos(lista,titulo,esc);
  const registros=(lista,titulo)=>lista.length?lista.map((item,i)=>{
   const projectLabel=!projeto&&titulo!=="Projetos"?(projetos.find(p=>p._id===item._projectId)?.nome||item.projeto||"Sem vínculo de projeto registrado"):"";
-  if(titulo==="Projetos"||titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE||titulo===QUALITY_MODULE||titulo===POST_MODULE||titulo===VOLUME_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel);
+  if(titulo==="Projetos"||titulo==="Engenharia Inteligente"||titulo===COMPARISON_MODULE||titulo===TEAM_MODULE||titulo===QUALITY_MODULE||titulo===POST_MODULE||titulo===VOLUME_MODULE)return moduleRecordHtml(titulo,item,CAMPOS[titulo]||[],i,projectLabel,{includeHistory});
   return '<article class="record"><h3>'+esc(titulo)+' · Registro '+(i+1)+'</h3>'+(projectLabel?'<p><strong>Projeto:</strong> '+esc(projectLabel)+'</p>':'')+(titulo==="Engenharia de Fragmentação"?reportFragmentationRecord(item,esc):tabela(item,["fotos"])+fotos(item.fotos,titulo))+'</article>';
  }).join(""):(titulo===TEAM_MODULE?'<p class="empty">Nenhuma presença registrada na operação selecionada. O cadastro geral não foi incluído.</p>':'<p class="empty">Nenhum registro encontrado.</p>');
  const todosRegistrosHtml=registrosRelatorio.map(grupo=>"<section><h2>"+esc(grupo.nome.toUpperCase())+"</h2>"+registros(grupo.itens,grupo.nome)+"</section>").join("");
  const totalRegistrosRelatorio=registrosRelatorio.reduce((total,grupo)=>total+grupo.itens.length,0);
- const resumoGerencialHtml='<section><h2>RESUMO EXECUTIVO DOS REGISTROS</h2><p>Este resumo apresenta a quantidade de registros disponíveis no escopo deste relatório.</p><table class="data-table"><thead><tr><th>Módulo</th><th>Registros</th></tr></thead><tbody>'+registrosRelatorio.map(grupo=>'<tr><td>'+esc(grupo.nome)+'</td><td>'+grupo.itens.length+'</td></tr>').join("")+'<tr><th>Total de registros</th><th>'+totalRegistrosRelatorio+'</th></tr></tbody></table></section>';
- const identificacaoProjetos=projeto?'<section><h2>IDENTIFICAÇÃO DO PROJETO</h2>'+moduleRecordHtml("Projetos",projeto,CAMPOS.Projetos,0)+'</section>':projetos.length?'<section><h2>IDENTIFICAÇÃO DOS PROJETOS</h2>'+registros(projetos,"Projetos")+'</section>':'';
+ const resumoGerencialHtml='<section><h2>RESUMO EXECUTIVO DOS REGISTROS</h2><p>Este resumo apresenta somente os registros selecionados para este documento.</p><table class="data-table"><thead><tr><th>Módulo</th><th>Registros</th></tr></thead><tbody>'+registrosRelatorio.map(grupo=>'<tr><td>'+esc(grupo.nome)+'</td><td>'+grupo.itens.length+'</td></tr>').join("")+'<tr><th>Total de registros</th><th>'+totalRegistrosRelatorio+'</th></tr></tbody></table></section>';
+ const identificacaoProjetos='<section><h2>IDENTIFICAÇÃO DO PROJETO</h2>'+moduleRecordHtml("Projetos",projeto,CAMPOS.Projetos,0)+'</section>';
 
  const renderCroquiSection=({croqui,label})=>{
  const camposCroqui=croqui.campos||{};
@@ -949,24 +964,49 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
   painel.hidden=true;
   const projetosDoc=ler("Projetos");
   const projetoDoc=projetoAtivoId?projetosDoc.find(p=>p._id===projetoAtivoId):null;
-  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">DOCUMENTAÇÃO TÉCNICA</span><h1>Relatório técnico final</h1><p>Reúna os registros, análises, croqui e fotografias do escopo selecionado em um único documento. Relatórios individuais ficam dentro de seus respectivos módulos.</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><section class="app-panel"><h2>Escopo do relatório</h2><label class="app-field"><span>Projeto</span><select id="pdf-scope"><option value="geral">Relatório geral (todos os registros)</option>${projetosDoc.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+'</option>').join("")}</select></label><p>${projetoDoc?"Somente registros vinculados e fotos deste projeto.":"O relatório geral pode incluir registros de vários projetos."}</p></section><section class="app-panel" id="final-report-panel"><h2>Configurar emissão do PDF</h2><form id="form-pdf" class="app-grid"><label class="app-field"><span>Título do documento</span><input name="titulo" value="RELATÓRIO TÉCNICO" required></label><label class="app-field"><span>Data de emissão</span><input name="dataEmissao" type="date" required></label><label class="app-field"><span>Revisão</span><input name="revisao" required></label><label class="app-field"><span>Responsável técnico</span><input name="responsavel" placeholder="Nome do responsável"></label><label class="app-field app-field-wide"><span>Descrição da revisão</span><input name="observacaoRevisao" value="Emissão inicial" required></label><label class="app-field app-field-wide"><span>Conclusão e parecer técnico</span><textarea name="conclusao" rows="5" placeholder="Registre resultados, conclusão técnica, ressalvas e recomendações..." required></textarea></label><div class="app-actions app-field-wide"><button class="app-btn" type="submit">Gerar relatório técnico final / PDF</button></div></form></section><section class="app-panel"><h2>Histórico de revisões</h2><div id="historico-pdf"></div></section></section>`;
+  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">DOCUMENTAÇÃO TÉCNICA</span><h1>Relatório técnico final</h1><p>Reúna os registros, análises, croqui e fotografias do escopo selecionado em um único documento. Relatórios individuais ficam dentro de seus respectivos módulos.</p></div><button class="app-btn secondary" id="back">${projetoAtivoId?"← Voltar ao projeto":"← Painel principal"}</button></div><section class="app-panel"><h2>Escopo do relatório</h2><label class="app-field"><span>Projeto</span><select id="pdf-scope"><option value="">Selecione um projeto</option>${projetosDoc.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+'</option>').join("")}</select></label><p>${projetoDoc?"Somente registros vinculados a este projeto poderão ser selecionados.":"Escolha o projeto para consultar os registros disponíveis."}</p></section><section class="app-panel" id="final-report-panel"><h2>Configurar emissão do PDF</h2><form id="form-pdf" class="app-grid"><label class="app-field"><span>Título do documento</span><input name="titulo" value="RELATÓRIO TÉCNICO" required></label><label class="app-field"><span>Data de emissão</span><input name="dataEmissao" type="date" required></label><label class="app-field"><span>Revisão</span><input name="revisao" required></label><label class="app-field"><span>Responsável técnico</span><input name="responsavel" placeholder="Nome do responsável"></label><label class="app-field app-field-wide"><span>Descrição da revisão</span><input name="observacaoRevisao" value="Emissão inicial" required></label><label class="app-field app-field-wide"><span>Conclusão e parecer técnico</span><textarea name="conclusao" rows="5" placeholder="Registre resultados, conclusão técnica, ressalvas e recomendações..." required></textarea></label><section class="app-field-wide" id="final-report-selection"></section><label class="app-field-wide"><input type="checkbox" name="includeHistory"> Incluir histórico de revisões anteriores no PDF</label><div class="app-actions app-field-wide"><button class="app-btn" type="submit">Gerar relatório técnico final / PDF</button></div></form></section><section class="app-panel"><h2>Histórico de revisões</h2><div id="historico-pdf"></div></section></section>`;
   document.getElementById("back").onclick=voltar;
-  const selectScope=document.getElementById("pdf-scope");selectScope.value=projetoDoc?projetoDoc._id:"geral";
-  selectScope.onchange=()=>{projetoAtivoId=selectScope.value==="geral"?null:selectScope.value;abrirModulo("Relatórios",true);};
+  const selectScope=document.getElementById("pdf-scope");selectScope.value=projetoDoc?projetoDoc._id:"";
+  selectScope.onchange=()=>{projetoAtivoId=finalReportProject(selectScope.value,ler("Projetos"))?selectScope.value:null;abrirModulo("Relatórios",true);};
   const histKey="blast-design-document-history-"+(usuarioAtual?.id||"local")+"-"+(projetoAtivoId||"geral");
-let hist=[];try{hist=JSON.parse(bdStorage.getItem(histKey)||"[]");if(!Array.isArray(hist))hist=[];}catch{hist=[];}const histNuvem=ler("Documentos").filter(x=>x._projectId===(projetoAtivoId||null)).map(x=>({revisao:x.revisao,data:x.data,responsavel:x.responsavel,descricao:x.descricao}));hist=[...histNuvem,...hist].filter((x,i,a)=>a.findIndex(y=>[y.revisao,y.data,y.responsavel,y.descricao].join("|")===[x.revisao,x.data,x.responsavel,x.descricao].join("|"))===i);
+let hist=[];try{hist=projetoDoc?JSON.parse(bdStorage.getItem(histKey)||"[]"):[];if(!Array.isArray(hist))hist=[];}catch{hist=[];}const histNuvem=(projetoDoc?ler("Documentos"):[]).filter(x=>x._projectId===projetoDoc?._id).map(x=>({revisao:x.revisao,data:x.data,responsavel:x.responsavel,descricao:x.descricao}));hist=[...histNuvem,...hist].filter((x,i,a)=>a.findIndex(y=>[y.revisao,y.data,y.responsavel,y.descricao].join("|")===[x.revisao,x.data,x.responsavel,x.descricao].join("|"))===i);
   const box=document.getElementById("final-report-panel");
-  const finalTeamSelector=addAttendanceReportSelect(box.querySelector("#form-pdf"),attendanceRows(reportScopeRecords(ler(TEAM_MODULE),projetoDoc,projetosDoc,TEAM_MODULE)),{projectLabel:r=>projetosDoc.find(p=>p._id===r._projectId)?.nome||"Sem projeto vinculado",defaultAll:!projetoDoc});
-  const finalSubmit=box.querySelector('#form-pdf [type="submit"]');
-  const teamLabel=finalTeamSelector.select.closest("label");const finalActions=finalSubmit.closest(".app-actions")||finalSubmit;
-  if(finalActions.parentElement===teamLabel.parentElement)finalActions.before(teamLabel);
+  const reportOwner=usuarioAtual?.id,reportScope=projetoDoc?._id||null;
+  const formPdf=box.querySelector("#form-pdf"),selectionHost=box.querySelector("#final-report-selection"),finalSubmit=formPdf.querySelector('[type="submit"]');
+  const choices=opcoesRelatorioFinal(reportScope,projetosDoc);
+  const choiceLabel=choice=>{
+   if(choice.kind==="record")return choice.module+" · "+(choice.module===TEAM_MODULE?[choice.record.data,choice.record.operacao].filter(Boolean).join(" · "):recordSummary(choice.record).slice(0,180));
+   const metadata=choice.record?.campos||{};
+   const description=[metadata.codigo,metadata.unidade,metadata.bancada,metadata.data].filter(Boolean).join(" · ");
+   return (choice.kind==="archive"?"Croqui arquivado":"Croqui atual (rascunho)")+(description?" · "+description:"")+(choice.archivedAt?" · Arquivado em "+String(choice.archivedAt).slice(0,10):"");
+  };
+  const lines=choices.map(choice=>'<label style="display:flex;gap:0.6rem;align-items:flex-start;padding:0.5rem 0"><input type="checkbox" name="selectedRecord" value="'+esc(choice.key)+'" data-choice-kind="'+choice.kind+'"><span>'+esc(choiceLabel(choice))+'</span></label>').join("");
+  selectionHost.innerHTML='<h3>Registros a incluir</h3><p>Marque somente o que deve sair no documento. Rascunhos e históricos não entram automaticamente.</p>'+(choices.length?'<div class="app-actions"><button type="button" class="app-btn secondary" data-select-saved>Marcar registros salvos</button><button type="button" class="app-btn secondary" data-clear-selection>Desmarcar todos</button></div><div>'+lines+'</div><p role="status" data-selection-count></p>':'<p class="app-empty">'+(projetoDoc?'Nenhum registro disponível neste projeto.':'Selecione um projeto para continuar.')+'</p>');
+  const controls=Array.from(selectionHost.querySelectorAll('input[name="selectedRecord"]'));
+  let finalBusy=false;
+  const refreshSelection=()=>{
+   const count=controls.filter(input=>input.checked).length,status=selectionHost.querySelector("[data-selection-count]");
+   if(status)status.textContent=count+" registro(s) selecionado(s)";
+   finalSubmit.disabled=finalBusy||!reportScope||!count;
+  };
+  selectionHost.querySelector("[data-select-saved]")?.addEventListener("click",()=>{for(const input of controls)input.checked=input.dataset.choiceKind!=="draft";refreshSelection();});
+  selectionHost.querySelector("[data-clear-selection]")?.addEventListener("click",()=>{for(const input of controls)input.checked=false;refreshSelection();});
+  for(const input of controls)input.addEventListener("change",refreshSelection);
+  refreshSelection();
   box.querySelector('[name="dataEmissao"]').value=localDate();
   box.querySelector('[name="revisao"]').value=String(hist.length).padStart(2,"0");
   box.querySelector('[name="responsavel"]').value=projetoDoc?.responsavel||accountTechnician(usuarioAtual,perfilAtual);
 const histEl=document.getElementById("historico-pdf");
 histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-table"><thead><tr><th>Revisão</th><th>Data</th><th>Responsável</th><th>Descrição</th></tr></thead><tbody>'+hist.slice().reverse().map(x=>'<tr><td>'+esc(x.revisao||"—")+'</td><td>'+esc(x.data||"—")+'</td><td>'+esc(x.responsavel||"—")+'</td><td>'+esc(x.descricao||"—")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="app-empty">Nenhuma revisão emitida neste projeto.</p>';
 
-  box.querySelector("#form-pdf").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;if(!projetoAtivoId&&!confirm("Gerar relatório geral com registros de todos os projetos?"))return;const submit=form.querySelector('[type="submit"]');submit.disabled=true;submit.textContent="Preparando documento...";try{await gerarRelatorioTecnicoCompleto(Object.fromEntries(new FormData(form).entries()));}finally{submit.disabled=false;submit.textContent="Gerar relatório técnico final / PDF";}};
+  formPdf.onsubmit=async e=>{
+   e.preventDefault();
+   if(finalBusy||!reportScope||!workspaceAuthorized||usuarioAtual?.id!==reportOwner||projetoAtivoId!==reportScope||selectScope.value!==reportScope||!formPdf.isConnected)return;
+   const form=e.currentTarget,submit=form.querySelector('[type="submit"]'),data=new FormData(form);
+   finalBusy=true;submit.disabled=true;submit.textContent="Preparando documento...";
+   try{await gerarRelatorioTecnicoCompleto({...Object.fromEntries(data.entries()),projectId:reportScope,owner:reportOwner,selectedKeys:data.getAll("selectedRecord"),includeHistory:data.has("includeHistory")});}
+   finally{finalBusy=false;submit.textContent="Gerar relatório técnico final / PDF";refreshSelection();}
+  };
   window.scrollTo(0,0);return;
  }
  const fields=CAMPOS[name]||[];painel.hidden=true;const projetoAtual=projetoAtivoId?ler("Projetos").find(p=>p._id===projetoAtivoId):null;

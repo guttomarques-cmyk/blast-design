@@ -1167,7 +1167,15 @@ try{
  assert.equal(await dp.locator('[name="tipoRelatorio"],#pdf-modules-picker,#export').count(),0);
  await dp.getByRole("heading",{name:"Relatório técnico final",exact:true}).waitFor();
  await dp.locator('#form-pdf [name="titulo"]').fill("RELATORIO HOMOLOGACAO SINTETICA");
- await dp.locator('#form-pdf [name="presencaEquipe"]').selectOption(attendanceId);
+ assert.equal(await dp.locator('#form-pdf button[type="submit"]').isEnabled(),false);
+ await dp.locator("[data-select-saved]").click();
+ const selectedPresence=JSON.stringify(["record","Equipe",attendanceId]);
+ for(const checkbox of await dp.locator('input[name="selectedRecord"]').all()){
+   const key=JSON.parse(await checkbox.getAttribute("value"));
+   if(key[0]==="record"&&key[1]==="Equipe")await checkbox.setChecked(JSON.stringify(key)===selectedPresence);
+ }
+ assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked').count(),0);
+ assert.equal(await dp.locator('input[name="selectedRecord"]:checked').count()>0,true);
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
  await reportPage.locator("#report-print-action").waitFor({timeout:25000});
