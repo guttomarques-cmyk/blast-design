@@ -227,10 +227,11 @@ try{
  const online=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
  const fixtureOrigin="https://biqsdwzdkxdyqkzvaalr.supabase.co";
  const actor="33333333-3333-4333-8333-333333333333",accountId="10000000-0000-4000-8000-000000000001";
- const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{full_name:"Técnico fixture"},created_at:"2026-01-01T00:00:00Z"};
+ const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{full_name:"Técnico fixture"},email_confirmed_at:"2026-01-01T00:00:00Z",created_at:"2026-01-01T00:00:00Z"};
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
  let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null,projectSheetFixture=null;
+ let signupRequests=0,fixtureActivated=false;
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
  await online.route("**/*",async route=>{
@@ -238,11 +239,16 @@ try{
   if(u.origin===fixtureOrigin){
    if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
    const respond=(body,status=200)=>route.fulfill({status,headers:cors,contentType:"application/json",body:JSON.stringify(body)});
+   if(u.pathname==="/auth/v1/signup"&&req.method()==="POST"){
+    const data=req.postDataJSON();signupRequests++;
+    assert.equal(data.email,"fixture@example.invalid");assert.equal(data.data.full_name,"Cliente fixture");assert.equal(data.data.role,undefined);
+    return respond({...fixtureUser,email:"fixture@example.invalid",email_confirmed_at:null,identities:[]});
+   }
    if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureUser});
    if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
    if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers:cors});
    if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
-   if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:[{accountId,planId:"empresarial",role:fixtureRole,billingState:"verified",limits:{seats:10,projects:50,analyses:100},usage:{seats:1,projects:0,analyses:0}}]});
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:fixtureActivated?[{accountId,planId:"empresarial",role:fixtureRole,billingState:"verified",limits:{seats:10,projects:50,analyses:100},usage:{seats:1,projects:0,analyses:0}}]:[]});
    if(u.pathname==="/rest/v1/rpc/bd_commercial_team_request"&&req.method()==="POST"){
     const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(fixtureRole,"owner");
     if(p.p_action==="list")return respond({status:"ok",members:[{id:actor,email:"fixture@example.invalid",role:"owner",active:true}],invites:[]});
@@ -305,11 +311,33 @@ try{
  assert.equal(await op.locator(".plan").count(),3);
  await op.getByRole("link",{name:"Entrar no aplicativo"}).click();
  await op.locator("#bd-auth-form").waitFor();
+ await op.locator("#bd-create-invite-account").click();
+ const signup=op.locator("#bd-registration-form");
+ await signup.waitFor();
+ await signup.locator('[name="fullName"]').fill("Cliente fixture");
+ await signup.locator('[name="email"]').fill("fixture@example.invalid");
+ await signup.locator('[name="password"]').fill("synthetic-password");
+ await signup.locator('[name="confirmation"]').fill("different-password");
+ await signup.getByRole("button",{name:"Solicitar cadastro"}).click();
+ await op.getByRole("status").filter({hasText:"As senhas não conferem"}).waitFor();
+ assert.equal(signupRequests,0);
+ await signup.locator('[name="confirmation"]').fill("synthetic-password");
+ await signup.getByRole("button",{name:"Solicitar cadastro"}).click();
+ await op.locator("#bd-auth-message").getByText("Confira seu e-mail",{exact:false}).waitFor();
+ assert.equal(signupRequests,1);
+ assert.equal(await op.locator("#bd-commercial-workspace").count(),0);
  await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
  await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
  await op.locator('#bd-auth-form button[type="submit"]').click();
  const panel=op.locator("#bd-commercial-workspace");
+ await panel.getByText("Aguardando liberação de acesso").waitFor();
+ assert.equal(await panel.getByRole("button",{name:"Acessar projetos"}).count(),0);
+ assert.equal(await op.locator("#open-projects").isVisible(),false);
+ // Only the server's membership changes authorization; sign-up did not create a plan.
+ fixtureActivated=true;
+ await panel.getByRole("button",{name:"Verificar meu acesso"}).click();
  await panel.getByText("Escolha sua conta comercial").waitFor();
+ console.log("Browser smoke: cadastro, confirmação pendente, ausência de acesso pago e atualização de autorização aprovados.");
  assert.equal(await op.locator("#open-projects").isVisible(),false);
  await panel.getByRole("button",{name:"Biblioteca de Normas"}).click();
  await panel.locator("#bd-legal-library").getByRole("heading",{name:"Normas e legislação"}).waitFor();

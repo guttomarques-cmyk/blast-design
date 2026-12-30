@@ -20,6 +20,7 @@ import {TEAM_MODULE,teamRoster,attendanceRows,mountTeamAttendance,addAttendanceR
 import {COMPARISON_MODULE,COMPARISON_VERSION,COMPARISON_METRICS,croquiActual,comparisonRows,comparisonNotice} from "./comparison-record.js";
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
+import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, REPORT_PRINT_CSS} from "./report-presentation.js";
@@ -1027,12 +1028,34 @@ function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>360</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1>Entrar no sistema</h1><p class="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST 360</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar conta para resgatar convite</button><div id="bd-auth-message" role="status"></div></form><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
+ if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>360</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1 id="bd-auth-heading">Entrar no sistema</h1><p class="bd-auth-copy" id="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST 360</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar minha conta</button></form><form id="bd-registration-form" hidden><label>Nome completo<input name="fullName" autocomplete="name" required maxlength="120"></label><label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Crie uma senha<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><label>Confirme a senha<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><p class="bd-auth-copy">Use pelo menos 10 caracteres. A confirmação de e-mail é necessária. O cadastro não gera cobrança nem libera assinatura.</p><button class="app-btn" type="submit">Solicitar cadastro</button><button class="app-btn secondary" id="bd-registration-back" type="button">Já tenho uma conta</button></form><div id="bd-auth-message" role="status" aria-live="polite"></div><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
  gate.hidden=false;
- const form=document.getElementById("bd-auth-form");
- form.reset();form.querySelector("button").disabled=false;document.getElementById("bd-auth-message").textContent="";
- const createAccount=document.getElementById("bd-create-invite-account");if(createAccount)createAccount.onclick=async()=>{if(!form.reportValidity())return;const values=new FormData(form),message=document.getElementById("bd-auth-message");createAccount.disabled=true;try{const {data,error}=await supabase.auth.signUp({email:values.get("email"),password:values.get("password"),options:{emailRedirectTo:location.origin+"/"}});if(error)throw error;if(data.session){usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}else message.textContent="Confira seu e-mail e confirme o cadastro. Depois entre e resgate o código recebido.";}catch(err){message.textContent="Não foi possível criar a conta: "+err.message;}finally{createAccount.disabled=false;}};
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;const message=document.getElementById("bd-auth-message");message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.message;return;}usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{button.disabled=false;}};
+ const form=document.getElementById("bd-auth-form"),registration=document.getElementById("bd-registration-form"),message=document.getElementById("bd-auth-message");
+ const mode=(signup=false,notice="")=>{
+  form.hidden=signup;registration.hidden=!signup;
+  document.getElementById("bd-auth-heading").textContent=signup?"Criar minha conta":"Entrar no sistema";
+  document.getElementById("bd-auth-copy").textContent=signup?"Crie suas credenciais pessoais para acessar o Blast 360 após a confirmação do e-mail e a autorização do plano ou convite.":"Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.";
+  message.textContent=notice;
+ };
+ form.reset();registration.reset();for(const b of gate.querySelectorAll("button"))b.disabled=false;
+ mode(new URLSearchParams(location.search).get("cadastro")==="1");
+ document.getElementById("bd-create-invite-account").onclick=()=>{
+  registration.elements.email.value=form.elements.email.value;form.elements.password.value="";mode(true);
+ };
+ document.getElementById("bd-registration-back").onclick=()=>{form.elements.email.value=registration.elements.email.value;registration.reset();mode(false);};
+ registration.onsubmit=async e=>{
+  e.preventDefault();const buttons=[...registration.querySelectorAll("button")];if(buttons[0].disabled||!registration.reportValidity())return;
+  const values=Object.fromEntries(new FormData(registration));try{registrationInput(values,location.origin);}catch(err){message.textContent=err.message;return;}
+  buttons.forEach(b=>b.disabled=true);message.textContent="Solicitando cadastro...";
+  try{
+   const result=await registerCustomer(supabase.auth,values,location.origin);
+   registration.reset();form.elements.email.value=values.email;
+   if(result.status==="confirmed"){usuarioAtual=result.user;await validarAcessoDaConta();gate.hidden=true;}
+   else mode(false,"Confira seu e-mail para confirmar o cadastro. Se você já possui uma conta, entre com suas credenciais. Nenhum plano foi contratado.");
+  }catch(err){message.textContent=registrationError(err);}
+  finally{registration.elements.password.value="";registration.elements.confirmation.value="";buttons.forEach(b=>b.disabled=false);}
+ };
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(button.disabled)return;button.disabled=true;message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":error.message;return;}usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{button.disabled=false;}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
