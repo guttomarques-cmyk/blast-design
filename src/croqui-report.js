@@ -41,6 +41,8 @@ h3{font-size:10pt;line-height:1.2;font-weight:800;color:#273a44;margin:0 0 2mm}
 .card-value{margin-top:1mm;font-size:11pt;line-height:1.15;color:#17232a;font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap}
 .identity-grid .report-card{min-height:10.5mm;padding:1.7mm 2mm;background:#fff}
 .identity-grid .card-value{font-size:9.4pt}
+[data-report-page="technical"] .report-card{min-height:11mm;padding:1.4mm 2mm}
+[data-report-page="technical"] .report-block{margin:2.5mm 0}
 .report-card.primary{background:#e9edf0;border-top:2px solid #c9a217}
 .drawing{width:100%;height:82mm;border:1px solid #40515a;border-radius:1.5mm;background:#171c20;display:flex;align-items:center;justify-content:center;overflow:hidden;break-inside:avoid}
 .drawing svg{display:block;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;min-width:0!important;min-height:0!important;transform:none!important}
@@ -66,7 +68,7 @@ h3{font-size:10pt;line-height:1.2;font-weight:800;color:#273a44;margin:0 0 2mm}
 .products-block{margin:3mm 0}
 .products-block h3{break-after:avoid}
 .products-table col:nth-child(1){width:64%}.products-table col:nth-child(2){width:22%}.products-table col:nth-child(3){width:14%}
-.signatures{display:grid;grid-template-columns:1fr 1fr;gap:15mm;margin-top:8mm;break-inside:avoid}
+.signatures{display:grid;grid-template-columns:1fr 1fr;gap:15mm;margin-top:6mm;break-inside:avoid}
 .notes-and-signatures{break-inside:avoid}
 .signature{border-top:1px solid #53636c;padding-top:2mm;text-align:center;font-size:8.5pt;color:#45545e;overflow-wrap:anywhere}
 .photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4mm}
