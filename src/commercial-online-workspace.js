@@ -148,8 +148,16 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  function showAccounts(){
   clearView();account=null;project=null;moduleName=null;mode="accounts";
   if(!navigator.onLine){offline();return;}
-  body.append(el("h2","Escolha sua conta comercial"));
-  if(!memberships.length)body.append(el("p","Nenhum vínculo ativo. Resgate um convite para acessar uma conta."));
+  if(!memberships.length){
+   body.append(el("h2","Aguardando liberação de acesso"));
+   const pending=el("section",undefined,"app-panel");
+   pending.id="bd-customer-pending";
+   pending.append(el("h3","Cadastro sem plano ativo"),el("p","Você está autenticado, mas ainda não possui uma assinatura ativa nem vínculo autorizado. Nenhuma funcionalidade técnica foi liberada."));
+   const plans=el("a","Conhecer as propostas de planos","app-btn secondary");plans.href="/planos";
+   const refresh=button("Verificar meu acesso",()=>void safe(async()=>{setStatus("Consultando autorização atual…");await onMembershipChanged();}),"app-btn");
+   pending.append(plans,refresh);body.append(pending);
+   body.append(el("p","Se uma empresa convidou você, resgate o código abaixo."));
+  }else body.append(el("h2","Escolha sua conta comercial"));
   inviteRedemption({host:body,client,check:assertCurrent,onRedeemed:onMembershipChanged,notify:setStatus});
   for(const m of memberships){
    const card=el("section",undefined,"app-panel");

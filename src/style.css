@@ -292,3 +292,9 @@
 .bd-croqui-action-feedback p[data-state="success"]{border-color:#4e966e;color:#b6f1ca;background:#183527}
 .bd-croqui-action-feedback p[data-state="error"]{border-color:#cf6670;color:#ffd4d6;background:#432024}
 .bd-croqui-action-feedback a{display:inline-flex;align-items:center;text-decoration:none;margin-bottom:.6rem}
+
+/* Make the two authentication modes mutually exclusive even with custom form CSS. */
+#bd-auth-gate form[hidden]{display:none!important}
+#bd-auth-message{overflow-wrap:anywhere;line-height:1.5;margin-top:12px}
+#bd-registration-form .bd-auth-copy{margin:0;line-height:1.5}
+#bd-customer-pending .app-btn{display:inline-flex;align-items:center;justify-content:center;margin:6px 8px 6px 0;text-decoration:none;white-space:normal}
