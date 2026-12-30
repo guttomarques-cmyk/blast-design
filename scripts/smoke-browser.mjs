@@ -844,8 +844,72 @@ try{
  await dp.locator("#foto-bancada-preview img").waitFor();
  await dp.locator("#fotos-carregamento").setInputFiles(photo);
  await dp.locator("#fotos-carregamento-preview img").waitFor();
- dp.once("dialog",d=>d.accept());
+ // Saving must report success only after a real transaction, even without network.
+ await demo.setOffline(true);
  await dp.locator("#salvar-local").click();
+ await dp.waitForFunction(()=>document.querySelector("#croqui-action-status")?.dataset.state==="success");
+ assert.match(await dp.locator("#croqui-action-status").innerText(),/Rascunho salvo neste aparelho/);
+ const persistedCroqui=await dp.evaluate(()=>new Promise((resolve,reject)=>{
+  const namespace=sessionStorage.getItem("bd-demo-storage-session");
+  const request=indexedDB.open("blast-design-storage",1);
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const db=request.result,tx=db.transaction("kv","readonly"),store=tx.objectStore("kv");
+   const read=store.getAll();
+   read.onerror=()=>reject(read.error);
+   read.onsuccess=()=>{
+    const prefix="bd-demo:"+namespace+":";
+    const records=read.result.filter(r=>r.key.startsWith(prefix));
+    const draft=records.map(r=>{try{return JSON.parse(r.value);}catch{return null;}}).find(r=>r?.campos?.codigo==="CROQUI-ARQUIVO-FIXTURE");
+    const history=records.filter(r=>r.key.includes("croqui-historico")).flatMap(r=>JSON.parse(r.value||"[]"));
+    resolve({draft,history});
+   };
+   tx.oncomplete=()=>db.close();
+  };
+ }));
+ assert.equal(persistedCroqui.draft.campos.observacoes,"Registro documental de teste");
+ assert.equal(persistedCroqui.draft.furos.length,Number(executedCount));
+ assert(persistedCroqui.draft.fotoBancada.startsWith("data:image/"));
+ assert.equal(persistedCroqui.draft.fotosCarregamento.length,1);
+ assert(persistedCroqui.history.some(h=>h.acao==="Croqui salvo manualmente"&&h.campos.codigo==="CROQUI-ARQUIVO-FIXTURE"));
+ // Exercise the actual JSON download from an unsaved edit, then the manual link.
+ await dp.locator("#observacoes").fill("Edição ainda não salva");
+ const [croquiDownload]=await Promise.all([dp.waitForEvent("download"),dp.locator("#exportar-json").click()]);
+ assert.equal(croquiDownload.suggestedFilename(),"croqui-blast-360-CROQUI-ARQUIVO-FIXTURE.json");
+ const exported=JSON.parse(readFileSync(await croquiDownload.path(),"utf8"));
+ assert.equal(exported.identificacao.observacoes,"Edição ainda não salva");
+ assert.equal(exported.identificacao.codigo,"CROQUI-ARQUIVO-FIXTURE");
+ assert.equal(exported.furos.length,Number(executedCount));
+ assert.equal(exported.fotosCarregamento.length,1);
+ assert(exported.fotoBancada.startsWith("data:image/"));
+ const [retryDownload]=await Promise.all([dp.waitForEvent("download"),dp.locator("#croqui-download-link").click()]);
+ assert.equal(readFileSync(await retryDownload.path(),"utf8"),readFileSync(await croquiDownload.path(),"utf8"));
+ // Simulate a local write failure without changing any existing stored record.
+ await dp.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction;
+  window.__restoreCroquiTx=()=>{IDBDatabase.prototype.transaction=original;};
+  IDBDatabase.prototype.transaction=function(stores,mode,...args){
+   if(mode==="readwrite")throw new DOMException("Falha de gravação simulada","QuotaExceededError");
+   return original.call(this,stores,mode,...args);
+  };
+ });
+ try{
+  await dp.locator("#salvar-local").click();
+  await dp.waitForFunction(()=>document.querySelector("#croqui-action-status")?.dataset.state==="error");
+  assert.match(await dp.locator("#croqui-action-status").innerText(),/Rascunho não salvo/);
+  assert.equal(await dp.locator("#observacoes").inputValue(),"Edição ainda não salva");
+ }finally{await dp.evaluate(()=>{window.__restoreCroquiTx();delete window.__restoreCroquiTx;});}
+ await dp.locator("#observacoes").fill("Registro documental de teste");
+ await dp.locator("#salvar-local").click();
+ await dp.waitForFunction(()=>document.querySelector("#croqui-action-status")?.dataset.state==="success");
+ await dp.locator("#voltar-painel").click();
+ await dp.locator('[data-workspace-module="Croqui de Perfuração"]').click();
+ await dp.waitForFunction(()=>document.querySelector("#salvar-local")?.disabled===false);
+ assert.equal(await dp.locator("#codigo").inputValue(),"CROQUI-ARQUIVO-FIXTURE");
+ assert.equal(await dp.locator("#observacoes").inputValue(),"Registro documental de teste");
+ assert.equal(await dp.locator("#foto-bancada-preview img,#fotos-carregamento-preview img").count(),2);
+ await demo.setOffline(false);
+ console.log("Browser smoke: rascunho confirmado no IndexedDB, falha de gravação sinalizada, exportação JSON real com edição atual, link de download e reabertura offline.");
  dp.once("dialog",d=>d.dismiss());
  await dp.locator("#limpar-tudo").click();
  assert.equal(await dp.locator("#codigo").inputValue(),"CROQUI-ARQUIVO-FIXTURE");
