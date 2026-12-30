@@ -237,7 +237,7 @@ try{
  const fixtureUser={id:actor,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{full_name:"Técnico fixture"},email_confirmed_at:"2026-01-01T00:00:00Z",created_at:"2026-01-01T00:00:00Z"};
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
- let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null,projectSheetFixture=null;
+ let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null,projectSheetFixture=null,requestFixture=null;
  let signupRequests=0,recoveryRequests=0,passwordChanges=0,recoveryUserReads=0,fixtureActivated=false;
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, PUT, OPTIONS"};
@@ -293,6 +293,12 @@ try{
       projectSheetFixture={id:p.p_record,payload:p.p_payload,revision,createdAt:"2026-01-01T00:00:00Z"};
       return respond({status:p.p_action==="create"?"created":"updated",record:projectSheetFixture});
      }
+    }
+    if(p.p_module==="Pedidos de Serviço"){
+     if(p.p_action==="list")return respond({status:"ok",records:requestFixture?[requestFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
+     if(p.p_action==="create"){requestFixture={id:p.p_record,payload:p.p_payload,revision:1,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"created",record:requestFixture});}
+     if(p.p_action==="update"){assert.equal(p.p_revision,1);requestFixture={...requestFixture,payload:p.p_payload,revision:2};return respond({status:"updated",record:requestFixture});}
+     assert.fail("Unexpected service request action "+p.p_action);
     }
     if(p.p_module!=="Sismografia"){
      if(p.p_action==="list")return respond({status:"ok",records:p.p_module==="Rascunho de Engenharia"&&draftFixture?[draftFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
@@ -438,6 +444,26 @@ try{
  assert.equal(await commercialPDF.locator("[data-report-module]").count(),1);
  await commercialPDF.close();
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"Pedidos de Serviço",exact:true}).click();
+ await panel.locator("#sr-form").waitFor();
+ await panel.locator('#sr-form [name="data"]').fill("2026-12-31");
+ await panel.locator('#sr-form [name="responsavel"]').fill("Solicitante fixture");
+ await panel.locator("#sr-epi").fill("2");
+ await panel.locator("#sr-agua").fill("0");
+ await panel.getByRole("button",{name:"Salvar pedido",exact:true}).click();
+ await panel.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
+ assert.deepEqual(requestFixture.payload.recursos,{epi:2});
+ await panel.getByRole("button",{name:"Editar",exact:true}).click();
+ await panel.locator("#sr-epi").fill("3");
+ await panel.getByRole("button",{name:"Salvar pedido",exact:true}).click();
+ await panel.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
+ assert.equal(requestFixture.payload.recursos.epi,3);
+ const [requestPdf]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Gerar PDF",exact:true}).click()]);
+ await requestPdf.getByText("Kit de EPI",{exact:true}).waitFor();
+ assert.equal(await requestPdf.getByText("Água potável para equipe",{exact:true}).count(),0);
+ assert.equal(await requestPdf.locator("[data-report-module]").count(),1);
+ await requestPdf.close();
+ await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Relatório técnico final",exact:true}).click();
  await panel.getByLabel("Conclusão e parecer técnico").fill("Conclusão sintética de homologação.");
  const [consolidated]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Gerar relatório técnico final / PDF"}).click()]);
@@ -445,6 +471,7 @@ try{
  await consolidated.getByText("Conclusão sintética de homologação.",{exact:true}).waitFor();
  assert.equal(await consolidated.locator('[data-report-module="Sismografia"] figure img').count(),1);
  assert.equal(await consolidated.locator('[data-report-module="Bancadas"]').count(),1);
+ assert.equal(await consolidated.locator('[data-report-module="Pedidos de Serviço"]').count(),0);
  await consolidated.close();
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Engenharia Inteligente",exact:true}).click();

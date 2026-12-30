@@ -1,3 +1,5 @@
+import {REQUEST_MODULE,REQUEST_FIELDS} from "./service-request.js";
+import {mountServiceRequests} from "./service-request-ui.js";
 import {mountProjectForm,mountProjectList,projectOverview} from "./project-profile-ui.js";
 import {searchable} from "./project-profile.js";
 import {POST_MODULE,POST_SOURCES,isPostInspection,postSources} from "./post-blast-inspection.js";
@@ -17,7 +19,7 @@ import {COST_FIELDS,summarizeCosts} from "./cost-record-summary.js";
 export const COMMERCIAL_MODULES=Object.freeze([
  "Ficha do Projeto","Bancadas","Perfuração","Controle de Qualidade da Perfuração",
  "Comparativo Planejado × Executado","Carregamento","Pós-Detonação",
- "Sismografia","Gestão de Custos"
+ "Sismografia","Gestão de Custos",REQUEST_MODULE
 ]);
 const SPECIALIZED_MODULES=["Engenharia Inteligente","Engenharia de Fragmentação","Biblioteca Técnica","Rascunho de Engenharia"];
 const validModule=name=>COMMERCIAL_MODULES.includes(name)||SPECIALIZED_MODULES.includes(name);
@@ -209,7 +211,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
    else profile.replaceChildren(el("h3","Ficha do projeto"),el("p",r.rows.length?"Há mais de uma ficha ou páginas adicionais. Abra Ficha do Projeto para conferir os registros.":"Nenhuma ficha complementar cadastrada. Abra Ficha do Projeto para completar a identificação."));
   }catch{if(profile.isConnected)profile.replaceChildren(el("h3","Ficha do projeto"),el("p","Não foi possível consultar a ficha agora. Abra o módulo para tentar novamente."));}})();
   const grid=el("div",undefined,"app-report-grid");
-  for(const name of COMMERCIAL_MODULES)if(Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
+  for(const name of COMMERCIAL_MODULES)if(name===REQUEST_MODULE||Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
   for(const name of SPECIALIZED_MODULES.slice(0,2))body.append(button(name,()=>void openSpecialized(name),"app-btn secondary"));
   body.append(button("Relatório técnico final",()=>openFinalReport(),"app-btn"));
@@ -250,6 +252,17 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  }
  function renderModule(){
   const name=moduleName,sourceName=name==="Ficha do Projeto"?"Projetos":name,fs=fields[sourceName];body.replaceChildren(button("← Projeto",()=>openProject(project)),el("h2",name),el("p",project.title));
+  if(name===REQUEST_MODULE){
+   const a=account,p=project,v=version,requestHost=el("div");body.append(requestHost);
+   const asRecord=row=>({...row.payload,_id:row.id,_projectId:p.projectId});
+   const records=()=>{check(v);return moduleRows.map(asRecord);};
+   mountServiceRequests({host:requestHost,project:{id:p.projectId,name:p.title},technician,getRecords:records,canWrite:access.canWrite,canArchive:access.canArchive,onDirty:x=>{formDirty=x;},
+    save:async(record,previous)=>{check(v);if(busy||!access.canWrite||record._projectId!==p.projectId)throw Error("Pedido indisponível para edição.");const current=previous?moduleRows.find(r=>r.id===previous._id):null;if(previous&&(!current||JSON.stringify(asRecord(current))!==JSON.stringify(previous)))throw Error("O pedido mudou. Reabra o módulo.");busy=true;try{const saved=await api.record(a.accountId,p.projectId,REQUEST_MODULE,current?"update":"create",record._id,record,current?.revision||null);check(v);moduleRows=[saved,...moduleRows.filter(r=>r.id!==saved.id)];setStatus("Pedido confirmado na nuvem.");return saved;}finally{busy=false;}},
+    archive:async record=>{check(v);if(busy||!access.canArchive)throw Error("Sem permissão para arquivar.");const current=moduleRows.find(r=>r.id===record._id);if(!current)throw Error("Pedido indisponível.");busy=true;try{await api.record(a.accountId,p.projectId,REQUEST_MODULE,"archive",current.id,null,current.revision);check(v);moduleRows=moduleRows.filter(r=>r.id!==current.id);setStatus("Pedido arquivado.");}finally{busy=false;}},
+    print:record=>{check(v);withReportWindow(async(win,rv)=>{check(rv);const latest=await readReportRecords(a,p,REQUEST_MODULE,rv);const saved=latest.find(r=>r._id===record._id);if(!saved)throw Error("Pedido não encontrado.");openModuleReport({title:"Solicitação de Serviço · "+saved.codigo,project:{nome:p.title},scopeLabel:p.title,sections:[{name:REQUEST_MODULE,records:[saved],fields:REQUEST_FIELDS}]},{windowRef:win});});},
+    loadMore:moduleNext?async()=>{check(v);if(busy)throw Error("Aguarde a consulta.");busy=true;try{const result=await api.records(a.accountId,p.projectId,REQUEST_MODULE,moduleNext);check(v);moduleRows.push(...result.rows.filter(r=>!moduleRows.some(x=>x.id===r.id)));moduleNext=result.next;access=result;formDirty=false;renderModule();}finally{busy=false;}}:null
+   });return;
+  }
   if(name==="Ficha do Projeto"){
    const a=account,p=project,v=version;
    const current=editItem||(!moduleNext&&moduleRows.length===1?moduleRows[0]:null);
@@ -409,7 +422,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
     submit.disabled=true;
     try{
      const sections=[];
-     for(const name of [...COMMERCIAL_MODULES,...SPECIALIZED_MODULES.slice(0,2)]){
+     for(const name of [...COMMERCIAL_MODULES.filter(n=>n!==REQUEST_MODULE),...SPECIALIZED_MODULES.slice(0,2)]){
       check(v);setStatus("Consultando "+name+"…");
       const records=await readReportRecords(a,p,name,v);check(v);
       sections.push({name,records,fields:fields[name==="Ficha do Projeto"?"Projetos":name]||[]});
