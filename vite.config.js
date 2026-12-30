@@ -15,7 +15,8 @@ export default defineConfig({
         planos: resolve(process.cwd(), "planos.html"),
         contratacao: resolve(process.cwd(), "contratacao.html"),
         diagnosticoFinanceiro: resolve(process.cwd(), "diagnostico-financeiro.html"),
-        faturamentoAdministrativo: resolve(process.cwd(), "faturamento-administrativo.html")
+        faturamentoAdministrativo: resolve(process.cwd(), "faturamento-administrativo.html"),
+        billingLabV2: resolve(process.cwd(), "billing-lab-v2.html")
       }
     }
   }
