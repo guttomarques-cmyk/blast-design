@@ -21,6 +21,7 @@ import {COMPARISON_MODULE,COMPARISON_VERSION,COMPARISON_METRICS,croquiActual,com
 import { abrirPortal } from "./portal.js";
 import { supabase } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
+import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
 import {reportScopeRecords, reportPhotos, reportFragmentationRecord, REPORT_PRINT_CSS} from "./report-presentation.js";
@@ -47,6 +48,20 @@ let validatedLegacyAdmin=null;
 function closeCommercialWorkspace(){if(disposeCommercialWorkspace){disposeCommercialWorkspace();disposeCommercialWorkspace=null;}document.getElementById("bd-commercial-workspace")?.remove();}
 const DEMO_MODE = (()=>{try{return sessionStorage.getItem("bd-demo-active")==="1";}catch{return false;}})();
 const PROFILE_CACHE_PREFIX = "blast-design-profile-";
+const RECOVERY_MARKER="bd:recovery-pending";
+let recoveryPending=recoveryIntent(location),recoveryActor=null,recoveryUpdated=false,recoveryNotice="";
+try{recoveryPending=recoveryPending||sessionStorage.getItem(RECOVERY_MARKER)==="1";}catch{}
+function markRecoveryPending(value){
+ recoveryPending=value;
+ try{if(value)sessionStorage.setItem(RECOVERY_MARKER,"1");else sessionStorage.removeItem(RECOVERY_MARKER);}catch{}
+}
+function clearRecoveryLocation(){
+ const u=new URL(location.href);
+ if(u.searchParams.get("recuperar")==="1")u.searchParams.delete("recuperar");
+ if(recoveryIntent({hash:u.hash}))u.hash="";
+ history.replaceState(null,"",u.pathname+u.search+u.hash);
+}
+if(recoveryPending&&!DEMO_MODE)markRecoveryPending(true);
 function falhaDeConexao(error){
  const msg=String(error?.message||error||"").toLowerCase();
  return !navigator.onLine || error instanceof TypeError || /failed to fetch|network|offline|fetch failed|internet|connection|conexão/.test(msg);
@@ -1020,7 +1035,7 @@ histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-tabl
  }
  atualizarDashboard();window.scrollTo(0,0);
 }
-function mostrarAcesso(){
+function mostrarAcesso(initialMode=null,initialNotice=""){
  validatedLegacyAdmin=null;
  closeCommercialWorkspace();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
@@ -1028,34 +1043,75 @@ function mostrarAcesso(){
  document.body.classList.remove("bd-client-only");
  if(shell)shell.hidden=true;
  let gate=document.getElementById("bd-auth-gate");
- if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>360</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1 id="bd-auth-heading">Entrar no sistema</h1><p class="bd-auth-copy" id="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST 360</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar minha conta</button></form><form id="bd-registration-form" hidden><label>Nome completo<input name="fullName" autocomplete="name" required maxlength="120"></label><label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Crie uma senha<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><label>Confirme a senha<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><p class="bd-auth-copy">Use pelo menos 10 caracteres. A confirmação de e-mail é necessária. O cadastro não gera cobrança nem libera assinatura.</p><button class="app-btn" type="submit">Solicitar cadastro</button><button class="app-btn secondary" id="bd-registration-back" type="button">Já tenho uma conta</button></form><div id="bd-auth-message" role="status" aria-live="polite"></div><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
+ if(!gate){gate=document.createElement("section");gate.id="bd-auth-gate";gate.innerHTML=`<div class="bd-auth-card"><div class="bd-auth-brand">BLAST <span>360</span></div><p class="bd-auth-kicker">ACESSO À PLATAFORMA</p><h1 id="bd-auth-heading">Entrar no sistema</h1><p class="bd-auth-copy" id="bd-auth-copy">Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.</p><form id="bd-auth-form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="app-btn" type="submit">Entrar no BLAST 360</button><button id="bd-create-invite-account" type="button" class="app-btn secondary">Criar minha conta</button><button id="bd-forgot-password" type="button" class="app-btn secondary">Esqueci minha senha</button></form><form id="bd-registration-form" hidden><label>Nome completo<input name="fullName" autocomplete="name" required maxlength="120"></label><label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Crie uma senha<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><label>Confirme a senha<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><p class="bd-auth-copy">Use pelo menos 10 caracteres. A confirmação de e-mail é necessária. O cadastro não gera cobrança nem libera assinatura.</p><button class="app-btn" type="submit">Solicitar cadastro</button><button class="app-btn secondary" id="bd-registration-back" type="button">Já tenho uma conta</button></form><form id="bd-recovery-request" hidden><label>E-mail da sua conta<input name="email" type="email" autocomplete="email" maxlength="254" required></label><button class="app-btn" type="submit">Enviar link de recuperação</button><button class="app-btn secondary" id="bd-recovery-back" type="button">Voltar ao login</button></form><form id="bd-recovery-reset" hidden><label>Nova senha<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><label>Confirme a nova senha<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><button class="app-btn" type="submit">Alterar senha</button></form><div id="bd-recovery-controls" hidden><button class="app-btn secondary" id="bd-recovery-cancel" type="button">Encerrar recuperação e voltar ao login</button></div><div id="bd-auth-message" role="status" aria-live="polite"></div><p class="bd-auth-copy" style="margin:14px 0 0"><a href="/planos" style="color:#f2c400">Conheça as propostas de planos</a></p></div>`;document.body.prepend(gate);}
  gate.hidden=false;
- const form=document.getElementById("bd-auth-form"),registration=document.getElementById("bd-registration-form"),message=document.getElementById("bd-auth-message");
- const mode=(signup=false,notice="")=>{
-  form.hidden=signup;registration.hidden=!signup;
-  document.getElementById("bd-auth-heading").textContent=signup?"Criar minha conta":"Entrar no sistema";
-  document.getElementById("bd-auth-copy").textContent=signup?"Crie suas credenciais pessoais para acessar o Blast 360 após a confirmação do e-mail e a autorização do plano ou convite.":"Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.";
+ const form=document.getElementById("bd-auth-form"),registration=document.getElementById("bd-registration-form"),requestForm=document.getElementById("bd-recovery-request"),resetForm=document.getElementById("bd-recovery-reset"),controls=document.getElementById("bd-recovery-controls"),message=document.getElementById("bd-auth-message");
+ const mode=(view="login",notice="")=>{
+  if(recoveryPending)view="reset";
+  form.hidden=view!=="login";registration.hidden=view!=="signup";requestForm.hidden=view!=="request";
+  resetForm.hidden=view!=="reset"||!recoveryActor||recoveryUpdated;controls.hidden=view!=="reset";
+  const title={login:"Entrar no sistema",signup:"Criar minha conta",request:"Recuperar acesso",reset:"Redefinir senha"};
+  const copy={login:"Acesse sua conta para visualizar e sincronizar os registros operacionais com segurança.",signup:"Crie suas credenciais pessoais para acessar o Blast 360 após a confirmação do e-mail e a autorização do plano ou convite.",request:"Informe o e-mail cadastrado. Um link de recuperação poderá ser enviado para sua conta.",reset:recoveryUpdated?"Senha alterada. Encerre esta sessão para entrar novamente.":recoveryActor?"Defina uma nova senha para sua conta. O acesso operacional permanece bloqueado durante a recuperação.":"Aguarde a validação do link. Se estiver expirado, encerre a recuperação e solicite outro."};
+  document.getElementById("bd-auth-heading").textContent=title[view];
+  document.getElementById("bd-auth-copy").textContent=copy[view];
   message.textContent=notice;
  };
- form.reset();registration.reset();for(const b of gate.querySelectorAll("button"))b.disabled=false;
- mode(new URLSearchParams(location.search).get("cadastro")==="1");
+ for(const f of [form,registration,requestForm,resetForm])f.reset();
+ for(const b of gate.querySelectorAll("button"))b.disabled=false;
+ mode(initialMode||(new URLSearchParams(location.search).get("cadastro")==="1"?"signup":"login"),initialNotice);
  document.getElementById("bd-create-invite-account").onclick=()=>{
-  registration.elements.email.value=form.elements.email.value;form.elements.password.value="";mode(true);
+  registration.elements.email.value=form.elements.email.value;form.elements.password.value="";mode("signup");
  };
- document.getElementById("bd-registration-back").onclick=()=>{form.elements.email.value=registration.elements.email.value;registration.reset();mode(false);};
+ document.getElementById("bd-registration-back").onclick=()=>{form.elements.email.value=registration.elements.email.value;registration.reset();mode("login");};
+ document.getElementById("bd-forgot-password").onclick=()=>{requestForm.elements.email.value=form.elements.email.value;form.elements.password.value="";mode("request");};
+ document.getElementById("bd-recovery-back").onclick=()=>{form.elements.email.value=requestForm.elements.email.value;requestForm.reset();mode("login");};
+ requestForm.onsubmit=async e=>{
+  e.preventDefault();const buttons=[...requestForm.querySelectorAll("button")];
+  if(recoveryPending||buttons[0].disabled||!requestForm.reportValidity())return;
+  let email;try{email=recoveryEmail(requestForm.elements.email.value);}catch(err){message.textContent=err.message;return;}
+  buttons.forEach(b=>b.disabled=true);message.textContent="Solicitando recuperação...";
+  try{const notice=await requestPasswordRecovery(supabase.auth,email,location.origin);form.elements.email.value=email;requestForm.reset();mode("login",notice);}
+  catch(err){message.textContent=err.message;}
+  finally{buttons.forEach(b=>b.disabled=false);}
+ };
+ resetForm.onsubmit=async e=>{
+  e.preventDefault();const button=resetForm.querySelector("button"),cancel=document.getElementById("bd-recovery-cancel");
+  if(!recoveryPending||!recoveryActor||recoveryUpdated||button.disabled||!resetForm.reportValidity())return;
+  const values=Object.fromEntries(new FormData(resetForm));
+  try{recoveryPassword(values.password,values.confirmation);}catch(err){message.textContent=err.message;return;}
+  button.disabled=true;cancel.disabled=true;message.textContent="Validando e alterando senha...";
+  try{
+   await changeRecoveredPassword(supabase.auth,{actor:recoveryActor,password:values.password,confirmation:values.confirmation});
+   recoveryUpdated=true;resetForm.reset();mode("reset","Senha alterada. Encerrando a sessão de recuperação...");
+   recoveryNotice="Senha alterada com sucesso. Entre novamente com a nova senha.";
+   await closeRecoverySession(supabase.auth);
+   markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();mostrarAcesso("login",recoveryNotice);recoveryNotice="";
+  }catch(err){message.textContent=err.message;}
+  finally{resetForm.reset();button.disabled=false;cancel.disabled=false;}
+ };
+ document.getElementById("bd-recovery-cancel").onclick=async()=>{
+  const cancel=document.getElementById("bd-recovery-cancel");if(cancel.disabled)return;cancel.disabled=true;
+  try{
+   const {data,error}=await supabase.auth.getSession();
+   if(error)throw Error("Não foi possível verificar a sessão. Tente novamente.");
+   if(data?.session){if(recoveryUpdated)await closeRecoverySession(supabase.auth);else{const result=await supabase.auth.signOut({scope:"local"});if(result.error)throw Error("Não foi possível encerrar a sessão. Tente novamente.");}}
+   markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();mostrarAcesso("login",recoveryNotice);recoveryNotice="";
+  }catch(err){message.textContent=err.message;}
+  finally{cancel.disabled=false;}
+ };
  registration.onsubmit=async e=>{
-  e.preventDefault();const buttons=[...registration.querySelectorAll("button")];if(buttons[0].disabled||!registration.reportValidity())return;
+  e.preventDefault();const buttons=[...registration.querySelectorAll("button")];if(recoveryPending||buttons[0].disabled||!registration.reportValidity())return;
   const values=Object.fromEntries(new FormData(registration));try{registrationInput(values,location.origin);}catch(err){message.textContent=err.message;return;}
   buttons.forEach(b=>b.disabled=true);message.textContent="Solicitando cadastro...";
   try{
    const result=await registerCustomer(supabase.auth,values,location.origin);
    registration.reset();form.elements.email.value=values.email;
    if(result.status==="confirmed"){usuarioAtual=result.user;await validarAcessoDaConta();gate.hidden=true;}
-   else mode(false,"Confira seu e-mail para confirmar o cadastro. Se você já possui uma conta, entre com suas credenciais. Nenhum plano foi contratado.");
+   else mode("login","Confira seu e-mail para confirmar o cadastro. Se você já possui uma conta, entre com suas credenciais. Nenhum plano foi contratado.");
   }catch(err){message.textContent=registrationError(err);}
   finally{registration.elements.password.value="";registration.elements.confirmation.value="";buttons.forEach(b=>b.disabled=false);}
  };
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(button.disabled)return;button.disabled=true;message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":error.message;return;}usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{button.disabled=false;}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -1125,6 +1181,7 @@ function mostrarPortalCliente(){
  abrirPortal(app);
 }
 async function validarAcessoDaConta(){
+ if(recoveryPending)throw new Error("Conclua a recuperação de senha antes de acessar o aplicativo.");
  validatedLegacyAdmin=null;
  perfilAtual=null;const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
  const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
@@ -1172,13 +1229,25 @@ async function validarAcessoDaConta(){
 async function iniciarAutenticado(){
  if(DEMO_MODE){usuarioAtual={id:"local"};document.body.classList.add("bd-demo-mode");if(shell)shell.hidden=false;iniciarInterface();return;}
  const {data:{session},error}=await supabase.auth.getSession();
+ if(recoveryPending){mostrarAcesso("reset");return;}
  if(error||!session){mostrarAcesso();return;}
  usuarioAtual=session.user;
  try{await validarAcessoDaConta();}
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
 }
 inicializarArmazenamento().then(iniciarAutenticado).catch(error=>{console.error("BLAST 360: não foi possível inicializar o armazenamento local.",error);mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Não foi possível preparar o armazenamento deste aparelho: "+error.message;});
-if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){usuarioAtual=null;projetoAtivoId=null;document.body.classList.remove("bd-client-only");mostrarAcesso();}});
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event,session)=>{
+ // Never call another Auth method within this callback (the SDK may hold a lock).
+ if(event==="PASSWORD_RECOVERY"){
+  recoveryActor=session?.user?.id||null;recoveryUpdated=false;markRecoveryPending(true);
+  usuarioAtual=null;perfilAtual=null;validatedLegacyAdmin=null;
+  setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
+ }
+ if(event==="SIGNED_OUT"){
+  usuarioAtual=null;perfilAtual=null;projetoAtivoId=null;markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();
+  document.body.classList.remove("bd-client-only");mostrarAcesso("login",recoveryNotice);
+ }
+});
 
 
 
