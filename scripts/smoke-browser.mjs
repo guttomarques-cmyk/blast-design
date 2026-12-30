@@ -450,9 +450,32 @@ try{
  await panel.getByRole("button",{name:"Engenharia Inteligente",exact:true}).click();
  await panel.locator("#ei-form").waitFor();
  await panel.locator('#ei-form input[name="responsavel"]').fill("Bancada especializada");
+ const geoPanel=panel.locator("details:has(#ei-geotechnical-extras)");
+ if(!await geoPanel.evaluate(el=>el.open))await geoPanel.locator("summary").click();
+ await geoPanel.locator('[name="rqdObservado"]').fill("72");
+ await geoPanel.locator('[data-geo-origin="rqdObservado"]').selectOption("estimado");
+ await geoPanel.getByText("Classe descritiva: Regular · Estimado / observação visual").waitFor();
+ await geoPanel.getByRole("button",{name:"Ajuda: RQD observado",exact:true}).click();
+ await geoPanel.getByAltText("Testemunhos de rocha — USGS Core Research Center.").waitFor();
+ await geoPanel.locator('[data-geo-method]').nth(1).check();
+ await geoPanel.locator('[data-geo-method]').nth(2).check();
+ await geoPanel.locator('[data-geo-confidence]').selectOption("media");
+ for(let i=0;i<2;i++){
+  await geoPanel.locator('[data-geo-add]').click();
+  const family=geoPanel.locator('.ei-geo-family').nth(i);
+  await family.locator('[data-family-name]').fill("F"+(i+1));
+  await family.locator('[data-family-type]').selectOption("Juntas");
+  await family.locator('[data-family-value="mergulhoDescontinuidades"]').fill(i?"70":"0");
+  await family.locator('[data-family-origin="mergulhoDescontinuidades"]').selectOption(i?"estimado":"medido");
+ }
+ const savedGeo=JSON.parse(await panel.locator('[name="geotecniaDetalhes"]').inputValue());
+ assert.equal(savedGeo.families.length,2);assert.equal(savedGeo.families[0].values.mergulhoDescontinuidades,"0");
+ assert.equal(savedGeo.methods.length,2);assert.equal(savedGeo.confidence,"media");
+
  await panel.locator("#ei-draft-save").click();
  await panel.getByText("Rascunho salvo na nuvem.",{exact:false}).waitFor();
  assert.equal(draftFixture.payload.fields.responsavel,"Bancada especializada");
+ assert.deepEqual(JSON.parse(draftFixture.payload.fields.geotecniaDetalhes),savedGeo);
  op.once("dialog",d=>d.accept());await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Engenharia de Fragmentação",exact:true}).click();
  const specializedFrame=op.frameLocator('iframe[title="Engenharia de Fragmentação"]');

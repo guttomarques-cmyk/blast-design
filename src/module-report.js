@@ -1,3 +1,4 @@
+import {geotechnicalReportHtml,GEO_REPORT_KEYS} from "./geotechnical-characterization.js";
 import {VOLUME_MODULE} from "./volumetry.js";
 import {volumeRecordHtml} from "./volumetry-report.js";
 import {PROJECT_FIELDS,projectCompleteness,projectStatus,projectArchived,PROJECT_VERSION} from "./project-profile.js";
@@ -14,7 +15,7 @@ const scalars=v=>typeof v==="string"||typeof v==="number"||typeof v==="boolean";
 const present=v=>scalars(v)&&String(v).trim()!==""&&!/^data:/i.test(String(v));
 const extraLabels={custoTotalApurado:"Custo total apurado (R$)",custoSubtotalInformado:"Subtotal informado (R$)",custoPorToneladaApurado:"Custo por tonelada (R$/t)",custoApuracaoCompleta:"Apuração",custoCategoriasPreenchidas:"Categorias preenchidas",dataAnalise:"Data da análise",custoTotal:"Custo total (R$)",custoPorTonelada:"Custo por tonelada (R$/t)",completude:"Completude (%)",modo:"Modo",nivel:"Nível"};
 const fieldLabel=k=>String(k).replace(/([a-zà-ú0-9])([A-Z])/g,"$1 $2").replace(/[_-]/g," ").replace(/^./,s=>s.toUpperCase());
-const internal=k=>k.startsWith("_")||["fotos","photos","imageData","svg2d","svg3d","versaoComparativo"].includes(k);
+const internal=k=>k.startsWith("_")||["fotos","photos","imageData","svg2d","svg3d","versaoComparativo","geotecniaDetalhes"].includes(k);
 
 export function reportTable(record,fields=[]){
  const labels=new Map(fields.map(([key,label])=>[key,label]));
@@ -81,13 +82,16 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel="",{
  const heading=record?.codigo||record?.nome||record?.bancada||record?.dataAnalise||record?.data||"Registro "+(index+1);
  let details=name==="Engenharia de Fragmentação"?reportFragmentationRecord(record,reportEscape):reportTable(record,fields)+reportPhotos(record?.fotos,name,reportEscape);
  if(name==="Engenharia Inteligente"){
+  const geo=record?.geotecniaDetalhes?geotechnicalReportHtml(record,reportEscape):"";
+  const geotechnicalRecord=geo?Object.fromEntries(Object.entries(record).filter(([key])=>!GEO_REPORT_KEYS.has(key))):record;
+  if(geo)details=reportTable(geotechnicalRecord,fields)+reportPhotos(record?.fotos,name,reportEscape)+geo;
   const e=record?.economiaAuditada;
   if(e?.version===2){
    const c=e.current||{},a=e.alternative||{},fmt=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):"Não calculável";
    const rows=Array.isArray(c.rows)?c.rows:[];
-   const raw=Object.fromEntries(Object.entries(record).filter(([key])=>!/^altCusto|^altOutrosCustos|^custo|^outrosCustos|^producaoCusto$|^premissasCustos$/.test(key)));
+   const raw=Object.fromEntries(Object.entries(geotechnicalRecord).filter(([key])=>!/^altCusto|^altOutrosCustos|^custo|^outrosCustos|^producaoCusto$|^premissasCustos$/.test(key)));
    const links=record.integridadeVinculos?.entries||[],warnings=record.integridadeVinculos?.warnings||[];
-   details=reportTable(raw,fields)+'<h3>Rastreabilidade das fontes</h3>'+ (links.length?'<ul>'+links.map(item=>'<li>'+reportEscape([item.type,item.bench,item.date,item.id].filter(Boolean).join(" · "))+'</li>').join("")+'</ul>':"<p>Nenhuma fonte vinculada.</p>")+
+   details=reportTable(raw,fields)+geo+'<h3>Rastreabilidade das fontes</h3>'+ (links.length?'<ul>'+links.map(item=>'<li>'+reportEscape([item.type,item.bench,item.date,item.id].filter(Boolean).join(" · "))+'</li>').join("")+'</ul>':"<p>Nenhuma fonte vinculada.</p>")+
     '<p>'+reportEscape(warnings.join(" "))+'</p><h3>Apuração econômica documentada</h3><p>Período: '+reportEscape(c.period||"Não informado")+' · Critério: '+reportEscape(c.criterion||"Não informado")+'</p>'+
     '<table class="data-table"><thead><tr><th>Categoria</th><th>Atual</th><th>Alternativa</th></tr></thead><tbody>'+rows.map((row,i)=>'<tr><th>'+reportEscape(row.label)+'</th><td>'+fmt(row.value)+'</td><td>'+fmt(a.rows?.[i]?.value)+'</td></tr>').join("")+
     '<tr><th>Subtotal informado</th><td>'+fmt(c.subtotal)+'</td><td>'+fmt(a.subtotal)+'</td></tr><tr><th>Total apurado</th><td>'+fmt(c.total)+'</td><td>'+fmt(a.total)+'</td></tr><tr><th>Custo por tonelada</th><td>'+fmt(c.perTon)+'</td><td>'+fmt(a.perTon)+'</td></tr></tbody></table>'+
