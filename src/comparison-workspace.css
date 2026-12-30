@@ -44,3 +44,7 @@
  .cmp-table td::before{content:attr(data-label);color:#aeb8bd;font-size:.75rem}
  .cmp-table .cmp-muted{font-size:.88rem}
 }
+
+.cmp-workspace [hidden]{display:none!important}
+.cmp-workspace input[readonly],.cmp-workspace textarea[readonly]{opacity:.85;cursor:default;border-color:rgba(174,184,189,.25)}
+#cmp-saved-notice:not([hidden]){margin-top:16px;padding:12px;border-left:3px solid #c5a35a;background:rgba(197,163,90,.06);border-radius:4px}

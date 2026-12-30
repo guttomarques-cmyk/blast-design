@@ -35,6 +35,9 @@ export function buildComparisonRecord({id,projectId,fields,source=null,previous=
  if(!id||!projectId)throw Error("Selecione um projeto válido.");
  if(previous&&(!isPendingPlan(previous)||previous._id!==id||previous._projectId!==projectId))throw Error("Planejamento indisponível para retomar.");
  const plan=Object.fromEntries(PLAN_FIELDS.map(k=>[k,clean(fields?.[k])]));
+ // A comparison must reference an already-persisted, unchanged planning record.
+ if(source&&!previous)throw Error("Salve o planejamento antes de importar o croqui.");
+ if(source&&PLAN_FIELDS.some(k=>plan[k]!==clean(previous[k])))throw Error("O planejamento mudou. Salve a revisão antes de importar o croqui.");
  const filled=COMPARISON_METRICS.filter(m=>plan[m.planned]!=="");
  if(!filled.length)throw Error("Informe ao menos um valor do planejamento.");
  if(filled.some(m=>!validNumber(plan[m.planned]))||
