@@ -36,5 +36,6 @@ jobs:
         env:
           PGPASSWORD: postgres
           BD_DISPOSABLE_POSTGRES: '1'
+          BD_DISPOSABLE_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 scripts/test-commercial-concurrency.py
 
