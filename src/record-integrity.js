@@ -5,7 +5,7 @@ export const OPERATIONAL_MODULES = Object.freeze([
   "Projeto Visual 2D e 3D", "Configurações",
   "Controle de Qualidade da Perfuração", "Comparativo Planejado × Executado",
   "Pós-Detonação", "Sismografia", "Gestão de Custos",
-  "Documentos", "Engenharia Inteligente", "Engenharia de Fragmentação", "Topografia e Volumetria 3D"
+  "Documentos", "Engenharia Inteligente", "Engenharia de Fragmentação", "Topografia e Volumetria 3D", "Pedidos de Serviço"
 ]);
 
 export function parseRecordList(raw) {

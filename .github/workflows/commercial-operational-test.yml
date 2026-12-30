@@ -5,6 +5,7 @@ on:
       - 'supabase/commercial-operational-records.sql'
       - 'supabase/commercial-team-portal.sql'
       - 'supabase/commercial-specialized.sql'
+      - 'supabase/standalone-service-requests.sql'
       - 'supabase/test-commercial-operational-records.sql'
       - 'supabase/deployments/**'
       - '.github/workflows/commercial-operational-test.yml'

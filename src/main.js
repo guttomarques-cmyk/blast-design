@@ -724,7 +724,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  const modulos=[[REQUEST_MODULE,"▣"],["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div id="project-profile-summary"></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  const counts={};
- for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração"].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
+ for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração",REQUEST_MODULE].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
  app.querySelector("#project-profile-summary").replaceWith(projectOverview(p,{counts,onEdit:()=>abrirModulo("Projetos",true,id)}));
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  const anexos=Array.isArray(p.fotos)?p.fotos:[];
@@ -860,7 +860,8 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  fragmentationFrame=null;
  if(name==="Carregamento")name="Croqui de Perfuração";
  if(name==="Perfuração"){voltar();return;}
- if(name==="Projetos"||name==="Biblioteca de Normas")projetoAtivoId=null;
+ if(name==="Projetos"||name==="Biblioteca de Normas"||name===REQUEST_MODULE)projetoAtivoId=null;
+ if(name===REQUEST_MODULE&&!atualizarHistorico)history.replaceState({modulo:name,projeto:null},"",moduleHash(name));
  if(atualizarHistorico){history.pushState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));} 
   marcarNavegacao(name);
  if(name==="Projetos"){mostrarCarteiraProjetos(editProjectId);return;}
@@ -869,24 +870,15 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
   mountLegalLibrary(host,{onBack:()=>{history.pushState({},"",location.pathname);mostrarPainel();}});window.scrollTo(0,0);return;
  }
  if(name===REQUEST_MODULE){
-  painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
-  const project=ler("Projetos").find(p=>p._id===scope);
-  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Pedidos de Serviço</h1><p>Solicitações administrativas e recursos de apoio por projeto.</p></div><button class="app-btn secondary" id="request-back">← Voltar</button></div><div id="request-host"></div></section>';
+  painel.hidden=true;const owner=usuarioAtual?.id;
+  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Pedidos de Serviço</h1><p>Solicitações anteriores à execução, sem projeto ou croqui obrigatório.</p></div><button class="app-btn secondary" id="request-back">← Painel</button></div><div id="request-host"></div></section>';
   const host=app.querySelector("#request-host");let dirty=false;
-  const check=()=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope)throw Error("Conta ou projeto mudou. Reabra o módulo.");};
-  app.querySelector("#request-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar o pedido?"))voltar();};
-  if(!project){
-   const projects=ler("Projetos");
-   host.innerHTML='<section class="app-panel"><h2>Selecione o projeto</h2><p>Os pedidos ficam vinculados ao projeto escolhido.</p>'+(projects.length?'<label class="app-field"><span>Projeto</span><select id="request-project-selector"><option value="">Selecione...</option>'+projects.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+(projectArchived(p)?" · Arquivado":"")+'</option>').join("")+'</select></label><div class="app-actions"><button class="app-btn" type="button" id="request-open" disabled>Abrir pedidos</button><button class="app-btn secondary" type="button" id="request-projects">Meus Projetos</button></div>':'<p>Nenhum projeto cadastrado. Abra Meus Projetos para começar.</p><button class="app-btn" id="request-projects">Meus Projetos</button>')+'</section>';
-   host.querySelector("#request-projects").onclick=()=>abrirModulo("Projetos");
-   const select=host.querySelector("#request-project-selector"),open=host.querySelector("#request-open");
-   if(select&&open){select.onchange=()=>{open.disabled=!select.value;};open.onclick=()=>{try{check();const selected=ler("Projetos").find(p=>p._id===select.value);if(!selected)throw Error("Projeto indisponível.");projetoAtivoId=selected._id;abrirModulo(REQUEST_MODULE);}catch(error){alert(error.message);}};}
-   window.scrollTo(0,0);return;
-  }
-  const getRecords=()=>{check();return ler(REQUEST_MODULE).filter(r=>r._projectId===scope);};
-  mountServiceRequests({host,project:{id:scope,name:project.nome||"Projeto"},technician:accountTechnician(usuarioAtual,perfilAtual),getRecords,onDirty:v=>{dirty=v;},canWrite:!projectArchived(project),canArchive:false,
-   save:async(record,previous)=>{check();const found=getRecords().find(r=>r._id===record._id);if(previous&&(!found||JSON.stringify(found)!==JSON.stringify(previous)))throw Error("O pedido foi alterado. Reabra o módulo.");if(!previous&&found&&JSON.stringify(found)!==JSON.stringify(record))throw Error("Identificação em uso.");if(record._projectId!==scope)throw Error("Projeto inválido.");const result=await salvarRegistroSupabase(REQUEST_MODULE,record);check();atualizarDashboard();return result;},
-   print:record=>{check();const saved=getRecords().find(r=>r._id===record._id);if(!saved)throw Error("Pedido não encontrado.");openModuleReport({title:"Solicitação de Serviço · "+saved.codigo,project,scopeLabel:project.nome,sections:[{name:REQUEST_MODULE,records:[saved],fields:REQUEST_FIELDS}]});}
+  const check=()=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||projetoAtivoId!==null)throw Error("Conta ou contexto mudou. Reabra o módulo.");};
+  app.querySelector("#request-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar o pedido?")){history.pushState({},"",location.pathname);mostrarPainel();}};
+  const getRecords=()=>{check();return ler(REQUEST_MODULE);};
+  mountServiceRequests({host,technician:accountTechnician(usuarioAtual,perfilAtual),getRecords,onDirty:v=>{dirty=v;},canArchive:false,
+   save:async(record,previous)=>{check();const found=getRecords().find(r=>r._id===record._id);if(previous&&(!found||JSON.stringify(found)!==JSON.stringify(previous)))throw Error("O pedido foi alterado. Reabra o módulo.");if(!previous&&found&&JSON.stringify(found)!==JSON.stringify(record))throw Error("Identificação em uso.");if((record._projectId||null)!==(previous?._projectId||null))throw Error("O vínculo anterior não pode ser alterado.");const result=await salvarRegistroSupabase(REQUEST_MODULE,record);check();atualizarDashboard();return result;},
+   print:record=>{check();const saved=getRecords().find(r=>r._id===record._id);if(!saved)throw Error("Pedido não encontrado.");const oldProject=saved._projectId?ler("Projetos").find(p=>p._id===saved._projectId):null;openModuleReport({title:"Solicitação de Serviço · "+saved.codigo,project:oldProject||null,scopeLabel:saved._projectId?(oldProject?.nome||saved.projeto||"Pedido vinculado anteriormente"):"Solicitação prévia de serviço",responsible:saved.responsavel,sections:[{name:REQUEST_MODULE,records:[saved],fields:REQUEST_FIELDS}]});}
   });window.scrollTo(0,0);return;
  }
  if(name===COMPARISON_MODULE){
