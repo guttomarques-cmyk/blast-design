@@ -1,3 +1,5 @@
+import {mountGeotechnicalPanel,GEOTECHNICAL_EXTRA_MARKUP} from "./geotechnical-characterization-ui.js";
+import {geotechnicalReportHtml,normalizeGeotechnicalDetails,methodsFor,GEO_FIELDS,GEO_STATUS,isNotEvaluated} from "./geotechnical-characterization.js";
 import {isPostInspection,observationValue,postObservationSummary} from "./post-blast-inspection.js";
 import {isQualityInspection,qualityMetrics} from "./quality-inspection.js";
 import {openModuleReport,writePrintableWindow,reportEscape} from "./module-report.js";
@@ -155,7 +157,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      ${select("statusRevisao","Situação da revisão",["Não revisado","Em revisão","Revisado — sem aprovação operacional"])}
      ${field("referenciaRevisao","Referência / observação da revisão")}
     </div><p>O estado “Revisado” é um registro documental e não representa aprovação operacional, assinatura digital ou autorização de execução.</p></details>
-    <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Caracterização geológica e geomecânica</h2></summary><p>Registre observações e resultados de ensaios existentes. Os valores não são estimados pelo sistema e não geram classificação geomecânica automática. Informe método e fonte documental sempre que houver dados.</p><div class="ei-form-grid">
+    <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Caracterização geológica e geomecânica</h2></summary><p>Registre os dados gerais ou as famílias individualmente. Use a ajuda junto de cada campo e identifique a origem de cada observação. As classes automáticas são apenas descritivas; informe métodos, fonte e confiabilidade.</p><div class="ei-form-grid">
      ${select("alteracaoRocha","Grau de alteração",["Sã / pouco alterada","Levemente alterada","Moderadamente alterada","Muito alterada","Decomposta","Não avaliada"])}
      ${select("condicaoAguaGeomecanica","Condição de água observada",["Seca","Úmida","Infiltração","Fluxo localizado","Água acumulada","Não avaliada"])}
      ${select("tipoDescontinuidade","Estruturas / descontinuidades",["Fraturas","Juntas","Falhas","Acamamento","Foliação / xistosidade","Múltiplas famílias","Não mapeadas"])}
@@ -167,10 +169,10 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
      ${field("mergulhoDescontinuidades","Mergulho (°)","number")}
      ${field("direcaoMergulho","Direção do mergulho (°)","number")}
      ${select("preenchimentoDescontinuidades","Preenchimento das descontinuidades",["Sem preenchimento observado","Argiloso","Material granular","Mineralizado","Alterado","Não avaliado"])}
-     ${select("metodoCaracterizacao","Método de caracterização",["Mapeamento geológico de frente","Mapeamento geomecânico","Sondagem / testemunho","Ensaio laboratorial","Relatório técnico de terceiro","Levantamento estrutural","Outro — descrever na fonte"])}
+     ${select("metodoCaracterizacao","Método principal de caracterização",["Mapeamento geológico de frente","Mapeamento geomecânico","Sondagem / testemunho","Ensaio laboratorial","Relatório técnico de terceiro","Levantamento estrutural","Outro — descrever na fonte"])}
      ${field("dataCaracterizacao","Data da caracterização","date")}
      ${area("fonteCaracterizacao","Fonte / identificação do documento","Ex.: relatório, boletim de sondagem, ensaio laboratorial, croqui de mapeamento e responsável pela coleta.")}
-    </div><div id="ei-geomech-preview" class="ei-library-status" aria-live="polite">Sem dados geomecânicos complementares registrados.</div></details>
+    </div>${GEOTECHNICAL_EXTRA_MARKUP}<div id="ei-geomech-preview" class="ei-library-status" aria-live="polite">Sem dados geomecânicos complementares registrados.</div></details>
     <details class="ei-panel ei-collapsible" ${nivel==="avancado"?"open":""}><summary><h2>Fragmentação observada — dados medidos</h2></summary><p>Registre somente resultados obtidos em campo, peneiramento ou análise de imagem. Não são previsões do sistema. Informe os percentis D10, D50 e D80 em milímetros quando houver medição representativa.</p><div class="ei-form-grid">
      ${select("metodoMedicaoFragmentacao","Método de medição",["Peneiramento","Análise de imagem","Relatório granulométrico de terceiro","Estimativa visual — não quantitativa"])}
      ${field("dataMedicaoFragmentacao","Data da medição","date")}
@@ -371,6 +373,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   app.querySelector("#ei-library-items").addEventListener("click",async event=>{const historyButton=event.target.closest("[data-library-history]");if(historyButton){const profile=biblioteca.find(entry=>String(entry.id)===historyButton.dataset.libraryHistory);if(!profile)return;const versions=[...(Array.isArray(profile.revision_history)?profile.revision_history:[]),{revision:Number(profile.revision)||1,name:profile.name,description:profile.description,payload:profile.payload,updated_at:profile.updated_at||profile.created_at,captured_at:"Versão atual"}];const summary=versions.map(version=>"REV. "+version.revision+" · "+(version.captured_at==="Versão atual"?"ATUAL":version.captured_at?new Date(version.captured_at).toLocaleString("pt-BR"):"data não registrada")+"\\n"+(version.name||"Sem nome")+"\\n"+Object.entries(version.payload||{}).map(([key,value])=>key+": "+String(value)).join("\\n")).join("\\n\\n--------------------\\n\\n");alert("Histórico do perfil: "+profile.name+"\\n\\n"+summary);return;}const button=event.target.closest("[data-library-archive]");if(!button)return;const item=biblioteca.find(entry=>String(entry.id)===button.dataset.libraryArchive);if(!item)return;if(!confirm("Arquivar este item? Ele deixará de aparecer nas seleções, mas o histórico de análises já emitidas será preservado."))return;button.disabled=true;try{if(commercial&&typeof arquivarItemBiblioteca!=="function")throw Error("Sem permissão de arquivamento.");if(typeof arquivarItemBiblioteca==="function")await arquivarItemBiblioteca(item);item.is_active=false;item.updated_at=new Date().toISOString();refreshLibrary();libraryStatus.textContent="Item arquivado. Análises antigas não foram alteradas.";}catch(error){button.disabled=false;libraryStatus.textContent="Não foi possível arquivar: "+error.message;}});
   refreshLibrary();
   for(const [name,value] of Object.entries(draftData)){const control=form.elements.namedItem(name);if(control)control.value=value;}
+  mountGeotechnicalPanel(form);
   atualizarCamposVinculados();
   const costArea=app.querySelector("#ei-cost-preview");
   const basisArea=app.querySelector("#ei-cost-basis");
@@ -381,7 +384,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
   const updateGeomechanicalPreview=()=>{
    const values=Object.fromEntries(new FormData(form).entries());
    const result=validateGeomechanicalCharacterization(values);
-   geomechPreview.textContent=!result.hasCharacterization?"Sem dados geomecânicos complementares registrados.":result.valid?"Dados registrados com método e fonte declarados; valores permanecem observacionais.":result.errors.join(" ");
+   geomechPreview.textContent=!result.hasCharacterization?"Sem dados geomecânicos complementares registrados.":result.valid?"Caracterização sem inconsistências de preenchimento detectadas; dados observacionais, sujeitos à conferência técnica.":result.errors.join(" ");
    return result;
   };
   const fragmentationPreview=app.querySelector("#ei-fragmentation-preview");
@@ -413,7 +416,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"ucsObservada",label:"UCS observada",value:data.ucsObservada,requiresUnit:true,unit:"MPa",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
     {key:"espacamentoDescontinuidades",label:"Espaçamento de descontinuidades",value:data.espacamentoDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
     {key:"persistenciaDescontinuidades",label:"Persistência de descontinuidades",value:data.persistenciaDescontinuidades,requiresUnit:true,unit:"m",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
-    {key:"aberturaDescontinuidades",label:"Abertura de descontinuidades",value:data.aberturaDescontinuidades,requiresUnit:true,unit:"mm",validate:value=>Number(value)>0,source:data.fonteCaracterizacao},
+    {key:"aberturaDescontinuidades",label:"Abertura de descontinuidades",value:data.aberturaDescontinuidades,requiresUnit:true,unit:"mm",validate:value=>Number(value)>=0,source:data.fonteCaracterizacao},
     {key:"mergulhoDescontinuidades",label:"Mergulho das descontinuidades",value:data.mergulhoDescontinuidades,requiresUnit:true,unit:"graus",validate:value=>Number(value)>=0&&Number(value)<=90,source:data.fonteCaracterizacao},
     {key:"direcaoMergulho",label:"Direção do mergulho",value:data.direcaoMergulho,requiresUnit:true,unit:"graus",validate:value=>Number(value)>=0&&Number(value)<=360,source:data.fonteCaracterizacao},
     {key:"alteracaoRocha",label:"Grau de alteração",value:data.alteracaoRocha,source:data.fonteCaracterizacao},
@@ -434,6 +437,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     {key:"periodoCustos",label:"Período de apuração",value:economics.current.period,required:costsRequired,source:costSource},
     {key:"criterioCustos",label:"Critério de apuração",value:economics.current.criterion,required:costsRequired,source:costSource}
    );
+   const geoDetails=normalizeGeotechnicalDetails(data.geotecniaDetalhes);
    for(const item of fields){
     const direct=Object.entries(mapasFontes).filter(([type,mapping])=>selected[type]&&Object.hasOwn(mapping,item.key));
     if(direct.length===1){
@@ -444,8 +448,12 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
       item.sourceType="Registro vinculado";item.capturedAt=record.data||record.dataInspecao||record.dataAnalise;item.responsible=record.responsavel;
      }
     }
-    if(item.key==="fonteCaracterizacao"||["rqdObservado","ucsObservada","espacamentoDescontinuidades","persistenciaDescontinuidades","aberturaDescontinuidades","mergulhoDescontinuidades","direcaoMergulho","alteracaoRocha","condicaoAguaGeomecanica","tipoDescontinuidade"].includes(item.key)){
-      item.method=data.metodoCaracterizacao;item.capturedAt=data.dataCaracterizacao;item.sourceType=data.fonteCaracterizacao?"Fonte documental declarada":null;
+    if(Object.hasOwn(GEO_FIELDS,item.key)){
+      const origin=geoDetails.origins[item.key];
+      if(origin==="nao_avaliado"||isNotEvaluated(item.value))item.value="";
+      item.method=methodsFor(data,geoDetails).join("; ");item.capturedAt=data.dataCaracterizacao;
+      item.sourceType=origin?GEO_STATUS[origin]:data.fonteCaracterizacao?"Origem da observação não declarada":null;
+      if(item.key==="metodoCaracterizacao")item.value=item.method;
     }
    }
    const quality=assessDataQuality([{id:"Análise",fields}]);
@@ -546,7 +554,7 @@ export function iniciarEngenharia({app,voltar,registros=[],fontes={},biblioteca:
     ${renderEngineeringAudit(auditAssessment)}
     <h3>Qualidade e rastreabilidade dos dados</h3><p>Estado: <strong>${qualityAssessment.readiness==="insuficiente"?"Dados insuficientes":qualityAssessment.readiness==="revisao_necessaria"?"Revisão necessária":"Pronto para revisão"}</strong>. Campos obrigatórios registrados: ${qualityAssessment.completeRequired}/${qualityAssessment.required}. Pendências bloqueantes: ${qualityAssessment.blockingCount}. A avaliação verifica preenchimento, unidade e origem declarada; não certifica a veracidade das medições.</p>
     <h3>Indicadores descritivos</h3><ul><li>Litologia: ${esc(data.litologia||"Não informada")}</li><li>Condição do maciço: ${esc(data.maciço||"Não informada")}</li><li>Altura informada: ${esc(data.altura||"—")} m</li><li>Diâmetro existente: ${esc(data.diametro||"—")}</li><li>Malha atual declarada: ${esc(data.malhaAtual||"Não informada")}</li><li>Volume geométrico de referência: ${report.volumeGeometrico?number(report.volumeGeometrico)+" m³ (produto das dimensões informadas; não representa volume efetivamente desmontável)":"Não calculável com os dados informados"}</li></ul>
-    <h3>Caracterização geológica e geomecânica observada</h3><p>${geomechanicalValidation.hasCharacterization?"Alteração: "+esc(data.alteracaoRocha||"Não informada")+". Água: "+esc(data.condicaoAguaGeomecanica||"Não informada")+". Estruturas: "+esc(data.tipoDescontinuidade||"Não informadas")+". RQD: "+esc(data.rqdObservado||"—")+"%. UCS: "+esc(data.ucsObservada||"—")+" MPa. Espaçamento: "+esc(data.espacamentoDescontinuidades||"—")+" m. Persistência: "+esc(data.persistenciaDescontinuidades||"—")+" m. Abertura: "+esc(data.aberturaDescontinuidades||"—")+" mm. Mergulho: "+esc(data.mergulhoDescontinuidades||"—")+"°. Direção: "+esc(data.direcaoMergulho||"—")+"°. Preenchimento: "+esc(data.preenchimentoDescontinuidades||"Não informado")+". Método: "+esc(data.metodoCaracterizacao||"Não informado")+". Data: "+esc(data.dataCaracterizacao||"Não informada")+". Fonte: "+esc(data.fonteCaracterizacao||"Não informada")+".":"Nenhuma caracterização geomecânica complementar registrada."} O sistema não calcula RMR, Q, GSI ou outra classificação nesta etapa.</p>
+    ${geotechnicalReportHtml(data,esc)||"<h3>Caracterização geotécnica observada</h3><p>Nenhuma caracterização complementar registrada.</p>"}
     <h3>Fragmentação observada</h3><p>${fragmentationValidation.hasMeasurement?"Método: "+esc(data.metodoMedicaoFragmentacao||"Não informado")+". D10: "+esc(data.d10Observado||"—")+" mm; D50: "+esc(data.d50Observado||"—")+" mm; D80: "+esc(data.d80Observado||"—")+" mm. Finos: "+esc(data.percentualFinosObservado||"—")+"%; matacões: "+esc(data.percentualMatacoesObservado||"—")+"%. Amostras: "+esc(data.amostrasFragmentacao||"Não informado")+". Fonte: "+esc(data.fonteMedicaoFragmentacao||"Não informada")+".":"Nenhuma medição granulométrica quantitativa registrada."}</p>
     <h3>Integração com perfuração e monitoramento sismográfico</h3>
     <p><strong>Perfuração:</strong> ${integracaoDados.perfuracao?"Registro "+esc(integracaoDados.perfuracao.identificacao)+". Equipamento: "+esc(integracaoDados.perfuracao.dados.equipamento||"Não informado")+". Diâmetro: "+esc(integracaoDados.perfuracao.dados.diametro||"—")+". Profundidade registrada: "+esc(integracaoDados.perfuracao.dados.profundidade||"—")+" m. Quantidade: "+esc(integracaoDados.perfuracao.dados.quantidade||"—")+". Validação: "+(integracaoDados.perfuracao.validacao.valid?"sem inconsistências numéricas detectadas":integracaoDados.perfuracao.validacao.errors.map(esc).join("; "))+".":"Nenhum registro de perfuração vinculado."}</p>

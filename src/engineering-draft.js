@@ -11,7 +11,7 @@ export function createEngineeringDraft({level,mode,fields,now=new Date().toISOSt
  if(!LEVELS.has(level)||!MODES.has(mode))throw new Error("Modo de rascunho inválido.");
  const safe={};
  for(const [key,value] of Object.entries(fields||{})){
-  if(excluded.test(key)||!/^[-\wÀ-ÿ]{1,128}$/.test(key)||typeof value!=="string"||value.length>10000||/^data:/i.test(value))continue;
+  if(excluded.test(key)||!/^[-\wÀ-ÿ]{1,128}$/.test(key)||typeof value!=="string"||value.length>(key==="geotecniaDetalhes"?20000:10000)||/^data:/i.test(value))continue;
   if(value.trim())safe[key]=value;
  }
  return {version:1,level,mode,fields:safe,savedAt:now};
