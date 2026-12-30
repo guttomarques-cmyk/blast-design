@@ -14,6 +14,7 @@ create table public.bd_profiles(user_id uuid primary key references auth.users,a
 \ir commercial-team-portal.sql
 \ir commercial-specialized.sql
 \ir service-request-module.sql
+\ir standalone-service-requests.sql
 begin;
 insert into auth.users(id) select md5('online-user-'||i)::uuid from generate_series(1,6) i;
 insert into public.bd_profiles values(md5('online-user-6')::uuid,true,'admin');
@@ -34,6 +35,13 @@ do $$
 declare a uuid:=md5('online-a')::uuid;b uuid:=md5('online-b')::uuid;p uuid:=md5('online-project')::uuid;q uuid:=md5('online-other-project')::uuid;r uuid:=md5('online-record')::uuid;s uuid:=md5('online-record-2')::uuid;j jsonb;
 begin
  perform set_config('request.jwt.claim.sub',md5('online-user-1')::uuid::text,true);
+ j:=public.bd_commercial_service_request(a,'create',r,jsonb_build_object('_id',r,'_projectId',null,'cliente','Cliente fixture'));
+ if j->>'status' is distinct from 'created' or j#>>'{record,revision}' is distinct from '1' then raise exception 'standalone before any project %',j;end if;
+ if public.bd_commercial_service_request(a,'create',r,jsonb_build_object('_id',r,'_projectId',null,'cliente','Cliente fixture'))->>'status' is distinct from 'existing' then raise exception 'standalone idempotence';end if;
+ if public.bd_commercial_service_request(a,'create',s,jsonb_build_object('_id',s,'_projectId',p,'cliente','Cliente fixture'))->>'status' is distinct from 'invalid' then raise exception 'standalone rejects linked payload';end if;
+ if jsonb_array_length(public.bd_commercial_service_request(a,'list')->'records')<>1 or public.bd_commercial_service_request(a,'get',r)->>'status' is distinct from 'ok' then raise exception 'standalone list/get';end if;
+ if public.bd_commercial_service_request(a,'update',r,jsonb_build_object('_id',r,'cliente','Cliente novo'),8)->>'status' is distinct from 'conflict' then raise exception 'standalone stale update';end if;
+ if public.bd_commercial_service_request(a,'update',r,jsonb_build_object('_id',r,'cliente','Cliente novo'),1)->>'status' is distinct from 'updated' then raise exception 'standalone update';end if;
  if public.bd_commercial_project_request(a,'create',p,'Project A')->>'status' is distinct from 'created' then raise exception 'project A fixture';end if;
  if public.bd_commercial_project_request(a,'create',q,'Project A2')->>'status' is distinct from 'created' then raise exception 'project A2 fixture';end if;
  j:=public.bd_commercial_module_request(a,p,'Sismografia','create',r,'{"observacoes":"fixture","fotos":[{"nome":"test.jpg","data":"data:image/jpeg;base64,AA=="}]}');
@@ -54,18 +62,25 @@ begin
 
  if public.bd_commercial_module_request(a,p,'Bancadas','create',r,jsonb_build_object('x',repeat('a',2100000)))->>'status' is distinct from 'invalid' then raise exception 'unbounded body';end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-2')::uuid::text,true);
+ j:=public.bd_commercial_service_request(a,'list');
+ if j->>'canWrite' is distinct from 'false' or j->>'canArchive' is distinct from 'false' or jsonb_array_length(j->'records')<>1 or public.bd_commercial_service_request(a,'update',r,jsonb_build_object('_id',r,'cliente','viewer'),2)->>'status' is distinct from 'denied' then raise exception 'standalone viewer %',j;end if;
  j:=public.bd_commercial_module_request(a,p,'Sismografia','list');
  if j->>'canWrite' is distinct from 'false' or jsonb_array_length(j->'records')<>2 or public.bd_commercial_module_request(a,p,'Sismografia','update',r,'{"bad":1}',2)->>'status' is distinct from 'denied' then raise exception 'viewer %',j;end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-3')::uuid::text,true);
+ if public.bd_commercial_service_request(a,'update',r,jsonb_build_object('_id',r,'cliente','member'),2)->>'status' is distinct from 'updated' or public.bd_commercial_service_request(a,'archive',r,null,3)->>'status' is distinct from 'denied' then raise exception 'standalone member permissions';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','update',r,'{"member":1}',2)->>'status' is distinct from 'updated' or public.bd_commercial_module_request(a,p,'Sismografia','archive',r,null,3)->>'status' is distinct from 'denied' then raise exception 'member permissions';end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-4')::uuid::text,true);
+ if public.bd_commercial_service_request(a,'archive',r,null,3)->>'status' is distinct from 'archived' or public.bd_commercial_service_request(a,'get',r)->>'status' is distinct from 'denied' then raise exception 'standalone manager archive';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','archive',r,null,3)->>'status' is distinct from 'archived' then raise exception 'manager archive';end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-5')::uuid::text,true);
+ if public.bd_commercial_service_request(a,'list')->>'status' is distinct from 'denied' or jsonb_array_length(public.bd_commercial_service_request(b,'list')->'records')<>0 then raise exception 'standalone cross account';end if;
  if public.bd_commercial_project_request(b,'create',p,'Project B')->>'status' is distinct from 'created' then raise exception 'project B fixture';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','list')->>'status' is distinct from 'denied' or public.bd_commercial_module_request(a,p,'Sismografia','update',s,'{"cross":1}',1)->>'status' is distinct from 'denied' then raise exception 'cross account';end if;
  if jsonb_array_length(public.bd_commercial_module_request(b,p,'Sismografia','list')->'records')<>0 then raise exception 'cross tenant UUID';end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-6')::uuid::text,true);
  if public.bd_commercial_module_request(a,p,'Sismografia','list')->>'status' is distinct from 'denied' then raise exception 'legacy bypass';end if;
+ if public.bd_commercial_service_request(a,'list')->>'status' is distinct from 'denied' then raise exception 'standalone legacy bypass';end if;
+ begin perform * from bd_commercial_private.service_requests;raise exception 'direct standalone table exposed';exception when insufficient_privilege then null;end;
  begin perform * from bd_commercial_private.module_records;raise exception 'direct table exposed';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
@@ -75,6 +90,7 @@ reset role;
 set local role authenticated;
 do $$ begin
  perform set_config('request.jwt.claim.sub',md5('online-user-1')::uuid::text,true);
+ if public.bd_commercial_service_request(md5('online-a')::uuid,'list')->>'status' is distinct from 'denied' then raise exception 'standalone lapse data exposure';end if;
  if public.bd_commercial_module_request(md5('online-a')::uuid,md5('online-project')::uuid,'Sismografia','list')->>'status' is distinct from 'denied' then raise exception 'lapse data exposure';end if;
 end $$;
 reset role;
@@ -95,6 +111,7 @@ end $$;
 reset role;
 set local role anon;
 do $$ begin
+ begin perform public.bd_commercial_service_request(md5('online-a')::uuid,'list');raise exception 'anonymous standalone execution';exception when insufficient_privilege then null;end;
  begin perform public.bd_commercial_module_request(md5('online-a')::uuid,md5('online-project')::uuid,'Sismografia','list');raise exception 'anonymous execution';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
@@ -147,6 +164,7 @@ begin
  if public.bd_commercial_team_request('redeem',p_code=>code)->>'status' is distinct from 'denied' then raise exception 'reused invitation';end if;
  j:=public.bd_commercial_my_account_status();
  if j#>>'{memberships,0,role}' is distinct from 'portal' or j#>>'{memberships,0,usage}' is not null then raise exception 'portal classification %',j;end if;
+ if public.bd_commercial_service_request(a,'list')->>'status' is distinct from 'denied' then raise exception 'portal leaked standalone requests';end if;
  if public.bd_commercial_project_request(a,'list')->>'status' is distinct from 'denied' then raise exception 'portal leaked project list';end if;
  if public.bd_commercial_module_request(a,p,'Sismografia','list')->>'status' is distinct from 'denied' then raise exception 'portal leaked technical records';end if;
  if public.bd_commercial_analysis_request(a,p,true)->>'status' is distinct from 'denied' then raise exception 'portal analysis quota';end if;

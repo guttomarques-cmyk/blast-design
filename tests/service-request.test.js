@@ -9,7 +9,7 @@ test("catalogue is administrative only, empty and zero quantities omitted, arbit
  assert.ok(REQUEST_RESOURCES.length>=10);assert.equal(r._projectId,"p1");assert.match(r.codigo,/^PED-/);
  for(const q of ["-1","2.5","NaN","100001"])assert.throws(()=>createServiceRequest({...opts,resources:{epi:q}}),/Quantidade inválida/);
 });
-test("per-project identity and valid date; forwarded status requires documentary reference",()=>{
+test("historical identity and valid date; forwarded status requires provider",()=>{
  assert.throws(()=>createServiceRequest({...opts,fields:{...opts.fields,data:"2026-02-31"}}));
  assert.throws(()=>createServiceRequest({...opts,fields:{...opts.fields,situacao:"Encaminhado"}}));
  const saved=createServiceRequest(opts);
@@ -21,4 +21,15 @@ test("PDF includes only nonzero saved resources, no empty or fabricated rows and
  const r=createServiceRequest({...opts,fields:{...opts.fields,observacoes:"<texto>"},resources:{epi:"2",agua:"0"}});
  const html=serviceRequestHtml(r,esc,"Projeto A");
  assert.match(html,/Projeto A/);assert.match(html,/Kit de EPI/);assert.match(html,/&lt;texto&gt;/);assert.doesNotMatch(html,/Água potável|<texto>/);assert.match(html,/Não constitui pedido de aquisição/);
+});
+
+test("standalone request before any project, date or technical documentation",()=>{
+ const fields={cliente:"Cliente teste",unidade:"Unidade A",responsavel:"Solicitante",situacao:"Rascunho"};
+ const r=createServiceRequest({id:"standalone1",fields,resources:{epi:"2"}});
+ assert.equal(r._projectId,null);assert.ok(!r.projeto);assert.equal(r.data,"");assert.equal(r.cliente,"Cliente teste");
+ assert.throws(()=>createServiceRequest({id:"standalone2",fields:{...fields,cliente:""}}),/cliente/i);
+ const forwarded=createServiceRequest({id:"standalone1",previous:r,fields:{...fields,prestador:"Empresa",situacao:"Encaminhado"}});
+ assert.equal(forwarded._projectId,null);assert.equal(forwarded.referenciaTecnica,"");
+ const html=serviceRequestHtml(r,esc);
+ assert.match(html,/Cliente teste/);assert.match(html,/Unidade A/);assert.match(html,/A definir/);assert.doesNotMatch(html,/Projeto vinculado/);
 });

@@ -282,6 +282,14 @@ try{
      return respond({status:"created",project:projectFixture,operationalAccessGranted:false});
     }
    }
+   if(u.pathname==="/rest/v1/rpc/bd_commercial_service_request"&&req.method()==="POST"){
+    const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,undefined);
+    if(p.p_action==="list")return respond({status:"ok",records:requestFixture?[requestFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
+    if(p.p_action==="get"){assert.equal(p.p_record,requestFixture.id);return respond({status:"ok",record:requestFixture});}
+    if(p.p_action==="create"){assert.equal(projectFixture,null);assert.equal(p.p_payload._projectId,null);assert.equal(p.p_payload.cliente,"Cliente pedido fixture");requestFixture={id:p.p_record,payload:p.p_payload,revision:1,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"created",record:requestFixture});}
+    if(p.p_action==="update"){assert.equal(p.p_revision,1);assert.equal(p.p_payload._projectId,null);requestFixture={...requestFixture,payload:p.p_payload,revision:2};return respond({status:"updated",record:requestFixture});}
+    assert.fail("Unexpected standalone service request action "+p.p_action);
+   }
    if(u.pathname==="/rest/v1/rpc/bd_commercial_module_request"&&req.method()==="POST"){
     const p=req.postDataJSON();assert.equal(p.p_account,accountId);assert.equal(p.p_project,projectFixture.projectId);
     if(p.p_module==="Ficha do Projeto"){
@@ -295,10 +303,8 @@ try{
      }
     }
     if(p.p_module==="Pedidos de Serviço"){
-     if(p.p_action==="list")return respond({status:"ok",records:requestFixture?[requestFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
-     if(p.p_action==="create"){requestFixture={id:p.p_record,payload:p.p_payload,revision:1,createdAt:"2026-01-01T00:00:00Z"};return respond({status:"created",record:requestFixture});}
-     if(p.p_action==="update"){assert.equal(p.p_revision,1);requestFixture={...requestFixture,payload:p.p_payload,revision:2};return respond({status:"updated",record:requestFixture});}
-     assert.fail("Unexpected service request action "+p.p_action);
+     if(p.p_action==="list")return respond({status:"ok",records:[],nextCursor:null,canWrite:true,canArchive:true});
+     assert.fail("Unexpected legacy service request action "+p.p_action);
     }
     if(p.p_module!=="Sismografia"){
      if(p.p_action==="list")return respond({status:"ok",records:p.p_module==="Rascunho de Engenharia"&&draftFixture?[draftFixture]:[],nextCursor:null,canWrite:true,canArchive:true});
@@ -397,13 +403,27 @@ try{
  await panel.locator('[data-document="nr-22"]').waitFor();
  await panel.getByRole("link",{name:"Voltar ao BLAST 360"}).click();
  await panel.getByText("Escolha sua conta comercial").waitFor();
+ await panel.getByRole("button",{name:"Pedidos de Serviço",exact:true}).click();
+ await panel.locator("#sr-form").waitFor();
+ await panel.locator('#sr-form [name="cliente"]').fill("Cliente pedido fixture");
+ await panel.locator('#sr-form [name="responsavel"]').fill("Solicitante fixture");
+ await panel.locator("#sr-epi").fill("2");
+ await panel.locator("#sr-agua").fill("0");
+ await panel.getByRole("button",{name:"Salvar pedido",exact:true}).click();
+ await panel.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
+ assert.deepEqual(requestFixture.payload.recursos,{epi:2});
+ assert.equal(requestFixture.payload._projectId,null);assert.equal(requestFixture.payload.data,"");
+ await panel.getByRole("button",{name:"← Conta",exact:true}).click();
  await panel.getByRole("button",{name:"Acessar projetos"}).click();
  await panel.getByLabel("Nome do projeto").fill("Projeto online fixture");
  await panel.getByRole("button",{name:"Criar projeto",exact:true}).click();
  await panel.getByText("Projeto online fixture",{exact:true}).waitFor();
  await panel.locator("[data-open-requests]").click();
  await panel.locator("#sr-form").waitFor();
- await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.locator("#sr-history").getByText("Cliente pedido fixture",{exact:false}).waitFor();
+ await panel.getByRole("button",{name:"← Conta",exact:true}).click();
+ await panel.getByRole("button",{name:"Acessar projetos"}).click();
+ await panel.locator("[data-open-project]").click();
  await panel.getByRole("button",{name:"Ficha do Projeto",exact:true}).click();
  const sheet=panel.locator("#commercial-project-form");
  await sheet.locator('[name="cliente"]').fill("Cliente ficha online");
@@ -448,14 +468,9 @@ try{
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Pedidos de Serviço",exact:true}).click();
  await panel.locator("#sr-form").waitFor();
- await panel.locator('#sr-form [name="data"]').fill("2026-12-31");
- await panel.locator('#sr-form [name="responsavel"]').fill("Solicitante fixture");
- await panel.locator("#sr-epi").fill("2");
- await panel.locator("#sr-agua").fill("0");
- await panel.getByRole("button",{name:"Salvar pedido",exact:true}).click();
- await panel.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
- assert.deepEqual(requestFixture.payload.recursos,{epi:2});
  await panel.getByRole("button",{name:"Editar",exact:true}).click();
+ await panel.locator('#sr-form [name="data"]').fill("2026-12-31");
+ assert.equal(await panel.locator('#sr-form [name="cliente"]').inputValue(),"Cliente pedido fixture");
  await panel.locator("#sr-epi").fill("3");
  await panel.getByRole("button",{name:"Salvar pedido",exact:true}).click();
  await panel.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
@@ -465,7 +480,9 @@ try{
  assert.equal(await requestPdf.getByText("Água potável para equipe",{exact:true}).count(),0);
  assert.equal(await requestPdf.locator("[data-report-module]").count(),1);
  await requestPdf.close();
- await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
+ await panel.getByRole("button",{name:"← Conta",exact:true}).click();
+ await panel.getByRole("button",{name:"Acessar projetos"}).click();
+ await panel.locator("[data-open-project]").click();
  await panel.getByRole("button",{name:"Relatório técnico final",exact:true}).click();
  await panel.getByLabel("Conclusão e parecer técnico").fill("Conclusão sintética de homologação.");
  const [consolidated]=await Promise.all([op.waitForEvent("popup"),panel.getByRole("button",{name:"Gerar relatório técnico final / PDF"}).click()]);
@@ -561,11 +578,16 @@ try{
  const mobileNav=dp.locator("#bd-mobile-menu");
  assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
  assert.equal(await dp.locator("#open-legal-library").isVisible(),false);
- // Menu shortcut visible to new users and explicit project selection required.
+ // New users can save a standalone request before creating any projects.
  await mobileNav.click();
  await dp.locator('.bd-nav [data-module="Pedidos de Serviço"]').click();
- await dp.locator("#request-projects").waitFor();
- assert.equal(await dp.locator("#sr-form").count(),0);
+ await dp.locator("#sr-form").waitFor();
+ assert.equal(await dp.locator("#request-project-selector").count(),0);
+ await dp.locator('#sr-form [name="cliente"]').fill("Cliente pedido sintético");
+ await dp.locator('#sr-form [name="responsavel"]').fill("Solicitante sintético");
+ await dp.getByRole("button",{name:"Salvar pedido",exact:true}).click();
+ await dp.getByText("Pedido salvo. Confira no histórico para emitir o PDF.",{exact:true}).waitFor();
+ assert(!new URL(dp.url()).hash.includes("projeto="));
  await dp.locator("#request-back").click();
  await dp.locator(".bd-home-shortcuts [data-module=\"Pedidos de Serviço\"]").waitFor();
  // New users must be able to start a volume project without any existing project.
@@ -648,14 +670,13 @@ try{
  await dp.locator("[data-open-requests]").waitFor();
  await mobileNav.click();
  await dp.locator('.bd-nav [data-module="Pedidos de Serviço"]').click();
- await dp.locator("#request-project-selector").selectOption(initialProjectId);
- await dp.locator("#request-open").click();
  await dp.locator("#sr-form").waitFor();
- assert(new URL(dp.url()).hash.includes("projeto="+initialProjectId));
+ assert(!new URL(dp.url()).hash.includes("projeto="));
+ await dp.locator("#sr-history").getByText("Cliente pedido sintético",{exact:false}).waitFor();
  await dp.locator("#request-back").click();
- await dp.locator("#voltar-projetos").click();
+ await dp.locator("#open-projects").click();
  await dp.locator("[data-open-requests]").waitFor();
- console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade; atalho de pedidos mantém projeto explícito.");
+ console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade; pedidos independentes antes da criação de projeto.");
  await dp.locator('#form-registro [name="nome"]').fill("Projeto descartável fixture");
  await dp.locator('#form-registro button[type="submit"]').click();
  const disposable=dp.locator("#registros article").filter({hasText:"Projeto descartável fixture"});
