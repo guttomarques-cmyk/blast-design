@@ -3,6 +3,7 @@ import {createServer} from "node:http";
 import {createReadStream,existsSync,statSync,readFileSync} from "node:fs";
 import {resolve,join,sep,extname} from "node:path";
 import assert from "node:assert/strict";
+import {croquiReportHtml} from "../src/croqui-report.js";
 
 // Exercise the actual static build without credentials, customer data or any
 // connection to backend services. The test uses only a synthetic storage key.
@@ -30,6 +31,31 @@ let browser;
 try{
  const origin="http://127.0.0.1:"+server.address().port;
  browser=await chromium.launch({headless:true});
+ // Print-only fixture: verify the professional report layout and all 415 IDs
+ // with generic records, independent of the user's real project data.
+ const proof=await browser.newPage({viewport:{width:1047,height:718}});
+ const proofRows=Array.from({length:415},(_,i)=>({id:i+1,linha:"L",posicao:i+1,categoria:"normal",status:"Pendente",observacao:i===414?"Nota de teste. ".repeat(20):""}));
+ const proofSvg='<svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg"><rect width="800" height="400" fill="#171c20"/></svg>';
+ await proof.setContent(croquiReportHtml({campos:{unidade:"Unidade exemplo",bancada:"Bancada exemplo",frente:"Frente exemplo",codigo:"DOC-FIXTURE",data:"2026-12-30",responsavel:"Responsável exemplo",conferente:"Conferente exemplo",material:"Material exemplo",observacoes:"Observação sintética para validar a quebra de página."},furos:proofRows,categorias:{normal:{nome:"Normal",cor:"#f2c400"},conferido:{nome:"Conferido",cor:"#22c55e"},pendente:{nome:"Pendente",cor:"#f97316"},especial:{nome:"Atenção",cor:"#ef4444"}},produtos:Array.from({length:4},(_,i)=>({nome:"Produto de teste "+(i+1),quantidade:i+1,unidade:"un."})),svg2d:proofSvg,svg3d:proofSvg,title:"Relatório de validação"}));
+ await proof.emulateMedia({media:"print"});
+ assert.equal(await proof.locator("[data-report-hole]").count(),415);
+ assert.equal(await proof.locator("[data-products-table] tbody tr").count(),4);
+ assert.equal(await proof.locator("[data-report-page=overview] .report-card").count(),13);
+ assert.equal(await proof.locator("[data-observation-hole=\"415\"]").count(),1);
+ const dimensions=await proof.locator("[data-report-page=overview], [data-report-page=technical]").evaluateAll(els=>els.map(e=>({page:e.dataset.reportPage,height:e.getBoundingClientRect().height,overflow:e.scrollWidth>e.clientWidth+2})));
+ console.log("Croqui print proof dimensions:",JSON.stringify(dimensions));
+ assert(dimensions.every(d=>!d.overflow),"report cards and tables fit page width");
+ assert(dimensions[0].height<=718,"overview fits one A4 landscape body");
+ assert(dimensions[1].height<=718,"technical cards, four product rows and signatures fit one A4 landscape body");
+ // Validate generated PDF without hard-coded data or a screenshot-only check.
+ const proofPdf=await proof.pdf({preferCSSPageSize:true,printBackground:true});
+ assert.equal(proofPdf.subarray(0,5).toString(),"%PDF-");
+ assert(proofPdf.length>10000);
+ const proofPages=(proofPdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
+ console.log("Croqui print proof pages:",proofPages);
+ assert(proofPages>3&&proofPages<24,"pagination must avoid the prior fixed-break overflow");
+ await proof.close();
+
  const context=await browser.newContext({serviceWorkers:"allow"});
  await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  await context.addInitScript(()=>{
@@ -800,6 +826,11 @@ try{
  await dp.setViewportSize({width:412,height:915});
  const [croquiPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator("#imprimir").click()]);
  await croquiPDF.getByRole("heading",{name:"CROQUI DE PERFURAÇÃO",exact:true}).waitFor();
+ assert.equal(await croquiPDF.locator("[data-report-page=overview] .report-card").count(),13);
+ assert.equal(await croquiPDF.locator("[data-report-page=technical]").count(),1);
+ assert.equal(await croquiPDF.locator("[data-report-hole]").count(),Number(await dp.locator("#total-furos").innerText()));
+ assert.equal(await croquiPDF.locator(".summary").count(),0);
+
  assert.equal(await croquiPDF.locator(".module-data").count(),0);
  assert.equal(await croquiPDF.getByText("BANC-OFICIAL",{exact:false}).count(),0);
  await croquiPDF.close();
