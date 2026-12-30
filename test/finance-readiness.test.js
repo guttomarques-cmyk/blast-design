@@ -42,3 +42,53 @@ test("rejected provider and redirects fail closed without leaking response",asyn
   assert.ok(res.status>=400);const raw=await res.text();assert.equal(JSON.parse(raw).connected,false);assert.ok(!raw.includes("secret-response"));
  }
 });
+
+const checkoutKey="$aact_prod_CHECKOUT_FIXTURE_NOT_A_REAL_KEY";
+function checkoutProbeMock({code=200,role="admin"}={}){
+ const calls=[];
+ const fetchImpl=async(url,opts)=>{
+  calls.push({url:String(url),opts});
+  if(String(url).includes("/auth/v1/user"))return json({id:"test-user"});
+  if(String(url).includes("/rest/v1/bd_profiles"))return json([{role,active:true}]);
+  if(String(url).includes("/subscriptions?"))return json({object:"list",data:[]});
+  if(String(url).includes("/payments?"))return json({object:"list",data:[{private:"hidden-payment-fixture"}]},code);
+  throw Error("unexpected_endpoint");
+ };return {calls,fetchImpl};
+}
+test("separate checkout credential is checked only with fixed authenticated GET, never a sale",async()=>{
+ const m=checkoutProbeMock();
+ const res=await checkProductionFinance({request:req(),env:{BD_ASAAS_PRODUCTION_READ_KEY:testKey,BD_ASAAS_PRODUCTION_CHECKOUT_KEY:checkoutKey},fetchImpl:m.fetchImpl});
+ assert.equal(res.status,200);
+ const raw=await res.text(),body=JSON.parse(raw);
+ assert.equal(body.checkoutCredentialStatus,"authenticated");
+ assert.equal(body.checkoutEnabled,false);
+ assert.match(body.message,/escrita e a venda ainda não foram homologadas/);
+ assert.equal(m.calls.length,4);
+ assert.equal(m.calls[3].url,"https://api.asaas.com/v3/payments?limit=1&offset=0");
+ assert.equal(m.calls[3].opts.method,"GET");
+ assert.equal(m.calls[3].opts.headers.access_token,checkoutKey);
+ assert.ok(!raw.includes(checkoutKey));assert.ok(!raw.includes("hidden-payment-fixture"));
+});
+test("missing, repeated or sandbox checkout credential cannot be used",async()=>{
+ for(const [key,status] of [[undefined,"missing"],[testKey,"invalid"],["$aact_hmlg_TEST","invalid"]]){
+  const m=checkoutProbeMock();
+  const res=await checkProductionFinance({request:req(),env:{BD_ASAAS_PRODUCTION_READ_KEY:testKey,BD_ASAAS_PRODUCTION_CHECKOUT_KEY:key},fetchImpl:m.fetchImpl});
+  assert.equal((await res.json()).checkoutCredentialStatus,status);
+  assert.equal(m.calls.length,3);
+ }
+});
+test("rejected checkout key does not invalidate the read connection or expose provider data",async()=>{
+ const m=checkoutProbeMock({code:403});
+ const res=await checkProductionFinance({request:req(),env:{BD_ASAAS_PRODUCTION_READ_KEY:testKey,BD_ASAAS_PRODUCTION_CHECKOUT_KEY:checkoutKey},fetchImpl:m.fetchImpl});
+ const raw=await res.text(),body=JSON.parse(raw);
+ assert.equal(body.connected,true);
+ assert.equal(body.checkoutCredentialStatus,"rejected");
+ assert.equal(body.checkoutEnabled,false);
+ assert.ok(!raw.includes("hidden-payment-fixture"));
+});
+test("non-admin never probes the checkout credential",async()=>{
+ const m=checkoutProbeMock({role:"client"});
+ const res=await checkProductionFinance({request:req(),env:{BD_ASAAS_PRODUCTION_READ_KEY:testKey,BD_ASAAS_PRODUCTION_CHECKOUT_KEY:checkoutKey},fetchImpl:m.fetchImpl});
+ assert.equal(res.status,403);
+ assert.equal(m.calls.length,2);
+});
