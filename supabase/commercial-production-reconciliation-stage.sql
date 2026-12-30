@@ -138,7 +138,7 @@ grant execute on function bd_commercial_private.claim_billing_events(integer),bd
 -- only to suppress a stale payment link, never to confirm access or release
 -- an uncertain order. Billing orders remain inaccessible to client roles.
 create function bd_commercial_private.current_billing_order(p_owner uuid)
-returns jsonb language sql stable security definer set search_path='' as $
+returns jsonb language sql stable security definer set search_path='' as $resume$
  select jsonb_build_object('id',o.id,'ownerId',o.owner_id,'planId',o.plan_id,
  'period',o.period,'amountCents',o.amount_cents,'termsVersion',o.terms_version,
  'createdAt',o.created_at,'state',o.state,'checkoutId',o.checkout_id,
@@ -147,11 +147,11 @@ returns jsonb language sql stable security definer set search_path='' as $
  'bound',exists(select 1 from bd_commercial_private.billing_bindings b where b.order_id=o.id))
  from bd_commercial_private.billing_orders o
  where o.owner_id=p_owner and o.state in ('creating','ready','unknown');
-$;
+$resume$;
 create function public.bd_billing_current_order(p_owner uuid)
-returns jsonb language sql stable security invoker set search_path='' as $
+returns jsonb language sql stable security invoker set search_path='' as $resume$
  select bd_commercial_private.current_billing_order(p_owner)
-$;
+$resume$;
 revoke all on function bd_commercial_private.current_billing_order(uuid),public.bd_billing_current_order(uuid) from public,anon,authenticated,service_role;
 grant execute on function bd_commercial_private.current_billing_order(uuid),public.bd_billing_current_order(uuid) to service_role;
 
