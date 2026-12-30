@@ -15,14 +15,14 @@ const server=createServer((req,res)=>{
    res.setHeader("Content-Type","text/javascript");res.setHeader("Cache-Control","no-store");
    res.end(readFileSync(join(root,"sw.js"),"utf8").replace(/const CACHE_NAME = "([^"]+)";/,'const CACHE_NAME = "$1-test-'+workerRevision+'";'));return;
   }
-  if(pathname==="/biblioteca.html"||pathname==="/planos.html"){res.writeHead(302,{Location:pathname.slice(0,-5)});res.end();return;}
-  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname==="/biblioteca"?"biblioteca.html":pathname);
+  if(pathname==="/biblioteca.html"||pathname==="/planos.html"||pathname==="/fragmentacao.html"){res.writeHead(302,{Location:pathname.slice(0,-5)});res.end();return;}
+  const file=join(root,pathname==="/"?"index.html":pathname==="/planos"?"planos.html":pathname==="/biblioteca"?"biblioteca.html":pathname==="/fragmentacao"?"fragmentacao.html":pathname);
   if(!file.startsWith(root+sep)||!existsSync(file)||!statSync(file).isFile()){
     res.writeHead(404);res.end("not found");return;
   }
   res.setHeader("Content-Type",types[extname(file)]||"application/octet-stream");
   // Simula um host que protege a página estática contra navegação em iframe.
-  if(pathname==="/fragmentacao.html")res.setHeader("X-Frame-Options","DENY");
+  if(pathname==="/fragmentacao")res.setHeader("X-Frame-Options","DENY");
   createReadStream(file).pipe(res);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -50,6 +50,7 @@ try{
  });
  assert(inventory.some(p=>p.startsWith("/assets/")&&p.endsWith(".js")));
  assert(inventory.includes("/fragmentacao.html"));
+ assert(inventory.includes("/fragmentacao"));
  assert(inventory.includes("/fragmentacao-embed.js"));
  assert(inventory.includes("/biblioteca.html"));
  assert(inventory.includes("/biblioteca"));
@@ -66,6 +67,8 @@ try{
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST 360/i);
  await page.goto(origin+"/fragmentacao.html",{waitUntil:"load"});
+ assert.match(await page.title(),/Fragmenta/i);
+ await page.goto(origin+"/fragmentacao",{waitUntil:"load"});
  assert.match(await page.title(),/Fragmenta/i);
  const api=await page.evaluate(async()=>{try{return (await fetch("/api/private")).status;}catch{return "offline";}});
  assert.equal(api,"offline");
