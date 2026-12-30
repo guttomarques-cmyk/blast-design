@@ -5,7 +5,7 @@ import vm from "node:vm";
 import {planLegacyMigration} from "../src/storage.js";
 
 const source = readFileSync(new URL("../public/sw.js",import.meta.url),"utf8");
-function setup(windows=[{id:"a"}],workerSource=source) {
+function setup(windows=[{id:"a"}],workerSource=source,network=async()=>{throw new Error("offline");}) {
   const handlers = {}, deleted = [], puts = [], messages=[];let skipped=0;
   const entries = new Map();
   const cache = {addAll:async paths=>{for(const path of paths)entries.set(path,new Response("cached"));},
@@ -13,7 +13,7 @@ function setup(windows=[{id:"a"}],workerSource=source) {
     put:async (request,response)=>{puts.push(request.url);entries.set(new URL(request.url).pathname,response);}};
   const self={location:{origin:"https://example.test"},addEventListener:(name,listener)=>{handlers[name]=listener;},clients:{claim:async()=>{},matchAll:async()=>windows},skipWaiting:async()=>{skipped++;}};
   const caches={open:async()=>cache,keys:async()=>["blast-design-pwa-v3","other-app","blast-design-pwa-dev"],delete:async key=>deleted.push(key)};
-  vm.runInNewContext(workerSource,{self,caches,URL,Response,fetch:async()=>{throw new Error("offline");}});
+  vm.runInNewContext(workerSource,{self,caches,URL,Response,fetch:network});
   const lifecycle=async event=>{let pending;handlers[event]({waitUntil:p=>{pending=p;}});await pending;};
   function request(path,{method="GET",headers={},mode="navigate"}={}) {
     let result; handlers.fetch({request:{url:new URL(path,self.location.origin).href,method,headers:new Headers(headers),mode},respondWith:p=>{result=p;}});
@@ -62,4 +62,45 @@ test("rota pública canônica e link legado funcionam offline sem capturar APIs"
  assert.equal(await (await sw.request("/fragmentacao.html")).text(),"cached");
  assert.equal(sw.request("/fragmentacao?token=example"),undefined);
  assert.equal(sw.request("/api/fragmentacao/health"),undefined);
+});
+
+test("Android installation metadata uses exactly BLAST 360 and preserves its identity",()=>{
+  const raw=readFileSync(new URL("../public/manifest.webmanifest",import.meta.url),"utf8");
+  assert.equal(raw,readFileSync(new URL("../manifest.webmanifest",import.meta.url),"utf8"));
+  const manifest=JSON.parse(raw);
+  assert.equal(manifest.name,"BLAST 360");
+  assert.equal(manifest.short_name,"BLAST 360");
+  assert.equal(manifest.id,"/");
+  assert.equal(manifest.start_url,"/");
+  assert.equal(manifest.scope,"/");
+  assert.equal(manifest.display,"standalone");
+  const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+  assert.match(html,/<meta name="application-name" content="BLAST 360">/);
+  assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest">/);
+  const headers=readFileSync(new URL("../public/_headers",import.meta.url),"utf8");
+  assert.match(headers,/\/manifest\.webmanifest\n[^]*?Cache-Control: no-cache, must-revalidate/);
+});
+test("manifest revalidates over the network even with a cached copy and falls back offline",async()=>{
+  const calls=[];let online=true;
+  const sw=setup(undefined,source,async(request,options)=>{
+    calls.push({url:request.url,cache:options?.cache});
+    if(!online)throw new Error("offline");
+    return new Response(JSON.stringify({name:"BLAST 360"}),{headers:{"Cache-Control":"no-cache, must-revalidate"}});
+  });
+  await sw.lifecycle("install");
+  assert.equal(await (await sw.request("/")).text(),"cached");
+  assert.equal(calls.length,0);
+  assert.equal((await (await sw.request("/manifest.webmanifest")).json()).name,"BLAST 360");
+  assert.deepEqual(calls,[{url:"https://example.test/manifest.webmanifest",cache:"no-store"}]);
+  assert.deepEqual(sw.puts,["https://example.test/manifest.webmanifest"]);
+  online=false;
+  assert.equal((await (await sw.request("/manifest.webmanifest")).json()).name,"BLAST 360");
+  assert.equal(sw.request("/manifest.webmanifest?token=example"),undefined);
+  assert.equal(sw.request("/manifest.webmanifest",{headers:{Authorization:"test"}}),undefined);
+});
+test("private or no-store manifest responses never overwrite the public offline copy",async()=>{
+  const sw=setup(undefined,source,async()=>new Response("private",{headers:{"Cache-Control":"private, no-store"}}));
+  await sw.lifecycle("install");
+  assert.equal(await (await sw.request("/manifest.webmanifest")).text(),"private");
+  assert.deepEqual(sw.puts,[]);
 });
