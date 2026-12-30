@@ -699,7 +699,7 @@ function mostrarCarteiraProjetos(editId=null){
   }catch(error){if(status.isConnected)showStatus(error.message||"Não foi possível excluir o projeto.");}
   finally{archiveBusy=false;}
  };
- listUi=mountProjectList({host:listHost,remove,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
+ listUi=mountProjectList({host:listHost,remove,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},openRequests:p=>{if(guard()){projetoAtivoId=p._id;abrirModulo(REQUEST_MODULE);}},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
   if(!guard()||!confirm(archived?"Arquivar esta ficha na carteira? Todos os registros e documentos serão preservados.":"Reativar esta ficha na carteira?"))return;
   archiveBusy=true;try{authorize();const current=projects().find(x=>x._id===p._id);if(!current||JSON.stringify(current)!==JSON.stringify(p))throw Error("A ficha mudou. Atualize a carteira.");
    await salvarRegistroSupabase("Projetos",archiveProject(current,archived));authorize();renderForm();listUi.refresh();atualizarDashboard();status.textContent=archived?"Projeto arquivado na carteira. Os registros permanecem disponíveis.":"Ficha reativada.";
@@ -721,7 +721,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],[REQUEST_MODULE,"▣"],["Relatórios","▥"]];
+ const modulos=[[REQUEST_MODULE,"▣"],["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div id="project-profile-summary"></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  const counts={};
  for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração"].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
@@ -875,7 +875,14 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
   const host=app.querySelector("#request-host");let dirty=false;
   const check=()=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope)throw Error("Conta ou projeto mudou. Reabra o módulo.");};
   app.querySelector("#request-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar o pedido?"))voltar();};
-  if(!project){host.innerHTML='<p>Abra um projeto na carteira antes de cadastrar o pedido.</p><button class="app-btn" id="request-projects">Meus Projetos</button>';host.querySelector("#request-projects").onclick=()=>abrirModulo("Projetos");return;}
+  if(!project){
+   const projects=ler("Projetos");
+   host.innerHTML='<section class="app-panel"><h2>Selecione o projeto</h2><p>Os pedidos ficam vinculados ao projeto escolhido.</p>'+(projects.length?'<label class="app-field"><span>Projeto</span><select id="request-project-selector"><option value="">Selecione...</option>'+projects.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+(projectArchived(p)?" · Arquivado":"")+'</option>').join("")+'</select></label><div class="app-actions"><button class="app-btn" type="button" id="request-open" disabled>Abrir pedidos</button><button class="app-btn secondary" type="button" id="request-projects">Meus Projetos</button></div>':'<p>Nenhum projeto cadastrado. Abra Meus Projetos para começar.</p><button class="app-btn" id="request-projects">Meus Projetos</button>')+'</section>';
+   host.querySelector("#request-projects").onclick=()=>abrirModulo("Projetos");
+   const select=host.querySelector("#request-project-selector"),open=host.querySelector("#request-open");
+   if(select&&open){select.onchange=()=>{open.disabled=!select.value;};open.onclick=()=>{try{check();const selected=ler("Projetos").find(p=>p._id===select.value);if(!selected)throw Error("Projeto indisponível.");projetoAtivoId=selected._id;abrirModulo(REQUEST_MODULE);}catch(error){alert(error.message);}};}
+   window.scrollTo(0,0);return;
+  }
   const getRecords=()=>{check();return ler(REQUEST_MODULE).filter(r=>r._projectId===scope);};
   mountServiceRequests({host,project:{id:scope,name:project.nome||"Projeto"},technician:accountTechnician(usuarioAtual,perfilAtual),getRecords,onDirty:v=>{dirty=v;},canWrite:!projectArchived(project),canArchive:false,
    save:async(record,previous)=>{check();const found=getRecords().find(r=>r._id===record._id);if(previous&&(!found||JSON.stringify(found)!==JSON.stringify(previous)))throw Error("O pedido foi alterado. Reabra o módulo.");if(!previous&&found&&JSON.stringify(found)!==JSON.stringify(record))throw Error("Identificação em uso.");if(record._projectId!==scope)throw Error("Projeto inválido.");const result=await salvarRegistroSupabase(REQUEST_MODULE,record);check();atualizarDashboard();return result;},
