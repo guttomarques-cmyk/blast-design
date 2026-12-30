@@ -3,3 +3,10 @@
   Referrer-Policy: no-referrer
   X-Frame-Options: SAMEORIGIN
   Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: no-cache, must-revalidate
+
+/sw.js
+  Cache-Control: no-cache, must-revalidate

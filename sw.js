@@ -38,6 +38,22 @@ self.addEventListener("fetch", event => {
   const cacheKey = staticPath === url.pathname ? request : staticPath;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    // Installed apps must be able to discover current public installation metadata.
+    // Keep the pre-cached manifest as a fallback for offline launches only.
+    if (staticPath === "/manifest.webmanifest") {
+      try {
+        const response = await fetch(request, {cache:"no-store"});
+        if (response.ok && response.type !== "opaque" && !response.redirected &&
+            !/\b(?:private|no-store)\b/i.test(response.headers.get("Cache-Control") || "")) {
+          try { await cache.put(cacheKey, response.clone()); } catch {}
+        }
+        return response;
+      } catch (error) {
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+        throw error;
+      }
+    }
     // Fingerprinted build assets are immutable and remain consistent with the
     // active service worker's app shell. The next build installs separately.
     const cached = await cache.match(cacheKey);
