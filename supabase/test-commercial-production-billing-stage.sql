@@ -19,6 +19,7 @@ set local role service_role;
 do $$ declare a uuid:=md5('order-owner')::uuid;b uuid:=md5('other-owner')::uuid;x uuid:=md5('order-a')::uuid;y uuid:=md5('order-b')::uuid;c uuid:=md5('checkout')::uuid;
 begin
  if public.bd_billing_reserve_order(x,a,'profissional','annual','fixture-v1')<>'reserved' then raise exception 'first reservation';end if;
+ if public.bd_billing_current_order(a)->>'id' is distinct from x::text or public.bd_billing_current_order(b) is not null then raise exception 'owner scoped current lookup';end if;
  if public.bd_billing_reserve_order(x,a,'profissional','annual','fixture-v1')<>'existing' then raise exception 'idempotent reservation';end if;
  if public.bd_billing_reserve_order(x,b,'profissional','annual','fixture-v1')<>'conflict' then raise exception 'foreign reservation';end if;
  if public.bd_billing_reserve_order(y,a,'profissional','monthly','fixture-v1')<>'open_order' then raise exception 'duplicate open order';end if;
@@ -32,6 +33,7 @@ begin
  if public.bd_billing_receive_event('evt_test','payment','pay_fixture','PAYMENT_RECEIVED')<>'received' then raise exception 'event receipt';end if;
  if public.bd_billing_receive_event('evt_test','payment','pay_fixture','PAYMENT_RECEIVED')<>'duplicate' then raise exception 'event duplicate';end if;
  if public.bd_billing_receive_event('evt_test','payment','pay_other','PAYMENT_RECEIVED')<>'conflict' then raise exception 'event conflict';end if;
+ if public.bd_billing_current_order(a)->>'terminalEvent' is distinct from 'false' then raise exception 'unexpected terminal event';end if;
  if public.bd_billing_receive_event('evt_bad','subscription','pay_fixture','PAYMENT_RECEIVED')<>'invalid' then raise exception 'event shape';end if;
  begin perform * from bd_commercial_private.billing_orders;raise exception 'direct service table exposed';exception when insufficient_privilege then null;end;
 end $$;
@@ -39,6 +41,7 @@ reset role;
 set local role authenticated;
 do $$ begin
  begin perform public.bd_billing_reserve_order(md5('fake')::uuid,md5('order-owner')::uuid,'profissional','monthly','fixture-v1');raise exception 'authenticated reserve exposed';exception when insufficient_privilege then null;end;
+ begin perform public.bd_billing_current_order(md5('order-owner')::uuid);raise exception 'authenticated resume exposed';exception when insufficient_privilege then null;end;
  begin perform public.bd_billing_receive_event('evt_fake','payment','pay_fixture','PAYMENT_RECEIVED');raise exception 'authenticated event exposed';exception when insufficient_privilege then null;end;
  begin perform * from bd_commercial_private.billing_event_inbox;raise exception 'authenticated inbox exposed';exception when insufficient_privilege then null;end;
 end $$;
@@ -66,6 +69,7 @@ begin
  if public.bd_billing_apply_snapshot('evt_candidate',l,o,c,'sub_fixture','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '3 seconds',false)<>'recorded' then raise exception 'candidate not recorded';end if;
  if public.bd_billing_lookup_order(null,'sub_fixture')->>'id' is distinct from o::text then raise exception 'binding lookup';end if;
  if exists(select 1 from public.bd_commercial_accounts) then raise exception 'dry-run granted access';end if;
+ if public.bd_billing_current_order(a)->>'bound' is distinct from 'true' then raise exception 'bound order resume not blocked';end if;
  if public.bd_billing_receive_event('evt_renewal','subscription','sub_fixture','SUBSCRIPTION_UPDATED')<>'received' then raise exception 'renewal receipt';end if;
  select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_renewal'; l:=(j->>'leaseId')::uuid;
  if public.bd_billing_apply_snapshot('evt_renewal',l,o,c,'sub_other','cus_fixture','pay_candidate','verified_candidate',cov,now()-interval '2 seconds',true)<>'binding_conflict' then raise exception 'subscription substitution';end if;
@@ -75,6 +79,8 @@ begin
  select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_cancel'; l:=(j->>'leaseId')::uuid;
  if public.bd_billing_apply_snapshot('evt_cancel',l,o,c,'sub_fixture','cus_fixture','pay_candidate','canceled',null,now()-interval '1 second',true)<>'applied' then raise exception 'cancel apply';end if;
  if not exists(select 1 from public.bd_commercial_accounts where id=o and billing_status='canceled' and coverage_until is null) then raise exception 'cancel not revoked';end if;
+ if public.bd_billing_receive_event('evt_terminal','checkout',upper(c::text),'CHECKOUT_CANCELED')<>'received' then raise exception 'terminal receipt';end if;
+ if public.bd_billing_current_order(a)->>'terminalEvent' is distinct from 'true' then raise exception 'terminal order resume not blocked';end if;
 end $$;
 reset role;
 set local role authenticated;

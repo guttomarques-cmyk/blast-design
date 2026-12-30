@@ -27,3 +27,14 @@ export async function requestHostedCheckout({intent,token,fetchImpl=fetch}){
  const data=await r.json();if(!r.ok||data.status!=='ready'||data.accessGranted!==false||!validHostedCheckout(data.checkoutUrl))throw Error(data.status==='open_order'||data.status==='order_in_review'?'open_order':'unavailable');
  return data.checkoutUrl;
 }
+
+export async function currentContractOrder({token,fetchImpl=fetch}){
+ if(!token)throw Error('unavailable');
+ const r=await fetchImpl(API+'?order=active',{method:'GET',redirect:'error',cache:'no-store',credentials:'same-origin',headers:{authorization:'Bearer '+token}});
+ const a=await r.json();
+ if(!r.ok||a.accessGranted!==false)throw Error('unavailable');
+ if(a.status==='none')return {status:'none'};
+ if(!['ready','order_in_review'].includes(a.status)||quotePlan(a.planId,a.period).totalCents!==a.amountCents)throw Error('unavailable');
+ if(a.status==='ready'&&!validHostedCheckout(a.checkoutUrl))throw Error('unavailable');
+ return {status:a.status,planId:a.planId,period:a.period,amountCents:a.amountCents,...(a.status==='ready'?{checkoutUrl:a.checkoutUrl}:{})};
+}

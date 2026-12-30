@@ -19,3 +19,6 @@ A conexão real de leitura do Asaas foi confirmada na versão oficial em 29/12/2
 5. Homologar ponta a ponta no Sandbox e verificar migrações/segredos e gates na prévia, sem cobrança real de teste. Só então aprovar o lançamento real e abrir vendas.
 
 Documentação do Asaas: https://docs.asaas.com/docs/checkout-com-assinatura-recorrente ; https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook ; https://docs.asaas.com/reference/listar-cobrancas-de-uma-assinatura .
+
+### Recuperação de pedido em outro navegador
+A interface consulta o pedido aberto do titular autenticado por RPC exclusiva do serviço, sem POST ao Asaas. Um checkout persistido e ainda dentro do prazo local pode ser retomado explicitamente, desde que os termos permaneçam iguais e não existam eventos terminais ou vínculo financeiro. Uma resposta perdida antes de armazenar o ID, uma expiração, um evento terminal ou um vínculo existente permanece em análise; não liberar nova cobrança automaticamente. O resultado não concede acesso. A API continua desativada por código e exige homologação real do contrato e webhooks no Sandbox. A documentação oficial de eventos não demonstra um método de recuperação inequívoco do ID perdido pela referência externa, portanto não inferir nem simular essa recuperação.

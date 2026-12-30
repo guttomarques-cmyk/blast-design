@@ -132,4 +132,27 @@ create function public.bd_billing_finish_event(p_event text,p_lease uuid,p_dispo
 create function public.bd_billing_apply_snapshot(p_event text,p_lease uuid,p_order uuid,p_checkout uuid,p_subscription text,p_customer text,p_payment text,p_state text,p_coverage date,p_checked timestamptz,p_activate boolean) returns text language sql security invoker set search_path='' as $$select bd_commercial_private.apply_billing_snapshot(p_event,p_lease,p_order,p_checkout,p_subscription,p_customer,p_payment,p_state,p_coverage,p_checked,p_activate)$$;
 revoke all on function bd_commercial_private.claim_billing_events(integer),bd_commercial_private.lookup_billing_order(uuid,text),bd_commercial_private.finish_billing_event(text,uuid,text),bd_commercial_private.apply_billing_snapshot(text,uuid,uuid,uuid,text,text,text,text,date,timestamptz,boolean),public.bd_billing_claim_events(integer),public.bd_billing_lookup_order(uuid,text),public.bd_billing_finish_event(text,uuid,text),public.bd_billing_apply_snapshot(text,uuid,uuid,uuid,text,text,text,text,date,timestamptz,boolean) from public,anon,authenticated,service_role;
 grant execute on function bd_commercial_private.claim_billing_events(integer),bd_commercial_private.lookup_billing_order(uuid,text),bd_commercial_private.finish_billing_event(text,uuid,text),bd_commercial_private.apply_billing_snapshot(text,uuid,uuid,uuid,text,text,text,text,date,timestamptz,boolean),public.bd_billing_claim_events(integer),public.bd_billing_lookup_order(uuid,text),public.bd_billing_finish_event(text,uuid,text),public.bd_billing_apply_snapshot(text,uuid,uuid,uuid,text,text,text,text,date,timestamptz,boolean) to service_role;
+
+-- The read-only resume path derives the order from the authenticated actor
+-- supplied by the server, not a browser-provided order ID. Events are used
+-- only to suppress a stale payment link, never to confirm access or release
+-- an uncertain order. Billing orders remain inaccessible to client roles.
+create function bd_commercial_private.current_billing_order(p_owner uuid)
+returns jsonb language sql stable security definer set search_path='' as $
+ select jsonb_build_object('id',o.id,'ownerId',o.owner_id,'planId',o.plan_id,
+ 'period',o.period,'amountCents',o.amount_cents,'termsVersion',o.terms_version,
+ 'createdAt',o.created_at,'state',o.state,'checkoutId',o.checkout_id,
+ 'terminalEvent',exists(select 1 from bd_commercial_private.billing_event_inbox e
+  where e.kind='checkout' and lower(e.resource_id)=o.checkout_id::text and e.event_name in ('CHECKOUT_PAID','CHECKOUT_EXPIRED','CHECKOUT_CANCELED')),
+ 'bound',exists(select 1 from bd_commercial_private.billing_bindings b where b.order_id=o.id))
+ from bd_commercial_private.billing_orders o
+ where o.owner_id=p_owner and o.state in ('creating','ready','unknown');
+$;
+create function public.bd_billing_current_order(p_owner uuid)
+returns jsonb language sql stable security invoker set search_path='' as $
+ select bd_commercial_private.current_billing_order(p_owner)
+$;
+revoke all on function bd_commercial_private.current_billing_order(uuid),public.bd_billing_current_order(uuid) from public,anon,authenticated,service_role;
+grant execute on function bd_commercial_private.current_billing_order(uuid),public.bd_billing_current_order(uuid) to service_role;
+
 commit;
