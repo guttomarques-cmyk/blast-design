@@ -100,6 +100,11 @@ export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel="",{
   const notice=comparisonNotice(record);
   if(notice)details='<p class="empty">'+reportEscape(notice)+'</p>'+details;
   else{
+   if(Object.hasOwn(record,"croquiOrigemId")){
+    const labels=[["bancada","Bancada / identificação"],["data","Data do planejamento"],["responsavel","Responsável"],["observacoes","Observações do planejamento"],["origemExecutado","Origem do executado"],["profundidadesConferidas","Profundidades registradas"],["croquiOrigemAtualizado","Atualização da origem"]];
+    const metadata=Object.fromEntries(labels.map(([k])=>[k,record[k]]));
+    details='<p><strong>'+(record.croquiOrigemId?"Comparação vinculada ao croqui":"Planejamento salvo — aguardando croqui")+'</strong></p>'+reportTable(metadata,labels)+reportPhotos(record?.fotos,name,reportEscape);
+   }
    const fmt=(v,unit="")=>v===null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(unit?" "+unit:"");
    details+='<h3>Planejado × Executado — desvios documentados</h3><table class="data-table"><thead><tr><th>Indicador</th><th>Planejado</th><th>Executado</th><th>Diferença</th><th>Variação</th></tr></thead><tbody>'+comparisonRows(record).map(r=>"<tr><th>"+reportEscape(r.label)+"</th><td>"+fmt(r.p,r.unit)+"</td><td>"+fmt(r.e,r.unit)+"</td><td>"+fmt(r.difference,r.unit)+"</td><td>"+fmt(r.percent,r.percent===null?"":"%")+"</td></tr>").join("")+"</tbody></table>";
   }
