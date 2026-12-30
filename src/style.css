@@ -285,3 +285,10 @@
 #vista-3d.bd-3d-expanded .bd-3d-identificar{flex:0 0 auto;padding:0}
 #vista-3d svg [data-marker-3d],#vista-3d svg [data-label-3d]{cursor:pointer}
 #vista-3d svg[data-detail=true] [data-rock-grain]{filter:none}
+
+/* Explicit local-save and download feedback; independent of cloud synchronization. */
+.bd-croqui-action-feedback [hidden]{display:none!important}
+.bd-croqui-action-feedback p{margin:.75rem 0 .5rem;padding:.75rem 1rem;border:1px solid #687780;border-radius:8px;line-height:1.5;overflow-wrap:anywhere}
+.bd-croqui-action-feedback p[data-state="success"]{border-color:#4e966e;color:#b6f1ca;background:#183527}
+.bd-croqui-action-feedback p[data-state="error"]{border-color:#cf6670;color:#ffd4d6;background:#432024}
+.bd-croqui-action-feedback a{display:inline-flex;align-items:center;text-decoration:none;margin-bottom:.6rem}
