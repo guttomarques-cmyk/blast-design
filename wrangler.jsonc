@@ -9,7 +9,9 @@
       "/api/fragmentacao",
       "/api/fragmentacao/*",
       "/api/engenharia/revisao",
-      "/api/engenharia/revisao/*"
+      "/api/engenharia/revisao/*",
+      "/api/comercial",
+      "/api/comercial/*"
     ]
   },
   "previews": {},
