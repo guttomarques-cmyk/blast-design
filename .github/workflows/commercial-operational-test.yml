@@ -8,6 +8,8 @@ on:
       - 'supabase/test-commercial-operational-records.sql'
       - 'supabase/deployments/**'
       - '.github/workflows/commercial-operational-test.yml'
+      - 'supabase/test-concurrent-accounts-*.sql'
+      - 'scripts/test-commercial-concurrency.py'
 jobs:
   postgres-fixtures:
     runs-on: ubuntu-latest
@@ -29,3 +31,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/test-commercial-operational-records.sql
+
+      - name: 50 concurrent synthetic account sessions and backup restore
+        env:
+          PGPASSWORD: postgres
+          BD_DISPOSABLE_POSTGRES: '1'
+          BD_DISPOSABLE_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 scripts/test-commercial-concurrency.py
+
