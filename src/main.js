@@ -895,7 +895,7 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
   const getRecords=()=>{assertScope();return ler(COMPARISON_MODULE).filter(r=>r._projectId===scope);};
   let dirty=false;
   back.onclick=()=>{if(!dirty||confirm("Sair sem salvar as alterações do planejamento?"))voltar();};
-  mountComparisonWorkspace({host,project,technician:accountTechnician(usuarioAtual,perfilAtual),initialSources:comparisonSourceOptions(readLocal()),loadSources:readSources,getRecords,onDirty:value=>{dirty=value;},
+  mountComparisonWorkspace({host,project,technician:accountTechnician(usuarioAtual,perfilAtual),loadSources:readSources,getRecords,onDirty:value=>{dirty=value;},
    save:async(record,previous)=>{
     assertScope();if(record._projectId!==scope)throw Error("Projeto inválido.");
     const found=getRecords().find(r=>r._id===record._id);

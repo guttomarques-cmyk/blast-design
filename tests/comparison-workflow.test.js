@@ -37,7 +37,7 @@ test("workspace uses a scoped croqui read and only imports execution after expli
  assert.match(branch,/filter\(r=>r\._projectId===scope\)/);
  assert.match(ui,/importButton\.onclick=/);
  assert.match(ui,/source=structuredClone\(chosen\)/);
- assert.match(ui,/setOptions\(\);reset\(\);renderHistory\(\)/);
+ assert.match(ui,/reset\(\);renderHistory\(\);\n return/);
 });
 
 test("new comparison PDF prints source metadata and comparison once; pending plan is identified",async()=>{
@@ -50,4 +50,25 @@ test("new comparison PDF prints source metadata and comparison once; pending pla
  assert.match(html,/DOC-TEST/);assert.equal((html.match(/Quantidade de furos/g)||[]).length,1);
  assert.doesNotMatch(html,/archive:a/);
  assert.match(moduleRecordHtml("Comparativo Planejado × Executado",pending),/Planejamento salvo — aguardando croqui/);
+});
+
+test("execution is rejected until a plan has been saved and remains unchanged",()=>{
+ const fields={bancada:"Plano A",quantidadePlanejada:"3"};
+ assert.throws(()=>buildComparisonRecord({id:"r",projectId:"p",fields,source}),/Salve o planejamento antes/);
+ const saved=buildComparisonRecord({id:"r",projectId:"p",fields,now:"2026-12-30T10:00:00Z"});
+ assert.throws(()=>buildComparisonRecord({id:"r",projectId:"p",fields:{...fields,quantidadePlanejada:"4"},source,previous:saved}),/planejamento mudou/);
+ const revised=buildComparisonRecord({id:"r",projectId:"p",fields:{...fields,quantidadePlanejada:"4"},previous:saved,now:"2026-12-30T10:01:00Z"});
+ assert.equal(buildComparisonRecord({id:"r",projectId:"p",fields:revised,source,previous:revised}).quantidadePlanejada,"4");
+});
+test("first page hides execution and results, and queries sources only in the saved-plan phase",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const ui=await readFile(new URL("../src/comparison-workspace.js",import.meta.url),"utf8");
+ const main=await readFile(new URL("../src/main.js",import.meta.url),"utf8");
+ assert.match(ui,/id="cmp-execution-step" hidden/);assert.match(ui,/id="cmp-results-step" hidden/);
+ assert.match(ui,/phase==="execution"&&Boolean\(editing\)&&isPendingPlan\(editing\)/);
+ assert.match(ui,/if\(!canImport\(\)\|\|loading\|\|busy/);
+ assert.match(ui,/reset\(saved\);renderHistory\(\);/);
+ assert.match(ui,/phase=record\?"saved":"plan"/);
+ assert.match(ui,/comparativo-registrar-executado"\)\.onclick=.*phase="execution";preview\(\);void reload\(\)/);
+ assert.doesNotMatch(main,/initialSources:comparisonSourceOptions\(readLocal\(\)\)/);
 });

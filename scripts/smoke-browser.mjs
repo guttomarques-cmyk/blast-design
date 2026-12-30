@@ -1011,19 +1011,36 @@ try{
  // The archived execution document remains available after clearing the editor.
  await dp.locator('[data-workspace-module="Comparativo Planejado × Executado"]').click();
  const comparison=dp.locator("#form-registro");
- await comparison.locator("#comparativo-croqui-select").waitFor();
+ await comparison.locator("#cmp-execution-step").waitFor({state:"attached"});
+ assert.equal(await comparison.locator("#cmp-execution-step").isVisible(),false);
+ assert.equal(await comparison.locator("#cmp-results-step").isVisible(),false);
  assert.equal(await comparison.locator("#comparativo-croqui-select").inputValue(),"");
  assert.equal(await comparison.locator('[name="quantidadeExecutada"],[name="profundidadeMediaExecutada"],[name="afastamentoExecutado"]').count(),0);
  await comparison.locator('[name="quantidadePlanejada"]').fill(String(Number(executedCount)+1));
  await comparison.locator('[name="afastamentoPlanejado"]').fill("1");
  await comparison.getByRole("button",{name:"Salvar planejamento",exact:true}).click();
  await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
+ assert.equal(await comparison.locator("#cmp-execution-step").isVisible(),false);
+ assert.equal(await comparison.locator("#cmp-results-step").isVisible(),false);
+ await comparison.getByRole("button",{name:"Registrar executado após a operação",exact:true}).waitFor();
+ assert(await comparison.locator('[name="quantidadePlanejada"]').evaluate(el=>el.readOnly));
+ // Reopen after the plan is saved; the initial page must be planning only.
+ await dp.locator("#back").click();
+ await dp.locator('[data-workspace-module="Comparativo Planejado × Executado"]').click();
+ assert.equal(await comparison.locator("#cmp-execution-step").isVisible(),false);
  await dp.getByRole("button",{name:"Retomar planejamento",exact:true}).click();
+ assert.equal(await comparison.locator("#cmp-execution-step").isVisible(),false);
+ await comparison.getByRole("button",{name:"Registrar executado após a operação",exact:true}).click();
+ await comparison.locator("#cmp-execution-step").waitFor({state:"visible"});
+ await comparison.locator("#comparativo-croqui-select option").filter({hasText:"CROQUI-ARQUIVO-FIXTURE"}).waitFor({state:"attached"});
+ assert(await comparison.locator('[name="quantidadePlanejada"]').evaluate(el=>el.readOnly));
  assert.equal(await comparison.locator('[name="quantidadePlanejada"]').inputValue(),String(Number(executedCount)+1));
  const archivedChoice=await comparison.locator("#comparativo-croqui-select option").evaluateAll(options=>options.find(option=>option.textContent.includes("CROQUI-ARQUIVO-FIXTURE"))?.value);
  assert(archivedChoice);
  await comparison.locator("#comparativo-croqui-select").selectOption(archivedChoice);
+ assert.equal(await comparison.locator("#cmp-results-step").isVisible(),false);
  await comparison.getByRole("button",{name:"Importar croqui executado",exact:true}).click();
+ await comparison.locator("#cmp-results-step").waitFor({state:"visible"});
  assert((await comparison.locator("#comparativo-croqui-origem").innerText()).includes("CROQUI-ARQUIVO-FIXTURE"));
  assert.equal(await comparison.locator('[name="quantidadePlanejada"]').inputValue(),String(Number(executedCount)+1));
  assert.match(await comparison.locator('[data-actual="profundidadeMediaExecutada"]').innerText(),/Não informado/);
