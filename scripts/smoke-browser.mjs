@@ -31,6 +31,13 @@ let browser;
 try{
  const origin="http://127.0.0.1:"+server.address().port;
  browser=await chromium.launch({headless:true});
+ // Before JavaScript or authentication, even the empty administrative shell is hidden.
+ const coldContext=await browser.newContext({javaScriptEnabled:false,serviceWorkers:"block",viewport:{width:390,height:844}});
+ await coldContext.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+ const cold=await coldContext.newPage();await cold.goto(origin,{waitUntil:"load"});
+ assert.equal(await cold.locator(".bd-layout").isVisible(),false);
+ assert.equal(await cold.locator("#bd-boot-status").isVisible(),true);
+ await coldContext.close();
  // Print-only fixture: verify the professional report layout and all 415 IDs
  // with generic records, independent of the user's real project data.
  const proof=await browser.newPage({viewport:{width:1047,height:718}});
@@ -311,6 +318,8 @@ try{
  });
  const op=await online.newPage();await op.goto(origin,{waitUntil:"load"});
  await op.locator("#bd-auth-form").waitFor();
+ assert.equal(await op.locator("#bd-boot-status").isVisible(),false);
+ assert.equal(await op.locator(".bd-layout").isVisible(),false);
  await op.getByRole("link",{name:"Conheça as propostas de planos"}).click();
  await op.waitForURL(origin+"/planos");
  await op.locator(".plan").first().waitFor();

@@ -39,6 +39,7 @@ import { OFFLINE_QUEUE_KEY, parseRecordList, persistOperationalChange, enqueuePe
 const app = document.getElementById("app");
 const painel = document.getElementById("painel-original");
 const shell = document.querySelector(".bd-layout");
+function finishBoot(){const boot=document.getElementById("bd-boot-status");if(boot)boot.hidden=true;}
 let usuarioAtual = null;
 let perfilAtual = null;
 let interfaceIniciada = false;
@@ -1036,6 +1037,7 @@ histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-tabl
  atualizarDashboard();window.scrollTo(0,0);
 }
 function mostrarAcesso(initialMode=null,initialNotice=""){
+ finishBoot();
  validatedLegacyAdmin=null;
  closeCommercialWorkspace();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
@@ -1125,6 +1127,7 @@ function adicionarControleSessao(){
  const b=document.createElement("button");b.id="bd-logout";b.className="app-btn secondary";b.type="button";b.textContent="Sair";b.onclick=async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();};actions.append(b);
 }
 function iniciarInterface(){
+ finishBoot();
  closeCommercialWorkspace();
  workspaceAuthorized=true;
  adicionarControleSessao();
@@ -1172,6 +1175,7 @@ function restoreWorkspace(){
  }
 
 function mostrarPortalCliente(){
+ finishBoot();
  closeCommercialWorkspace();
  workspaceAuthorized=false;projetoAtivoId=null;fragmentationFrame=null;
  document.body.classList.add("bd-client-only");
@@ -1209,7 +1213,7 @@ async function validarAcessoDaConta(){
   if(app)app.replaceChildren();if(painel)painel.hidden=true;if(shell)shell.hidden=true;
   document.body.classList.remove("bd-client-only");
   const gate=document.getElementById("bd-auth-gate");if(gate)gate.hidden=true;
-  const host=document.createElement("main");host.id="bd-commercial-workspace";document.body.append(host);
+  const host=document.createElement("main");host.id="bd-commercial-workspace";document.body.append(host);finishBoot();
   disposeCommercialWorkspace=mountCommercialWorkspace({host,client:supabase,actor:ownerAtValidation,memberships,
    fields:CAMPOS,renderFields:renderCampos,technician:accountTechnician(usuarioAtual,perfilAtual),isCurrent:actor=>usuarioAtual?.id===actor,onMembershipChanged:validarAcessoDaConta,
    onLogout:async()=>{await supabase.auth.signOut();usuarioAtual=null;mostrarAcesso();}

@@ -13,6 +13,8 @@
 <style>
 :root{--bg:#111518;--surface:#1a2024;--surface2:#20282d;--line:#303a40;--muted:#9aa6ad;--text:#edf1f3;--yellow:#f2c400;--yellow2:#d9ad00}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Arial,sans-serif}button,input,textarea,select{font:inherit}
+.bd-layout[hidden],#bd-boot-status[hidden]{display:none!important}
+#bd-boot-status{min-height:100vh;min-height:100dvh;display:grid;place-content:center;gap:12px;text-align:center;padding:24px;color:var(--text,#e7ebef);background:#111518}#bd-boot-status strong{font-size:24px;letter-spacing:2px}#bd-boot-status p{color:#aab3ba;margin:0;font-size:14px}
 .bd-layout{min-height:100vh;display:grid;grid-template-columns:252px minmax(0,1fr)}
 .bd-sidebar{background:#151b1f;border-right:1px solid var(--line);padding:22px 15px;display:flex;flex-direction:column;gap:22px}
 .bd-brand{padding:8px 10px 22px;border-bottom:1px solid var(--line);position:relative}.bd-logo{font-size:27px;font-weight:850;letter-spacing:2.5px;line-height:1.15;color:#f0f3f5;white-space:nowrap}.bd-logo span{color:#9eabb3;font-weight:650}.bd-brand small{display:block;color:#9aa6ad;font-size:9px;font-weight:650;letter-spacing:1.65px;margin-top:10px}.bd-brand:after{content:"";display:block;width:54px;height:2px;background:linear-gradient(90deg,#aeb9c0,#53616a);margin-top:14px;border-radius:2px}
@@ -158,7 +160,8 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
 <link rel="stylesheet" href="/src/workspace-polish.css">
 </head>
 <body>
-<div class="bd-layout">
+<div id="bd-boot-status" role="status" aria-live="polite"><strong>BLAST 360</strong><p>Preparando acesso seguro…</p><noscript><p>Ative o JavaScript para acessar o aplicativo.</p></noscript></div>
+<div class="bd-layout" hidden>
 <a class="bd-skip-link" href="#bd-main-content">Ir para o conteúdo</a>
 <aside class="bd-sidebar">
  <div class="bd-brand"><div class="bd-logo"><span class="bd-logo-metal">BLAST</span> <span class="bd-logo-yellow">360</span></div><small>MINING &amp; BLASTING MANAGEMENT</small></div>
@@ -253,3 +256,4 @@ footer{padding:24px 0 8px;text-align:center;color:#657178;font-size:10px}
 <script type="module" src="/src/demo.js"></script>
 <script type="module" src="/pwa.js"></script>
 </body></html>
+
