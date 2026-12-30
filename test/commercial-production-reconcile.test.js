@@ -14,7 +14,7 @@ function fixture({j=job,p=pay,s=sub,existing=false,foreign=false,error=false}={}
   if(url.endsWith('bd_billing_enqueue_refresh'))return Response.json(0);
   if(url.endsWith('bd_billing_claim_events'))return Response.json([j]);
   if(url.endsWith('bd_billing_lookup_order'))return Response.json(body.p_subscription?(existing?{...order,subscriptionId:sub.id,customerId:sub.customer,paymentId:pay.id}:null):(foreign?{...order,checkoutId:order.id}:order));
-  if(url.endsWith('bd_billing_apply_snapshot'))return Response.json('recorded');
+  if(url.endsWith('bd_billing_apply_snapshot'))return Response.json(body.p_activate?'applied':'recorded');
   if(url.endsWith('bd_billing_finish_event'))return Response.json('finished');
   if(error&&url.includes('api.asaas.com'))return new Response('',{status:503});
   if(url.includes('/payments?'))return Response.json({object:'list',totalCount:1,hasMore:false,data:[p]});
@@ -44,4 +44,32 @@ test('subscription cancellation and renewal on existing binding are recorded wit
 });
 test('provider failure retries event and does not mutate billing rights',async()=>{
  const {calls,f}=fixture({error:true});const r=await run(f);assert.equal((await r.json()).retry,1);assert.equal(calls.some(c=>c.url.endsWith('bd_billing_apply_snapshot')),false);assert.equal(calls.at(-1).body.p_disposition,'retry');
+});
+
+test("explicit synthetic activation requires both gates and an authenticated verified payment",async()=>{
+ const activationEnv={...env,BD_COMMERCIAL_PRODUCTION_ACTIVATION_ENABLED:"1"};
+ for(const [settings,expected] of [[{env:activationEnv,activationReady:false},false],[{env,activationReady:true},false],[{env:activationEnv,activationReady:true},true]]){
+  const {calls,f}=fixture(); const r=await reconcileProduction({request:req(),fetchImpl:f,pilotReady:true,clock:()=>now,...settings});
+  const body=await r.json(),apply=calls.find(c=>c.url.endsWith("bd_billing_apply_snapshot"));
+  assert.equal(apply.body.p_activate,expected);
+  assert.equal(apply.body.p_state,"verified_candidate");
+  assert.equal(body.applied,expected?1:0);
+ }
+ assert.equal((await onRequest({request:req(),env:activationEnv})).status,404);
+});
+test("activation mode cannot use return URL, an unpaid event or a mismatched provider order to enroll",async()=>{
+ const activationEnv={...env,BD_COMMERCIAL_PRODUCTION_ACTIVATION_ENABLED:"1"};
+ for(const opts of [{j:{...job,kind:"checkout",resourceId:order.checkoutId,event:"CHECKOUT_PAID"}},{p:{...pay,status:"PENDING"}},{foreign:true},{error:true}]){
+  const {calls,f}=fixture(opts);
+  await reconcileProduction({request:req(),env:activationEnv,fetchImpl:f,pilotReady:true,activationReady:true,clock:()=>now});
+  assert.equal(calls.some(c=>c.url.endsWith("bd_billing_apply_snapshot")),false);
+ }
+});
+test("activation mode blocks a previously enrolled owner on verified cancellation",async()=>{
+ const {calls,f}=fixture({j:{...job,kind:"subscription",resourceId:sub.id,event:"SUBSCRIPTION_DELETED"},existing:true,s:{...sub,status:"INACTIVE"}});
+ const r=await reconcileProduction({request:req(),env:{...env,BD_COMMERCIAL_PRODUCTION_ACTIVATION_ENABLED:"1"},fetchImpl:f,pilotReady:true,activationReady:true,clock:()=>now});
+ assert.equal((await r.json()).applied,1);
+ const apply=calls.find(c=>c.url.endsWith("bd_billing_apply_snapshot"));
+ assert.equal(apply.body.p_activate,true);
+ assert.equal(apply.body.p_state,"canceled");assert.equal(apply.body.p_coverage,null);
 });

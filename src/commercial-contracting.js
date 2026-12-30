@@ -38,3 +38,18 @@ export async function currentContractOrder({token,fetchImpl=fetch}){
  if(a.status==='ready'&&!validHostedCheckout(a.checkoutUrl))throw Error('unavailable');
  return {status:a.status,planId:a.planId,period:a.period,amountCents:a.amountCents,...(a.status==='ready'?{checkoutUrl:a.checkoutUrl}:{})};
 }
+
+// Read only the server's current authorization; checkout redirects never grant access.
+export function contractAccessStatus(data){
+ if(!data||data.operationalAccessGranted!==false||!Array.isArray(data.memberships))throw Error("unavailable");
+ if(data.status==="existing_profile"&&data.memberships.length===0)return {status:"existing_profile"};
+ if(data.status==="not_enrolled"&&data.memberships.length===0)return {status:"none"};
+ if(data.status!=="account_only")throw Error("unavailable");
+ if(!data.memberships.length)throw Error("unavailable");
+ const entries=data.memberships.map(m=>{
+  if(!m||!UUID.test(m.accountId||"")||!["profissional","empresarial","corporativo"].includes(m.planId)||!["owner","manager","member","viewer","portal"].includes(m.role)||!["verified","pending","past_due","canceled","refunded","suspended","review_required"].includes(m.billingState))throw Error("unavailable");
+  return m;
+ });
+ const active=entries.find(m=>m.billingState==="verified");
+ return active?{status:"active",planId:active.planId}:{status:"account_blocked"};
+}

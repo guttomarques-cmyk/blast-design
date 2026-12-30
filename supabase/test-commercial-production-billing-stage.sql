@@ -82,9 +82,25 @@ begin
  if public.bd_billing_receive_event('evt_terminal','checkout',upper(c::text),'CHECKOUT_CANCELED')<>'received' then raise exception 'terminal receipt';end if;
  if public.bd_billing_current_order(a)->>'terminalEvent' is distinct from 'true' then raise exception 'terminal order resume not blocked';end if;
 end $$;
+-- Independently verify first-payment enrollment and replay protection.
+do $$ declare a uuid:=md5('other-owner')::uuid;o uuid:=md5('order-b')::uuid;c uuid:=md5('checkout-b')::uuid;j jsonb;l uuid;cov date:=(now() at time zone 'America/Sao_Paulo')::date+30;
+begin
+ if public.bd_billing_record_checkout(o,a,c)<>'ready' then raise exception 'second checkout';end if;
+ if public.bd_billing_receive_event('evt_first_paid','payment','pay_second','PAYMENT_CONFIRMED')<>'received' then raise exception 'first paid receipt';end if;
+ select v into j from public.bd_billing_claim_events(20) v where v->>'id'='evt_first_paid'; l:=(j->>'leaseId')::uuid;
+ if l is null then raise exception 'first paid claim';end if;
+ if public.bd_billing_apply_snapshot('evt_first_paid',l,o,c,'sub_second','cus_second','pay_second','verified_candidate',cov,now()-interval '1 second',true)<>'applied' then raise exception 'first payment did not enroll owner';end if;
+ if public.bd_billing_receive_event('evt_first_paid','payment','pay_second','PAYMENT_CONFIRMED')<>'duplicate' then raise exception 'duplicate notification';end if;
+ if public.bd_billing_apply_snapshot('evt_first_paid',l,o,c,'sub_second','cus_second','pay_second','verified_candidate',cov,now()-interval '1 second',true)<>'stale_lease' then raise exception 'replayed activation';end if;
+ if (select count(*) from public.bd_commercial_account_members where user_id=a and role='owner' and active)<>1 then raise exception 'duplicate owner membership';end if;
+end $$;
 reset role;
 set local role authenticated;
 do $$ begin
+ perform set_config('request.jwt.claim.sub',md5('other-owner')::uuid::text,true);
+ if public.bd_commercial_my_account_status()->'memberships'->0->>'accountId' is distinct from md5('order-b')::uuid::text then raise exception 'wrong owner account';end if;
+ if public.bd_commercial_my_account_status()->'memberships'->0->>'billingState' is distinct from 'verified' then raise exception 'verified enrollment not visible to owner';end if;
+ if public.bd_commercial_project_request(md5('order-a')::uuid,'list')->>'status' is distinct from 'denied' then raise exception 'cross account access';end if;
  begin perform public.bd_billing_claim_events(1);raise exception 'authenticated lease exposed';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',md5('order-owner')::uuid::text,true);
  if public.bd_commercial_project_request(md5('order-a')::uuid,'create',md5('fixture-project')::uuid,'Project') ->>'status' is distinct from 'denied' then raise exception 'canceled access not revoked';end if;
