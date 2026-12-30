@@ -195,7 +195,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
   }
   if(access.canWrite)renderNameForm();else editor.append(el("p","Somente consulta dos metadados. Alterações exigem cobertura verificada e permissão de edição."));
   const list=el("div");body.append(list);
-  mountProjectList({host:list,getProjects:()=>projectRows,commercial:true,canWrite:access.canWrite,canArchive:access.canArchive,open:p=>openProject(p),
+  mountProjectList({host:list,getProjects:()=>projectRows,commercial:true,canWrite:access.canWrite,canArchive:access.canArchive,open:p=>openProject(p),openRequests:p=>{if(busy||!confirmLeave())return;formDirty=false;project=p;void openModule(REQUEST_MODULE);},
    edit:p=>{if(!busy&&confirmLeave()){formDirty=false;renderNameForm(p);editor.scrollIntoView({block:"start"});}},
    archive:(p)=>{if(busy||!confirmLeave()||!window.confirm("Arquivar o projeto e liberar sua vaga? Os registros serão preservados. A reativação não está disponível nesta tela."))return;void safe(async()=>{const v=version,saved=await api.project(account.accountId,"archive",p.projectId,null,p.revision);check(v);projectRows=projectRows.map(x=>x.projectId===p.projectId?saved:x);formDirty=false;renderProjects();setStatus("Projeto arquivado.");});},
    onLoadMore:projectNext?()=>{if(busy||!confirmLeave())return;void safe(async()=>{const v=version,r=await api.projects(account.accountId,projectNext);check(v);projectRows.push(...r.rows.filter(x=>!projectRows.some(y=>y.projectId===x.projectId)));projectNext=r.next;access=r;formDirty=false;renderProjects();});}:null
@@ -203,7 +203,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
  }
  function openProject(p){
   if(busy||!confirmLeave())return;clearView();project=p;mode="modules";moduleName=null;setStatus(p.archived?"Projeto arquivado. Consulta sujeita à cobertura vigente.":"Selecione um módulo. Os dados ficam na conta e no projeto indicados.");
-  body.append(button("← Projetos",()=>void openAccount(account)),el("h2",p.title));
+  body.append(button("← Projetos",()=>void openAccount(account)),el("h2",p.title),button(REQUEST_MODULE,()=>void openModule(REQUEST_MODULE),"app-btn"));
   const profile=el("div",undefined,"app-panel");profile.append(el("h3","Ficha do projeto"),el("p","Consultando a ficha autorizada…"));body.append(profile);
   const a=account,v=version;
   void (async()=>{try{const r=await api.records(a.accountId,p.projectId,"Ficha do Projeto");check(v);if(!profile.isConnected)return;
@@ -211,7 +211,7 @@ export function mountCommercialWorkspace({host,client,actor,memberships,fields,r
    else profile.replaceChildren(el("h3","Ficha do projeto"),el("p",r.rows.length?"Há mais de uma ficha ou páginas adicionais. Abra Ficha do Projeto para conferir os registros.":"Nenhuma ficha complementar cadastrada. Abra Ficha do Projeto para completar a identificação."));
   }catch{if(profile.isConnected)profile.replaceChildren(el("h3","Ficha do projeto"),el("p","Não foi possível consultar a ficha agora. Abra o módulo para tentar novamente."));}})();
   const grid=el("div",undefined,"app-report-grid");
-  for(const name of COMMERCIAL_MODULES)if(name===REQUEST_MODULE||Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
+  for(const name of COMMERCIAL_MODULES)if(name!==REQUEST_MODULE&&Array.isArray(fields[name==="Ficha do Projeto"?"Projetos":name]))grid.append(button(name,()=>void openModule(name),"app-btn secondary"));
   body.append(grid);
   for(const name of SPECIALIZED_MODULES.slice(0,2))body.append(button(name,()=>void openSpecialized(name),"app-btn secondary"));
   body.append(button("Relatório técnico final",()=>openFinalReport(),"app-btn"));

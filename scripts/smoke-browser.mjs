@@ -401,7 +401,9 @@ try{
  await panel.getByLabel("Nome do projeto").fill("Projeto online fixture");
  await panel.getByRole("button",{name:"Criar projeto",exact:true}).click();
  await panel.getByText("Projeto online fixture",{exact:true}).waitFor();
- await panel.getByRole("button",{name:"Abrir projeto"}).click();
+ await panel.locator("[data-open-requests]").click();
+ await panel.locator("#sr-form").waitFor();
+ await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
  await panel.getByRole("button",{name:"Ficha do Projeto",exact:true}).click();
  const sheet=panel.locator("#commercial-project-form");
  await sheet.locator('[name="cliente"]').fill("Cliente ficha online");
@@ -559,6 +561,13 @@ try{
  const mobileNav=dp.locator("#bd-mobile-menu");
  assert.equal(await mobileNav.getAttribute("aria-expanded"),"false");
  assert.equal(await dp.locator("#open-legal-library").isVisible(),false);
+ // Menu shortcut visible to new users and explicit project selection required.
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Pedidos de Serviço"]').click();
+ await dp.locator("#request-projects").waitFor();
+ assert.equal(await dp.locator("#sr-form").count(),0);
+ await dp.locator("#request-back").click();
+ await dp.locator(".bd-home-shortcuts [data-module=\"Pedidos de Serviço\"]").waitFor();
  // New users must be able to start a volume project without any existing project.
  await mobileNav.click();
  await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
@@ -636,7 +645,17 @@ try{
  await dp.locator("[data-project-filter]").selectOption("active");
  await dp.getByRole("button",{name:"Arquivar",exact:true}).waitFor();
  assert.equal(await dp.locator("[data-open-project]").getAttribute("data-open-project"),initialProjectId);
- console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade.");
+ await dp.locator("[data-open-requests]").waitFor();
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Pedidos de Serviço"]').click();
+ await dp.locator("#request-project-selector").selectOption(initialProjectId);
+ await dp.locator("#request-open").click();
+ await dp.locator("#sr-form").waitFor();
+ assert(new URL(dp.url()).hash.includes("projeto="+initialProjectId));
+ await dp.locator("#request-back").click();
+ await dp.locator("#voltar-projetos").click();
+ await dp.locator("[data-open-requests]").waitFor();
+ console.log("Browser smoke: carteira de projetos, edição, datas, arquivamento e reativação preservam identidade; atalho de pedidos mantém projeto explícito.");
  await dp.locator('#form-registro [name="nome"]').fill("Projeto descartável fixture");
  await dp.locator('#form-registro button[type="submit"]').click();
  const disposable=dp.locator("#registros article").filter({hasText:"Projeto descartável fixture"});
