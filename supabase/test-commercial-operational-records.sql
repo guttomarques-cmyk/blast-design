@@ -13,6 +13,7 @@ create table public.bd_profiles(user_id uuid primary key references auth.users,a
 \ir commercial-operational-records.sql
 \ir commercial-team-portal.sql
 \ir commercial-specialized.sql
+\ir service-request-module.sql
 begin;
 insert into auth.users(id) select md5('online-user-'||i)::uuid from generate_series(1,6) i;
 insert into public.bd_profiles values(md5('online-user-6')::uuid,true,'admin');
@@ -48,6 +49,9 @@ begin
  if jsonb_array_length(j->'records')<>1 or j->>'nextCursor' is not null then raise exception 'last page %',j;end if;
  if jsonb_array_length(public.bd_commercial_module_request(a,q,'Sismografia','list')->'records')<>0 or jsonb_array_length(public.bd_commercial_module_request(a,p,'Bancadas','list')->'records')<>0 then raise exception 'project/module isolation';end if;
  if public.bd_commercial_module_request(a,p,'Equipe','list')->>'status' is distinct from 'invalid' then raise exception 'unsupported module exposed';end if;
+ if public.bd_commercial_module_request(a,p,'Pedidos de Serviço','create',gen_random_uuid(),'{"recursos":{"epi":2}}')->>'status' is distinct from 'created' then raise exception 'service request write';end if;
+ if jsonb_array_length(public.bd_commercial_module_request(a,p,'Pedidos de Serviço','list')->'records')<>1 or jsonb_array_length(public.bd_commercial_module_request(a,q,'Pedidos de Serviço','list')->'records')<>0 then raise exception 'service request scope';end if;
+
  if public.bd_commercial_module_request(a,p,'Bancadas','create',r,jsonb_build_object('x',repeat('a',2100000)))->>'status' is distinct from 'invalid' then raise exception 'unbounded body';end if;
  perform set_config('request.jwt.claim.sub',md5('online-user-2')::uuid::text,true);
  j:=public.bd_commercial_module_request(a,p,'Sismografia','list');

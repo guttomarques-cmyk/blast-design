@@ -1,3 +1,5 @@
+import {REQUEST_MODULE,REQUEST_FIELDS} from "./service-request.js";
+import {mountServiceRequests} from "./service-request-ui.js";
 import {VOLUME_MODULE,VOLUME_FIELDS} from "./volumetry.js";
 import {mountVolumeProjectStart} from "./volumetry-project-start.js";
 import "./project-profile.css";
@@ -112,6 +114,7 @@ function atualizarStatusConexao(mensagem){
  else{el.textContent="● Online · "+(mensagem||"sem operações pendentes");el.dataset.state="online";}
 }
 const CAMPOS = {
+  [REQUEST_MODULE]: REQUEST_FIELDS,
   [VOLUME_MODULE]: VOLUME_FIELDS,
   "Projetos": [...PROJECT_FIELDS.map(([key,label])=>[key,label]),["fotos","Fotos e anexos","photos"]],
   "Bancadas": [
@@ -718,7 +721,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],[REQUEST_MODULE,"▣"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div id="project-profile-summary"></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  const counts={};
  for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração"].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
@@ -759,7 +762,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
 function opcoesRelatorioFinal(projectId,projects){
  const project=finalReportProject(projectId,projects);
  if(!project)return [];
- const nomes=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
+ const nomes=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações",REQUEST_MODULE].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
  const recordsByModule=Object.fromEntries(nomes.map(n=>[n,n===TEAM_MODULE?attendanceRows(ler(n)):ler(n)]));
  let storedDrawing={};
  try{storedDrawing=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+project._id)||"{}");}catch{}
@@ -864,6 +867,20 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  if(name==="Biblioteca de Normas"){
   painel.hidden=true;const host=document.createElement("div");host.id="bd-legal-library";app.replaceChildren(host);
   mountLegalLibrary(host,{onBack:()=>{history.pushState({},"",location.pathname);mostrarPainel();}});window.scrollTo(0,0);return;
+ }
+ if(name===REQUEST_MODULE){
+  painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
+  const project=ler("Projetos").find(p=>p._id===scope);
+  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Pedidos de Serviço</h1><p>Solicitações administrativas e recursos de apoio por projeto.</p></div><button class="app-btn secondary" id="request-back">← Voltar</button></div><div id="request-host"></div></section>';
+  const host=app.querySelector("#request-host");let dirty=false;
+  const check=()=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope)throw Error("Conta ou projeto mudou. Reabra o módulo.");};
+  app.querySelector("#request-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar o pedido?"))voltar();};
+  if(!project){host.innerHTML='<p>Abra um projeto na carteira antes de cadastrar o pedido.</p><button class="app-btn" id="request-projects">Meus Projetos</button>';host.querySelector("#request-projects").onclick=()=>abrirModulo("Projetos");return;}
+  const getRecords=()=>{check();return ler(REQUEST_MODULE).filter(r=>r._projectId===scope);};
+  mountServiceRequests({host,project:{id:scope,name:project.nome||"Projeto"},technician:accountTechnician(usuarioAtual,perfilAtual),getRecords,onDirty:v=>{dirty=v;},canWrite:!projectArchived(project),canArchive:false,
+   save:async(record,previous)=>{check();const found=getRecords().find(r=>r._id===record._id);if(previous&&(!found||JSON.stringify(found)!==JSON.stringify(previous)))throw Error("O pedido foi alterado. Reabra o módulo.");if(!previous&&found&&JSON.stringify(found)!==JSON.stringify(record))throw Error("Identificação em uso.");if(record._projectId!==scope)throw Error("Projeto inválido.");const result=await salvarRegistroSupabase(REQUEST_MODULE,record);check();atualizarDashboard();return result;},
+   print:record=>{check();const saved=getRecords().find(r=>r._id===record._id);if(!saved)throw Error("Pedido não encontrado.");openModuleReport({title:"Solicitação de Serviço · "+saved.codigo,project,scopeLabel:project.nome,sections:[{name:REQUEST_MODULE,records:[saved],fields:REQUEST_FIELDS}]});}
+  });window.scrollTo(0,0);return;
  }
  if(name===COMPARISON_MODULE){
   painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
