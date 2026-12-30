@@ -298,3 +298,7 @@
 #bd-auth-message{overflow-wrap:anywhere;line-height:1.5;margin-top:12px}
 #bd-registration-form .bd-auth-copy{margin:0;line-height:1.5}
 #bd-customer-pending .app-btn{display:inline-flex;align-items:center;justify-content:center;margin:6px 8px 6px 0;text-decoration:none;white-space:normal}
+
+#bd-recovery-controls[hidden]{display:none!important}
+#bd-recovery-controls{margin-top:10px}
+#bd-recovery-controls button{width:100%;white-space:normal}

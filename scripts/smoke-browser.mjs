@@ -231,9 +231,9 @@ try{
  const epoch=Math.floor(Date.now()/1000);
  const jwt=[{alg:"HS256",typ:"JWT"},{sub:actor,aud:"authenticated",role:"authenticated",exp:epoch+3600,iat:epoch}].map(v=>Buffer.from(JSON.stringify(v)).toString("base64url")).join(".")+".synthetic-signature";
  let projectFixture=null,recordFixture=null,recordSaves=0,portalFixture=null,fixtureRole="owner",draftFixture=null,projectSheetFixture=null;
- let signupRequests=0,fixtureActivated=false;
+ let signupRequests=0,recoveryRequests=0,passwordChanges=0,recoveryUserReads=0,fixtureActivated=false;
  const unexpected=[];
- const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS"};
+ const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, PUT, OPTIONS"};
  await online.route("**/*",async route=>{
   const req=route.request(),u=new URL(req.url());
   if(u.origin===fixtureOrigin){
@@ -244,8 +244,14 @@ try{
     assert.equal(data.email,"fixture@example.invalid");assert.equal(data.data.full_name,"Cliente fixture");assert.equal(data.data.role,undefined);
     return respond({...fixtureUser,email:"fixture@example.invalid",email_confirmed_at:null,identities:[]});
    }
+   if(u.pathname==="/auth/v1/recover"&&req.method()==="POST"){
+    recoveryRequests++;assert.equal(req.postDataJSON().email,"fixture@example.invalid");assert.equal(u.searchParams.get("redirect_to"),origin+"/");return respond({});
+   }
+   if(u.pathname==="/auth/v1/user"&&req.method()==="PUT"){
+    passwordChanges++;assert.equal(req.postDataJSON().password,"new-fixture-password");return respond(fixtureUser);
+   }
    if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureUser});
-   if(u.pathname==="/auth/v1/user"&&req.method()==="GET")return respond(fixtureUser);
+   if(u.pathname==="/auth/v1/user"&&req.method()==="GET"){recoveryUserReads++;return respond(fixtureUser);}
    if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers:cors});
    if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET")return respond([]);
    if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:fixtureActivated?[{accountId,planId:"empresarial",role:fixtureRole,billingState:"verified",limits:{seats:10,projects:50,analyses:100},usage:{seats:1,projects:0,analyses:0}}]:[]});
@@ -326,6 +332,36 @@ try{
  await op.locator("#bd-auth-message").getByText("Confira seu e-mail",{exact:false}).waitFor();
  assert.equal(signupRequests,1);
  assert.equal(await op.locator("#bd-commercial-workspace").count(),0);
+ await op.getByRole("button",{name:"Esqueci minha senha"}).click();
+ const requestRecovery=op.locator("#bd-recovery-request");
+ await requestRecovery.locator('[name="email"]').fill("fixture@example.invalid");
+ await requestRecovery.getByRole("button",{name:"Enviar link de recuperação"}).click();
+ await op.locator("#bd-auth-message").getByText("Se o endereço estiver cadastrado",{exact:false}).waitFor();
+ assert.equal(recoveryRequests,1);
+ await op.goto(origin+"?recuperar=1",{waitUntil:"load"});
+ await op.getByRole("heading",{name:"Redefinir senha"}).waitFor();
+ assert.equal(await op.locator("#bd-recovery-reset").isVisible(),false);
+ assert.equal(await op.locator("#bd-commercial-workspace").count(),0);
+ await op.locator("#bd-recovery-cancel").click();
+ await op.locator("#bd-auth-form").waitFor();
+ // Synthetic recovery redirect. No real provider message or customer account.
+ const recoveryHash=new URLSearchParams({access_token:jwt,refresh_token:"fixture-refresh",expires_in:"3600",expires_at:String(epoch+3600),token_type:"bearer",type:"recovery"});
+ await op.goto(origin+"?recuperar=1&fixture=recovery#"+recoveryHash.toString(),{waitUntil:"load"});
+ const reset=op.locator("#bd-recovery-reset");
+ try{await reset.waitFor({timeout:15000});}catch(err){console.log("Recovery debug: user reads",recoveryUserReads,"unexpected requests",unexpected,"heading",await op.locator("#bd-auth-heading").textContent(),"hash cleared",await op.evaluate(()=>!location.hash));throw err;}
+ assert.equal(await op.locator("#bd-commercial-workspace").count(),0);
+ await reset.locator('[name="password"]').fill("new-fixture-password");
+ await reset.locator('[name="confirmation"]').fill("different-password");
+ await reset.getByRole("button",{name:"Alterar senha"}).click();
+ await op.getByRole("status").filter({hasText:"As senhas não conferem"}).waitFor();
+ assert.equal(passwordChanges,0);
+ await reset.locator('[name="confirmation"]').fill("new-fixture-password");
+ await reset.getByRole("button",{name:"Alterar senha"}).click();
+ await op.locator("#bd-auth-form").waitFor();
+ await op.getByRole("status").filter({hasText:"Senha alterada com sucesso"}).waitFor();
+ assert.equal(passwordChanges,1);
+ assert.equal(await op.locator("#bd-commercial-workspace").count(),0);
+ console.log("Browser smoke: recovery request, invalid link, valid SDK recovery, password change and return to login approved.");
  await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
  await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
  await op.locator('#bd-auth-form button[type="submit"]').click();
