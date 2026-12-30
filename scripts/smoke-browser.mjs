@@ -747,6 +747,56 @@ try{
   await dp.locator("#tela-cheia-3d").click();
   assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
  }
+ // Isolated synthetic 415-marker presentation regression. Restore the demo
+ // configuration afterwards, before the existing archival/report tests.
+ await dp.setViewportSize({width:1280,height:900});
+ const initialRows=await dp.locator("#config-linhas input").evaluateAll(inputs=>inputs.map(i=>i.value));
+ await dp.locator('[data-view="2d"]').click();
+ await dp.locator("#config-linhas").evaluate(el=>{
+  while(el.querySelectorAll("input").length<14)document.getElementById("adicionar-linha").click();
+  [...el.querySelectorAll("input")].forEach((input,i)=>{input.value=i<13?"30":i===13?"25":"0";input.dispatchEvent(new Event("change",{bubbles:true}));});
+ });
+ await dp.locator("#gerar-furos").click();
+ await dp.locator('[data-view="3d"]').click();
+ const model=dp.locator("#modelo-3d");
+ assert.equal(await model.locator("[data-marker-3d]").count(),415);
+ const positions=await model.locator("[data-marker-3d]").evaluateAll(els=>els.map(x=>[x.getAttribute("data-marker-3d"),x.getAttribute("cx"),x.getAttribute("cy")]));
+ const verifyLabels=async()=>{
+  const data=await model.locator("[data-label-box]").evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
+  for(let i=0;i<data.length;i++)for(let j=i+1;j<data.length;j++){
+   const a=data[i],b=data[j];
+   assert(a.x+a.w+3<=b.x||b.x+b.w+3<=a.x||a.y+a.h+3<=b.y||b.y+b.h+3<=a.y,"3D labels overlap");
+  }
+  return data.length;
+ };
+ assert(await verifyLabels()<415,"overview suppresses crowded labels");
+ await dp.locator("#buscar-furo-3d").fill("415");
+ await dp.locator("#localizar-furo-3d").click();
+ assert.equal(await model.locator('[data-focused-3d="415"]').count(),1);
+ assert.match(await dp.locator("#furo-destaque-3d").innerText(),/Furo 415/);
+ assert.equal(await model.locator('[data-label-3d="415"]').count(),1);
+ await dp.locator("#todos-rotulos-3d").click();
+ assert.equal(await verifyLabels(),415,"all 415 labels are readable when enlarged");
+ assert.deepEqual(await model.locator("[data-marker-3d]").evaluateAll(els=>els.map(x=>[x.getAttribute("data-marker-3d"),x.getAttribute("cx"),x.getAttribute("cy")])),positions,"zoom and search preserve every position and ID");
+ await dp.locator("#resetar-3d").click();
+ await dp.locator("#limpar-foco-3d").click();
+ await dp.setViewportSize({width:412,height:915});
+ await dp.locator("#girar-direita").click();
+ await verifyLabels();
+ await dp.locator("#buscar-furo-3d").fill("217");
+ await dp.locator("#localizar-furo-3d").click();
+ assert.equal(await model.locator('[data-focused-3d="217"]').count(),1);
+ assert.equal(await model.locator("[data-marker-3d]").count(),415);
+ assert(await view3d.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+ await dp.locator("#resetar-3d").click();
+ await dp.locator("#limpar-foco-3d").click();
+ await dp.locator('[data-view="2d"]').click();
+ await dp.locator("#config-linhas").evaluate((el,counts)=>{
+  [...el.querySelectorAll("input")].forEach((input,i)=>{input.value=counts[i]??"0";input.dispatchEvent(new Event("change",{bubbles:true}));});
+ },initialRows);
+ await dp.locator("#gerar-furos").click();
+ await dp.locator('[data-view="3d"]').click();
+ console.log("Browser smoke: 415 synthetic IDs, collision-free overview and complete numbering, individual search and intact coordinates.");
  await dp.setViewportSize({width:412,height:915});
  const [croquiPDF]=await Promise.all([dp.waitForEvent("popup"),dp.locator("#imprimir").click()]);
  await croquiPDF.getByRole("heading",{name:"CROQUI DE PERFURAÇÃO",exact:true}).waitFor();

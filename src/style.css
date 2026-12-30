@@ -250,7 +250,7 @@
 #vista-3d .bd-3d-wrap svg{display:block;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:4/3}
 #vista-3d .bd-actions{display:flex;flex-wrap:wrap;align-items:stretch}
 #vista-3d .bd-actions .bd-btn{min-height:40px;white-space:normal;overflow-wrap:anywhere}
-#vista-3d.bd-3d-hide-labels svg [data-hole-3d] text{display:none}
+#vista-3d.bd-3d-hide-labels svg [data-label-layer-3d]{display:none}
 #vista-3d.bd-3d-expanded{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;gap:8px;width:100%;max-width:none;background:#171c20;padding:12px;overflow:auto;box-sizing:border-box}
 #vista-3d.bd-3d-expanded .bd-3d-wrap{flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center}
 #vista-3d.bd-3d-expanded .bd-3d-wrap svg{width:100%;height:100%;max-height:100%;min-height:0}
@@ -270,3 +270,18 @@
 #vista-3d.bd-3d-expanded .bd-3d-wrap{display:block;overflow:auto;min-height:120px}
 #vista-3d .bd-3d-wrap svg[data-zoomed="true"]{touch-action:pan-x pan-y;cursor:default}
 #vista-3d .bd-photo-reference{margin-top:12px}
+
+/* Numeracao 3D: viewport rolavel, rotulos em tamanho de tela e identificacao direta. */
+#vista-3d .bd-3d-identificar{display:grid;gap:6px;padding:10px 0;color:#dce3e8;font-size:12px}
+#vista-3d .bd-3d-identificar label{font-weight:700}
+#vista-3d .bd-3d-search{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#vista-3d .bd-3d-search input{flex:1 1 130px;min-width:0;max-width:240px;background:#13191d;color:#f4f6f7;border:1px solid #586771;border-radius:6px;padding:9px;font:inherit;min-height:40px}
+#vista-3d .bd-3d-search input[aria-invalid=true]{border-color:#f87171}
+#vista-3d .bd-3d-search button{min-height:40px}
+#vista-3d .bd-3d-search button:disabled{opacity:.5;cursor:default}
+#vista-3d #furo-destaque-3d{color:#f2c400;font-weight:700;min-height:1.3em}
+#vista-3d #contagem-rotulos-3d{color:#c5d0d6;min-height:1.3em}
+#vista-3d:not(.bd-3d-expanded) .bd-3d-wrap{max-height:65vh}
+#vista-3d.bd-3d-expanded .bd-3d-identificar{flex:0 0 auto;padding:0}
+#vista-3d svg [data-marker-3d],#vista-3d svg [data-label-3d]{cursor:pointer}
+#vista-3d svg[data-detail=true] [data-rock-grain]{filter:none}

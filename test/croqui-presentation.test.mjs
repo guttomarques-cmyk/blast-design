@@ -12,7 +12,7 @@ test("controles de apresentação têm rótulos consistentes e estado acessível
 });
 test("tela cheia e visibilidade são limitadas à apresentação 3D",()=>{
  assert.match(css,/#vista-3d\.bd-3d-expanded\{position:fixed;inset:0/);
- assert.match(css,/#vista-3d\.bd-3d-hide-labels svg \[data-hole-3d\] text\{display:none\}/);
+ assert.match(css,/#vista-3d\.bd-3d-hide-labels svg \[data-label-layer-3d\]\{display:none\}/);
  assert.match(css,/#vista-3d \.bd-actions \.bd-btn\{min-height:40px;white-space:normal/);
  assert.match(css,/@media\(max-width:560px\)/);
 });
@@ -22,4 +22,13 @@ test("a área gráfica é enquadrada pelos limites projetados e a ampliação n�
  assert.match(js,/svg\.style\.setProperty\("--bd-view-width"/);
  assert.match(js,/modelo3d\?\.style\.removeProperty\("--bd-view-width"\)/);
  assert.match(css,/width:var\(--bd-view-width,100%\)!important/);
+});
+
+test("identification is independent from the 3D geometry and zoom can reveal the complete numbering",()=>{
+ assert.match(js,/id="buscar-furo-3d"/);
+ assert.match(js,/id="todos-rotulos-3d"/);
+ assert.match(js,/layoutCroquiLabels\(anchors,box,scale,focus\)/);
+ assert.match(js,/data-label-layer-3d/);
+ assert.match(js,/data-focused-3d/);
+ assert.match(css,/#vista-3d:not\(\.bd-3d-expanded\) \.bd-3d-wrap\{max-height:65vh\}/);
 });
