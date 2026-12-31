@@ -459,7 +459,10 @@ try{
  await panel.locator("#ei-form").waitFor();
  await panel.locator('#ei-form input[name="responsavel"]').fill("Bancada especializada");
  const geoPanel=panel.locator("details:has(#ei-geotechnical-extras)");
- if(!await geoPanel.evaluate(el=>el.open))await geoPanel.locator("summary").click();
+ if(!await geoPanel.evaluate(el=>el.open))await geoPanel.locator(":scope > summary").click();
+ await geoPanel.getByText("Glossário da caracterização — termos e unidades",{exact:true}).click();
+ await geoPanel.locator(".ei-geo-block dl").getByText("RQD observado (%)",{exact:true}).waitFor();
+ await geoPanel.getByText("Glossário da caracterização — termos e unidades",{exact:true}).click();
  await geoPanel.locator('[name="rqdObservado"]').fill("72");
  await geoPanel.locator('[data-geo-origin="rqdObservado"]').selectOption("estimado");
  await geoPanel.getByText("Classe descritiva: Regular · Estimado / observação visual").waitFor();
