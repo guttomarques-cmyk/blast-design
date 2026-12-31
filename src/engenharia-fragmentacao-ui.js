@@ -194,7 +194,7 @@ async function loadSavedRecord(record) {
   } finally { loadingPhotos=false; refreshPhotoControls(); }
 }
 function requestParent(type, payload = {}) {
-  if (window.parent === window) return Promise.resolve({ ok: false, error: "Abra a Engenharia de Fragmentação por dentro do BLAST DESIGN para acessar o histórico e salvar no projeto." });
+  if (window.parent === window) return Promise.resolve({ ok: false, error: "Abra a Engenharia de Fragmentação por dentro do BLAST 360 para acessar o histórico e salvar no projeto." });
   const requestId = "fragmentation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   return new Promise(resolve => {
     const timer = setTimeout(() => {
@@ -225,7 +225,7 @@ window.addEventListener("message", event => {
   }
 });
 if (window.parent !== window) window.parent.postMessage({ type: "fragmentation:ready" }, MESSAGE_ORIGIN);
-else $("historyList").textContent="Abra este módulo por dentro do BLAST DESIGN para consultar e salvar o histórico. É possível analisar, exportar e imprimir nesta página.";
+else $("historyList").textContent="Abra este módulo por dentro do BLAST 360 para consultar e salvar o histórico. É possível analisar, exportar e imprimir nesta página.";
 function validationContext() {
   return Object.fromEntries(["project","bench","date","lithology"].map(key=>[key,$(key).value]));
 }
@@ -341,7 +341,7 @@ async function runAIForPhotos(targets) {
   try{
     const auth=await requestParent("fragmentation:auth");
     if(signal.aborted)return;
-    if(!auth?.ok||!auth.accessToken)throw new FragmentationAIUnavailableError(auth?.error||"Entre no BLAST DESIGN para acessar a IA.");
+    if(!auth?.ok||!auth.accessToken)throw new FragmentationAIUnavailableError(auth?.error||"Entre no BLAST 360 para acessar a IA.");
     const health=await checkFragmentationAI({accessToken:auth.accessToken,commercialScope:auth.commercialScope});
     if(signal.aborted)return;
     if(!health.available)throw new FragmentationAIUnavailableError(health.reason||"Modelo de IA indisponível.");
@@ -405,7 +405,7 @@ $("print").onclick = async () => {
   if (!record) { $("fragmentation-report-feedback").textContent="Adicione ou abra uma análise antes de imprimir.";return; }
   busy=true; refreshPhotoControls();
   report.replaceChildren();
-  reportText(report,"h1","BLAST DESIGN · Relatório de fragmentação");
+  reportText(report,"h1","BLAST 360 · Relatório de fragmentação");
   reportText(report,"p",["Cliente / projeto: "+record.metadata.project,"Bancada: "+record.metadata.bench,"Data: "+record.metadata.date,"Litologia: "+record.metadata.lithology,"Britador: "+record.metadata.crusher,"Observações: "+record.metadata.notes].join(" | "));
   reportText(report,"p","Fotografias: "+record.photos.length+" · Verde: até "+record.limits.greenMaxCm+" cm; amarelo: acima do desejado até "+record.limits.yellowMaxCm+" cm; vermelho: acima desse limite.");
   reportText(report,"p","Resumo do lote: "+record.batchSummary.measured+" amostra(s) com medidas calibradas de "+record.batchSummary.samples+" amostra(s); "+record.batchSummary.panoramic+" panorâmica(s) documentais; "+record.batchSummary.failed+" falha(s) na IA. As fotos são avaliadas individualmente.");
