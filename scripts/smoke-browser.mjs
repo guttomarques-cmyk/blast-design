@@ -468,9 +468,11 @@ try{
   await dp.getByRole("button",{name:"Sismografia",exact:true}).click();
   await dp.getByText("Bancada fixture",{exact:false}).first().waitFor();
   await dp.getByText("rev. 2",{exact:false}).waitFor();
+  const persistedPhoto=dp.getByAltText("Fotografia do registro", {exact:true});
+  await persistedPhoto.waitFor();
+  assert.equal(await persistedPhoto.getAttribute("src"), recordFixture.payload.fotos[0].data);
   await dp.getByRole("button",{name:"Editar",exact:true}).click();
   assert.equal(await dp.locator('input[name="ppv"]').inputValue(),"2.0");
-  await dp.locator("[data-photo-list] img").waitFor();
   await dp.getByRole("button",{name:"Sair",exact:true}).click();
   await desk.locator("#bd-auth-form").waitFor();
   assert.equal(await dp.count(),0);
