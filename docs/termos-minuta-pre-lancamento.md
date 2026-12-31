@@ -1,0 +1,15 @@
+# BLAST 360 — minuta de termos comerciais e de uso (31/12/2026)
+
+**MINUTA INTERNA — não é oferta, contrato disponível ou aceite.** A cobrança pública permanece desativada. Antes de publicar, completar dados do fornecedor e revisar com assessoria jurídica.
+
+1. **Identificação** — [nome/razão social, CPF/CNPJ conforme aplicável, endereço, canais de atendimento e privacidade]. Definir quem pode contratar e representar uma pessoa jurídica.
+2. **Objeto** — software de gestão e documentação de registros, projetos, equipes e relatórios. Não substitui avaliação, habilitação, responsabilidade técnica, autorização legal ou procedimentos de segurança dos profissionais competentes. Não autoriza operação de campo.
+3. **Conta e dados** — credenciais individuais, permissões, convidados, integridade dos registros e responsabilidade por dados inseridos. Proibir compartilhamento indevido e acessos não autorizados. Especificar como solicitar exportação e encerramento, sem prometer processamento ou prazos não validados.
+4. **Planos e limites** — [preço total e periodicidade, usuários, armazenamento, recursos, impostos/custos, vigência, renovação, excedentes e condições de alterações]. Exibir antes do aceite. Propostas atuais não são contratação; não definir vitalício, cotas ou preço unilateralmente nesta minuta.
+5. **Faturamento** — [meios de pagamento definitivos, provedor, nota fiscal, confirmação de pagamento, período de tolerância, inadimplência, contestação e estorno]. Definir acesso conforme regras efetivamente validadas, sem conceder acesso por evento não autenticado. Não cobrar em duplicidade. Registrar versões e comprovantes.
+6. **Cancelamento e consumidor** — canal de cancelamento acessível, efeitos sobre renovação, exportação e retenção de dados, devoluções aplicáveis e respeito aos direitos legais, inclusive arrependimento quando incidente. Não afastar garantias obrigatórias ou direitos irrenunciáveis.
+7. **Suporte, segurança e disponibilidade** — [horário, contato, prioridades, tempo de resposta, manutenção e recuperação]. Metas de serviço somente se sustentadas pela infraestrutura e testes. Informar procedimento para indisponibilidade, perda de acesso e incidente.
+8. **Propriedade intelectual e privacidade** — especificar licença de uso da plataforma e direitos sobre conteúdo do cliente. Vincular o aviso de privacidade efetivo e, para empresas, contrato de tratamento de dados e instruções.
+9. **Aceite e alterações** — versão e registro de aceite expressamente associados a cada contratação; apresentar resumo, preço e revisão de dados antes do pagamento; disponibilizar cópia conservável. Notificar mudanças materiais, observar os direitos aplicáveis e prever revisão jurídica de rescisão e solução de conflitos.
+
+Referências oficiais: [CDC](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm), [Decreto 7.962/2013](https://planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm), [LGPD](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm).
