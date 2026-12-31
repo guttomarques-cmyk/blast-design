@@ -1064,7 +1064,11 @@ try{
  await comparison.locator("#cmp-plan-title").waitFor();
  assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),comparisonProjectId);
  assert.equal(await comparison.locator("#comparison-project").count(),0);
- await dp.reload({waitUntil:"load"});
+ // Demo reload intentionally creates an isolated, empty data namespace.
+ // Same-document back/forward tests the real route restore without recreating demo data.
+ await dp.evaluate(()=>history.back());
+ await dp.locator('[data-workspace-module="Comparativo Planejado × Executado"]').waitFor();
+ await dp.evaluate(()=>history.forward());
  await comparison.locator("#cmp-plan-title").waitFor();
  assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),comparisonProjectId);
  await comparison.locator("#cmp-execution-step").waitFor({state:"attached"});
@@ -1315,7 +1319,7 @@ try{
  console.log("Browser smoke: novo projeto criado diretamente na volumetria, nome duplicado bloqueado e histórico separado por projeto.");
  // Opening with multiple projects from the dashboard displays planning directly,
  // keeps data inaccessible until selection, and binds the chosen project in one step.
- await dp.goto(origin+"/?demo=synthetic-browser-test#modulo="+encodeURIComponent("Comparativo Planejado × Executado"),{waitUntil:"load"});
+ await dp.evaluate(()=>{location.hash="modulo="+encodeURIComponent("Comparativo Planejado × Executado");});
  await dp.locator("#cmp-plan-title").waitFor();
  assert.equal(await dp.locator("#comparison-project").isVisible(),true);
  assert.equal(await dp.locator("#comparativo-salvar").isDisabled(),true);
