@@ -8,8 +8,8 @@
 | Isolamento | consulta no banco oficial: 22/22 tabelas públicas com RLS; zero com SELECT anon; ensaio sintético de 50 sessões | Validado nessas condições, não teste de carga real |
 | Sincronização | teste automatizado de contextos independentes celular/desktop e fotos | Validado em simulação |
 | Webhook sandbox | d3c3201: 11/11 testes unitários; função aplicada no banco de homologação após transação revertida; execute restrito a service_role; 0 resíduos | Código/migração validados |
-| Cron sandbox | disparo via painel, resultado events=0, errors=0, sem acesso operacional | Conexão funcional; um evento de atraso aguarda retentativa |
-| Processamento do evento de atraso | validar após próxima retentativa automática e confirmar resultado terminal, sem mudança no ledger | Pendente |
+| Cron sandbox | disparo controlado em 31/12 às 09:51 BRT: events=1, tenants=0, retry=0, unmatched=0, errors=0; sem acesso operacional | Validado |
+| Processamento do evento de atraso | retentativa antecipada uma vez no sandbox após migração: confirmação de `ignored_non_recurring`, 8 eventos processados, 0 pendentes; 2 registros no ledger e 0 correspondentes ao evento avulso | Validado em homologação |
 | Asaas oficial | diagnóstico autenticado de leitura e credencial separada verificados anteriormente | Conexão verificada; fluxo financeiro completo de produção não validado |
 | Pagamento, liberação, renovação, estorno, suspensão, cancelamento | verificar ponta a ponta com casos controlados, sem cobrança de cliente real prematura | Bloqueante |
 | E-mail transacional | SMTP padrão não serve a todos os destinatários; senha/cadastro possuem fluxos implementados | Bloqueante: configurar remetente autenticado e validar cadastro/recuperação |
