@@ -85,7 +85,7 @@ export function mountProjectForm({host,record=null,projects=[],profiles=[],techn
  };
  return {panel,form,isDirty:()=>dirty,isSaving:()=>saving};
 }
-export function mountProjectList({host,getProjects,open,openRequests=null,edit,archive,remove=null,canWrite=true,onLoadMore=null,commercial=false,canArchive=canWrite}){
+export function mountProjectList({host,getProjects,open,edit,archive,remove=null,canWrite=true,onLoadMore=null,commercial=false,canArchive=canWrite}){
  const section=el("section",undefined,"app-panel project-portfolio");section.id="registros";host.append(section);section.append(head("Carteira de projetos",commercial?"Os filtros atuam nos projetos já consultados da conta.":"Consulte, organize ou retome seus projetos."));
  const stats=el("div");section.append(stats);
  const tools=grid();
@@ -110,7 +110,6 @@ export function mountProjectList({host,getProjects,open,openRequests=null,edit,a
    if(s.code)card.append(el("p",s.code,"project-reference"));
    if(!commercial){const meta=[s.client,s.unit,s.location].filter(Boolean);if(meta.length)card.append(el("p",meta.join(" · ")));if(s.responsible)card.append(el("p","Responsável: "+s.responsible));card.append(el("p","Ficha "+s.complete.filled+"/"+s.complete.total+" · "+(s.complete.missing.length?"A complementar":"Dados essenciais presentes"),"project-reference"));}
    const actions=el("div",undefined,"app-actions");const openButton=button(commercial?"Abrir projeto":"Abrir",()=>open(p),true);openButton.dataset.openProject=p._id||p.projectId;actions.append(openButton);
-   if(openRequests){const requestButton=button("Pedidos de Serviço",()=>openRequests(p));requestButton.dataset.openRequests=p._id||p.projectId;actions.append(requestButton);}
    if(canWrite&&edit&&!p.archived)actions.append(button(commercial?"Renomear":"Editar ficha",()=>edit(p)));
    if(archive&&canArchive&&(!commercial||!s.archived))actions.append(button(s.archived?"Reativar ficha":"Arquivar",()=>archive(p,!s.archived)));
    if(remove&&canWrite&&!commercial){

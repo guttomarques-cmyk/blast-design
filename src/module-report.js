@@ -1,4 +1,3 @@
-import {REQUEST_MODULE,serviceRequestHtml} from "./service-request.js";
 import {geotechnicalReportHtml,GEO_REPORT_KEYS} from "./geotechnical-characterization.js";
 import {VOLUME_MODULE} from "./volumetry.js";
 import {volumeRecordHtml} from "./volumetry-report.js";
@@ -29,7 +28,6 @@ export function reportTable(record,fields=[]){
 // The project identity is contextual; project attachments belong to its own
 // report rather than being copied into every operational module.
 export function moduleRecordHtml(name,record,fields=[],index=0,projectLabel="",{includeHistory=true}={}){
- if(name===REQUEST_MODULE)return serviceRequestHtml(record,reportEscape,projectLabel);
  if(name===VOLUME_MODULE)return volumeRecordHtml(record,projectLabel);
  if(name==="Projetos"||name==="Ficha do Projeto"){
   const m=projectCompleteness(record),esc=reportEscape;

@@ -17,6 +17,7 @@ test("invalid and cross-scope responses fail closed",()=>{
  assert.equal(isPhoto({nome:"photo",data:"javascript:alert(1)"}),false);
  assert.equal(isPhoto({nome:"photo",data:"data:image/jpeg;base64,AA=="}),true);
  assert(!COMMERCIAL_MODULES.includes("Equipe"));
+ assert(!COMMERCIAL_MODULES.includes("Pedidos de Serviço"));
 });
 test("record requests always carry explicit account, project and module",async()=>{
  const seen=[];let alive=true;
@@ -24,6 +25,10 @@ test("record requests always carry explicit account, project and module",async()
  const found=await api.records(A,P,"Sismografia");assert.equal(found.rows[0].id,R);
  assert.deepEqual(seen[0],["bd_commercial_module_request",{p_account:A,p_project:P,p_module:"Sismografia",p_action:"list",p_after:null,p_limit:5}]);
  await assert.rejects(()=>api.records(A,P,"Equipe"),/Escopo/);
+ await assert.rejects(()=>api.records(A,P,"Pedidos de Serviço"),/Escopo/);
+ await assert.rejects(()=>api.record(A,P,"Pedidos de Serviço","create",R,{}),/Escopo/);
+ assert.equal(api.serviceRequests,undefined);
+ assert.equal(api.serviceRequest,undefined);
  alive=false;await assert.rejects(()=>api.records(A,P,"Sismografia"),/session changed/);assert.equal(seen.length,1);
 });
 test("denied, stale and oversized records are not reported as saved",async()=>{

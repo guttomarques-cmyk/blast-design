@@ -1,5 +1,3 @@
-import {REQUEST_MODULE,REQUEST_FIELDS} from "./service-request.js";
-import {mountServiceRequests} from "./service-request-ui.js";
 import {VOLUME_MODULE,VOLUME_FIELDS} from "./volumetry.js";
 import {mountVolumeProjectStart} from "./volumetry-project-start.js";
 import "./project-profile.css";
@@ -113,8 +111,9 @@ function atualizarStatusConexao(mensagem){
  else if(pendentes.length){el.textContent="● "+pendentes.length+" pendente(s)"+(bloqueados?" · sincronização requer revisão":" · clique para tentar sincronizar");el.dataset.state="pending";}
  else{el.textContent="● Online · "+(mensagem||"sem operações pendentes");el.dataset.state="online";}
 }
+// Preserve old records for storage, backups and linked-record integrity only.
+const LEGACY_REQUEST_MODULE="Pedidos de Serviço";
 const CAMPOS = {
-  [REQUEST_MODULE]: REQUEST_FIELDS,
   [VOLUME_MODULE]: VOLUME_FIELDS,
   "Projetos": [...PROJECT_FIELDS.map(([key,label])=>[key,label]),["fotos","Fotos e anexos","photos"]],
   "Bancadas": [
@@ -321,7 +320,7 @@ async function carregarRegistrosSupabase(){
  const podeMigrarLegado=!legacyOwner||legacyOwner===usuarioAtual.id;
  let legadoMigradoIntegralmente=true;
 
- for(const name of [...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente","Engenharia de Fragmentação"]){
+ for(const name of [...Object.keys(CAMPOS),LEGACY_REQUEST_MODULE,"Documentos","Engenharia Inteligente","Engenharia de Fragmentação"]){
   if(usuarioAtual?.id!==ownerAtLoad)return;
   const scopedKey=key(name);
   const legacyKey="blast-design-registros-"+name;
@@ -599,7 +598,7 @@ function renderLista(name,items){
 function exportarBackupRegistros(projectId=null){
  const projects=ler("Projetos"),project=projectId?projects.find(p=>p._id===projectId):null;
  if(projectId&&!project){alert("Projeto não encontrado.");return;}
- const names=[...new Set([...Object.keys(CAMPOS),"Engenharia Inteligente","Engenharia de Fragmentação","Documentos"])];
+ const names=[...new Set([...Object.keys(CAMPOS),LEGACY_REQUEST_MODULE,"Engenharia Inteligente","Engenharia de Fragmentação","Documentos"])];
  const all=Object.fromEntries(names.map(name=>[name,name==="Projetos"&&project?[project]:reportScopeRecords(ler(name),project,projects,name)]));
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:"application/json"}));a.download="backup-blast-design.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
@@ -652,7 +651,7 @@ function mostrarCarteiraProjetos(editId=null){
   if(focus){formHost.scrollIntoView({block:"start"});formUi.form.elements.namedItem("nome")?.focus({preventScroll:true});}
  };
  const localDependencies=p=>{
-  const modules=Object.fromEntries([...new Set([...Object.keys(CAMPOS),"Documentos","Engenharia Inteligente","Engenharia de Fragmentação","Biblioteca Engenharia"])].map(name=>[name,parseRecordList(bdStorage.getItem(key(name)))]));
+  const modules=Object.fromEntries([...new Set([...Object.keys(CAMPOS),LEGACY_REQUEST_MODULE,"Documentos","Engenharia Inteligente","Engenharia de Fragmentação","Biblioteca Engenharia"])].map(name=>[name,parseRecordList(bdStorage.getItem(key(name)))]));
   return projectDeletionDependencies(p,modules,{croqui:bdStorage.getItem("blast-design-croqui-"+owner+"-"+p._id)!==null,draft:bdStorage.getItem(engineeringDraftKey(owner,p._id))!==null});
  };
  const assertEmpty=dependencies=>{if(dependencies.length)throw Error("Não é possível excluir: existem vínculos em "+dependencies.join(", ")+". Use Arquivar para retirar o projeto da lista sem perder registros.");};
@@ -699,7 +698,7 @@ function mostrarCarteiraProjetos(editId=null){
   }catch(error){if(status.isConnected)showStatus(error.message||"Não foi possível excluir o projeto.");}
   finally{archiveBusy=false;}
  };
- listUi=mountProjectList({host:listHost,remove,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},openRequests:p=>{if(guard()){projetoAtivoId=p._id;abrirModulo(REQUEST_MODULE);}},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
+ listUi=mountProjectList({host:listHost,remove,getProjects:projects,open:p=>{if(guard())abrirAreaProjeto(p._id);},edit:p=>{if(guard())renderForm(p,true);},archive:async(p,archived)=>{
   if(!guard()||!confirm(archived?"Arquivar esta ficha na carteira? Todos os registros e documentos serão preservados.":"Reativar esta ficha na carteira?"))return;
   archiveBusy=true;try{authorize();const current=projects().find(x=>x._id===p._id);if(!current||JSON.stringify(current)!==JSON.stringify(p))throw Error("A ficha mudou. Atualize a carteira.");
    await salvarRegistroSupabase("Projetos",archiveProject(current,archived));authorize();renderForm();listUi.refresh();atualizarDashboard();status.textContent=archived?"Projeto arquivado na carteira. Os registros permanecem disponíveis.":"Ficha reativada.";
@@ -721,10 +720,10 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
  projetoAtivoId=id;
  if(atualizarHistorico)history.pushState({projeto:id},"","#projeto="+encodeURIComponent(id));
  painel.hidden=true;marcarNavegacao(null);
- const modulos=[[REQUEST_MODULE,"▣"],["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
+ const modulos=[["Bancadas","▤"],["Croqui de Perfuração","▧"],["Controle de Qualidade da Perfuração","✓"],["Comparativo Planejado × Executado","⇄"],["Pós-Detonação","◈"],["Engenharia de Fragmentação","◉"],[VOLUME_MODULE,"△"],["Engenharia Inteligente","▣"],["Sismografia","〰"],["Gestão de Custos","R$"],["Equipe","♙"],["Relatórios","▥"]];
  app.innerHTML=`<section class="app-page"><div class="app-page-head"><div><span class="app-eyebrow">AMBIENTE DO PROJETO</span><h1>${esc(p.nome||"Projeto sem nome")}</h1><p>${esc(p.cliente||"Cliente não informado")} · ${esc(p.unidade||"Unidade não informada")}</p></div><button class="app-btn secondary" id="voltar-projetos">← Meus Projetos</button></div><div id="project-profile-summary"></div><div class="app-section-heading"><div><span class="app-eyebrow">GESTÃO OPERACIONAL</span><h2>Módulos do projeto</h2><p>Acesse os registros vinculados a este empreendimento.</p></div></div><div class="app-panel"><div class="bd-workspace-modules">${modulos.map(([n,ic])=>`<button class="app-btn secondary" data-workspace-module="${esc(n)}"><span class="app-module-symbol">${ic}</span><span>${esc(n)}</span><span class="app-module-arrow">›</span></button>`).join("")}</div></div></section>`;
  const counts={};
- for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração",REQUEST_MODULE].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
+ for(const [module] of modulos){if(["Relatórios","Croqui de Perfuração"].includes(module))continue;const rows=registrosDoProjeto(module);counts[module===TEAM_MODULE?"Presenças registradas":module]=module===TEAM_MODULE?attendanceRows(rows).length:rows.length;}
  app.querySelector("#project-profile-summary").replaceWith(projectOverview(p,{counts,onEdit:()=>abrirModulo("Projetos",true,id)}));
  document.getElementById("voltar-projetos").onclick=()=>abrirModulo("Projetos");
  const anexos=Array.isArray(p.fotos)?p.fotos:[];
@@ -762,7 +761,7 @@ function abrirAreaProjeto(id,atualizarHistorico=true){
 function opcoesRelatorioFinal(projectId,projects){
  const project=finalReportProject(projectId,projects);
  if(!project)return [];
- const nomes=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações",REQUEST_MODULE].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
+ const nomes=[...new Set([...Object.keys(CAMPOS).filter(n=>!["Projetos","Configurações"].includes(n)),"Engenharia Inteligente","Engenharia de Fragmentação"])];
  const recordsByModule=Object.fromEntries(nomes.map(n=>[n,n===TEAM_MODULE?attendanceRows(ler(n)):ler(n)]));
  let storedDrawing={};
  try{storedDrawing=JSON.parse(bdStorage.getItem("blast-design-croqui-"+(usuarioAtual?.id||"local")+"-"+project._id)||"{}");}catch{}
@@ -860,26 +859,14 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  fragmentationFrame=null;
  if(name==="Carregamento")name="Croqui de Perfuração";
  if(name==="Perfuração"){voltar();return;}
- if(name==="Projetos"||name==="Biblioteca de Normas"||name===REQUEST_MODULE)projetoAtivoId=null;
- if(name===REQUEST_MODULE&&!atualizarHistorico)history.replaceState({modulo:name,projeto:null},"",moduleHash(name));
+ if(name===LEGACY_REQUEST_MODULE){history.replaceState({},"",location.pathname+location.search);mostrarPainel();return;}
+ if(name==="Projetos"||name==="Biblioteca de Normas")projetoAtivoId=null;
  if(atualizarHistorico){history.pushState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));} 
   marcarNavegacao(name);
  if(name==="Projetos"){mostrarCarteiraProjetos(editProjectId);return;}
  if(name==="Biblioteca de Normas"){
   painel.hidden=true;const host=document.createElement("div");host.id="bd-legal-library";app.replaceChildren(host);
   mountLegalLibrary(host,{onBack:()=>{history.pushState({},"",location.pathname);mostrarPainel();}});window.scrollTo(0,0);return;
- }
- if(name===REQUEST_MODULE){
-  painel.hidden=true;const owner=usuarioAtual?.id;
-  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Pedidos de Serviço</h1><p>Solicitações anteriores à execução, sem projeto ou croqui obrigatório.</p></div><button class="app-btn secondary" id="request-back">← Painel</button></div><div id="request-host"></div></section>';
-  const host=app.querySelector("#request-host");let dirty=false;
-  const check=()=>{if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||projetoAtivoId!==null)throw Error("Conta ou contexto mudou. Reabra o módulo.");};
-  app.querySelector("#request-back").onclick=()=>{if(!dirty||confirm("Sair sem salvar o pedido?")){history.pushState({},"",location.pathname);mostrarPainel();}};
-  const getRecords=()=>{check();return ler(REQUEST_MODULE);};
-  mountServiceRequests({host,technician:accountTechnician(usuarioAtual,perfilAtual),getRecords,onDirty:v=>{dirty=v;},canArchive:false,
-   save:async(record,previous)=>{check();const found=getRecords().find(r=>r._id===record._id);if(previous&&(!found||JSON.stringify(found)!==JSON.stringify(previous)))throw Error("O pedido foi alterado. Reabra o módulo.");if(!previous&&found&&JSON.stringify(found)!==JSON.stringify(record))throw Error("Identificação em uso.");if((record._projectId||null)!==(previous?._projectId||null))throw Error("O vínculo anterior não pode ser alterado.");const result=await salvarRegistroSupabase(REQUEST_MODULE,record);check();atualizarDashboard();return result;},
-   print:record=>{check();const saved=getRecords().find(r=>r._id===record._id);if(!saved)throw Error("Pedido não encontrado.");const oldProject=saved._projectId?ler("Projetos").find(p=>p._id===saved._projectId):null;openModuleReport({title:"Solicitação de Serviço · "+saved.codigo,project:oldProject||null,scopeLabel:saved._projectId?(oldProject?.nome||saved.projeto||"Pedido vinculado anteriormente"):"Solicitação prévia de serviço",responsible:saved.responsavel,sections:[{name:REQUEST_MODULE,records:[saved],fields:REQUEST_FIELDS}]});}
-  });window.scrollTo(0,0);return;
  }
  if(name===COMPARISON_MODULE){
   painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
@@ -1241,6 +1228,7 @@ function restoreWorkspace(){
    else mostrarPainel();
    return;
   }
+  if(route.type==="module"&&route.module===LEGACY_REQUEST_MODULE){history.replaceState({},"",location.pathname+location.search);mostrarPainel();return;}
   if(route.type==="module"&&(CAMPOS[route.module]||["Croqui de Perfuração","Engenharia Inteligente","Engenharia de Fragmentação","Relatórios","Biblioteca de Normas"].includes(route.module))){
    if(route.projectId&&!ler("Projetos").some(p=>p._id===route.projectId)){mostrarPainel();return;}
    projetoAtivoId=route.projectId;abrirModulo(route.module,false);return;
