@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { isConfirmedEmailIdentity } from "./workspace-session.js";
 import "./demo.css";
 import { bindDemoInviteCreate } from "./demo-invite-create.js";
 
@@ -125,35 +126,38 @@ async function init(){
   if(!trigger)return;
   event.preventDefault();
   event.stopImmediatePropagation();
+  if(button.hidden)return;
   try{openAdminPanel();}
   catch(error){console.error("Falha ao abrir Convites demo:",error);alert("Erro ao abrir Convites demo. Consulte o console para detalhes.");}
  },true);
 
  // O login principal acontece em main.js. A versão anterior verificava a sessão
  // antes desse login e, por isso, deixava o botão oculto após a autenticação.
- let checkInProgress=false;
- async function syncAdminButton(userId){
-  if(checkInProgress)return;
-  if(!userId){button.hidden=true;return;}
-  checkInProgress=true;
-  try{
-   const {data:profile,error}=await supabase.from("bd_profiles").select("role,active").eq("user_id",userId).maybeSingle();
-   button.hidden=!!error||profile?.role!=="admin"||profile?.active!==true;
-  }catch{
-   button.hidden=true;
-  }finally{
-   checkInProgress=false;
-  }
+ let checkVersion=0;
+ function syncAdminButton(user){
+  const version=++checkVersion;
+  button.hidden=true;
+  if(!isConfirmedEmailIdentity(user))return Promise.resolve();
+  // Defer database reads until the Auth callback has released the SDK lock.
+  // Older responses must not show an admin control for a different identity.
+  return Promise.resolve().then(async()=>{
+   if(version!==checkVersion)return;
+   try{
+    const {data:profile,error}=await supabase.from("bd_profiles").select("role,active").eq("user_id",user.id).maybeSingle();
+    if(version===checkVersion)button.hidden=!!error||profile?.role!=="admin"||profile?.active!==true;
+   }catch{
+    if(version===checkVersion)button.hidden=true;
+   }
+  });
  }
  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-  if(event==="SIGNED_OUT"){button.hidden=true;return;}
-  if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"||event==="INITIAL_SESSION"){
-   const userId=session?.user?.id;
-   Promise.resolve().then(()=>syncAdminButton(userId));
+  if(event==="SIGNED_OUT"){syncAdminButton(null);return;}
+  if(["SIGNED_IN","TOKEN_REFRESHED","INITIAL_SESSION","USER_UPDATED","PASSWORD_RECOVERY"].includes(event)){
+   syncAdminButton(event==="PASSWORD_RECOVERY"?null:session?.user);
   }
  });
  const {data:{session}}=await supabase.auth.getSession();
- await syncAdminButton(session?.user?.id);
+ await syncAdminButton(session?.user);
  await import("./main.js");
  window.addEventListener("pagehide",()=>subscription.unsubscribe(),{once:true});
 }
