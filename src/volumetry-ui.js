@@ -2,6 +2,8 @@ import "./volumetry.css";
 import {VOLUME_MODULE,VOLUME_VERSION,fullPolygon,validatePolygon,calibrationFactor,sourceMetadata,fmtVol,compatibleVolumeRecords,validVolumeRecord,normalizeAsciiCrs} from "./volumetry.js";
 import {drawElevationMap,drawVolumeModel,reportModelImage} from "./volumetry-view.js";
 import {submitOdm,odmStatus,downloadOdm,ODM_PHOTO_ACCEPT,validateOdmPhotos} from "./volumetry-odm.js";
+import {SURVEY_METHODS,VERTICAL_TYPES,buildSurveyQuality,surveyQualityRows,surveyQualityText,hasDocumentedVertical} from "./survey-quality.js";
+import {volumeHistoryCsv} from "./volumetry-export.js";
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const number=(v,label,optional=false)=>{if(String(v).trim()===""){if(optional)return null;throw Error("Informe "+label+".");}const n=Number(v);if(!Number.isFinite(n))throw Error(label+" inválida.");return n;};
@@ -35,7 +37,7 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
   <section><h3>5. Processe e meça</h3><p>Transfira os arquivos originais. Processe o conjunto de imagens em um motor de fotogrametria e obtenha um DSM métrico. Use a importação de fotos se houver servidor NodeODM autorizado, ou importe o DSM de outro software. Confira a escala, o contorno, a base e a ausência de lacunas antes de calcular e gerar o PDF 3D.</p><p>O limite de 100 fotos/100 MB do envio é técnico; não reduza a cobertura de campo para caber nele. Para conjuntos maiores, processe fora do aplicativo e importe o DSM recortado.</p></section>
  </div>
  <div class="volume-guide-checklist" aria-label="Conferência antes de processar">
-  <h3>Checklist de campo</h3><p>Marque o que já conferiu. Esta lista é apenas um lembrete temporário e não substitui a validação técnica do levantamento.</p>
+  <h3>Checklist de campo</h3><p>Marque o que já conferiu. Os itens declarados serão registrados com o levantamento; não substituem a validação técnica.</p>
   <label class="volume-check"><input type="checkbox" data-capture-check> Área liberada e condições de voo verificadas.</label>
   <label class="volume-check"><input type="checkbox" data-capture-check> Cobertura de toda a pilha e terreno ao redor, com sobreposição suficiente.</label>
   <label class="volume-check"><input type="checkbox" data-capture-check> Fotos originais e nítidas, sem lacunas visíveis.</label>
@@ -54,6 +56,19 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  <label class="app-field"><span>Finalidade</span><select name="tipo"><option value="stockpile">Estoque / material acumulado</option><option value="comparison">Comparação de superfícies</option></select></label>
  <label class="app-field"><span>Responsável *</span><input name="responsavel" maxlength="160" required></label>
  </div>
+ <details class="volume-details" id="volume-survey"><summary>Dados técnicos do levantamento e referencial</summary>
+ <p>Registre os dados reais de aquisição e processamento. A resolução da grade e o GSD não comprovam a exatidão. Os campos adicionais são opcionais; informações ausentes ficam identificadas como não informadas.</p>
+ <div class="app-grid">
+ <label class="app-field"><span>Método de aquisição</span><select name="surveyMethod">${Object.entries(SURVEY_METHODS).map(([v,label])=>`<option value="${v}">${label}</option>`).join("")}</select></label>
+ <label class="app-field"><span>Equipamento / instrumento</span><input name="surveyEquipment" maxlength="160" placeholder="Fabricante, modelo e método de posicionamento"></label>
+ <label class="app-field"><span>Software de processamento / versão</span><input name="surveyProcessor" maxlength="160"></label>
+ <label class="app-field"><span>GSD informado (cm/pixel) · se aplicável</span><input name="surveyGsd" type="number" min="0.000001" step="any" inputmode="decimal"><small>Informe o valor documentado; não confunda com precisão.</small></label>
+ <label class="app-field"><span>Pontos de apoio utilizados (GCP)</span><input name="surveyControlCount" type="number" min="0" max="100000" step="1" inputmode="numeric"></label>
+ <label class="app-field"><span>Referencial vertical das cotas</span><select name="surveyVerticalType">${Object.entries(VERTICAL_TYPES).map(([v,label])=>`<option value="${v}">${label}</option>`).join("")}</select></label>
+ <label class="app-field"><span>Datum vertical / modelo de conversão / referência local</span><input name="surveyVerticalNote" maxlength="240" placeholder="Referência documentada no relatório do levantamento"></label>
+ </div><p>Confira as unidades e os referenciais no arquivo original. Altitudes geométricas GNSS não são automaticamente equivalentes às altitudes físicas. O aplicativo não converte referenciais verticais.</p>
+ <p class="volume-guide-sources">Referências: <a href="https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/sirgas/16691-projeto-mudanca-do-referencial-geodesico-pmrg.html" target="_blank" rel="noopener noreferrer">IBGE / SIRGAS2000</a> · <a href="https://www.ibge.gov.br/geociencias/modelos-digitais-de-superficie/modelos-digitais-de-superficie/31283-hgeohnor2020-modeloconversaoaltitudesgeometricasgnss-datumverticalsgb.html" target="_blank" rel="noopener noreferrer">IBGE / conversão de altitudes</a> · <a href="https://gdal.org/en/stable/tutorials/geotransforms_tut.html" target="_blank" rel="noopener noreferrer">GDAL / georreferenciamento raster</a>.</p>
+ </details>
  <details class="volume-details" id="volume-processor"><summary>Importar fotos de drones e câmeras</summary>
  <p>Importe fotografias de qualquer marca ou modelo de drone ou câmera, desde que adequadas à fotogrametria. Preserve os originais, a resolução, os metadados e a sobreposição entre imagens. Para outras extensões, converta para JPEG ou TIFF preservando esses dados. A leitura de DNG depende da versão do processador.</p>
  <p>Para processar as fotos, informe um servidor NodeODM próprio ou autorizado, com HTTPS, token e CORS. O Blast 360 ainda não fornece esse servidor. Também é possível importar abaixo um DSM GeoTIFF produzido por outro software de fotogrametria.</p>
@@ -94,7 +109,17 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  <label class="app-field volume-distance" hidden><span>Distância medida em campo (m)</span><input name="known" type="number" min="0" step="any"></label>
  <label class="app-field"><span>Referência / resultado da verificação</span><input name="verificationNote" maxlength="400" placeholder="Método, data, ponto de controle, desvio medido"></label>
  <label class="app-field"><span>Densidade aparente do material (t/m³) · opcional</span><input name="density" type="number" min="0.001" max="10" step="any" placeholder="Sem valor estimado automático"></label>
+ <label class="app-field"><span>Origem da densidade aparente</span><input name="surveyDensityNote" maxlength="240" placeholder="Ensaio, medição, documento ou valor declarado"></label>
  </div>
+ <details class="volume-details" id="volume-independent-checks"><summary>Controle de qualidade — pontos independentes e metas</summary>
+ <p>Use diferenças medidas no relatório de conferência, com sinal modelo menos campo. Não utilize os pontos que participaram do ajuste como evidência independente.</p>
+ <label class="app-field"><span>Pontos de verificação (m) · um por linha</span><textarea name="surveyResiduals" maxlength="24000" rows="5" placeholder="Ponto;dE;dN;dZ"></textarea><small>Separador: ponto e vírgula. Pode usar vírgula decimal. Deixe ΔE e ΔN juntos em branco para um ponto apenas altimétrico; não informe zero quando não houver medida.</small></label>
+ <label class="app-field"><span>Documento / data / origem da conferência</span><input name="surveyCheckRef" maxlength="400" placeholder="Identificação do relatório ou registro de campo"></label>
+ <label class="volume-check"><input name="surveyIndependent" type="checkbox"> Confirmo que os pontos informados não participaram do ajuste da superfície e estão no mesmo referencial.</label>
+ <div class="app-grid"><label class="app-field"><span>Meta de RMSE horizontal (m) · opcional</span><input name="surveyHorizontalTarget" type="number" min="0.000001" step="any" inputmode="decimal"></label><label class="app-field"><span>Meta de RMSE vertical (m) · opcional</span><input name="surveyVerticalTarget" type="number" min="0.000001" step="any" inputmode="decimal"></label></div>
+ <p>O sistema calcula RMSE, desvios máximos e viés vertical apenas dos pontos registrados que você informou. As metas são definidas pelo responsável. Uma amostra isolada não comprova precisão global nem incerteza do volume.</p>
+ <p class="volume-guide-sources"><a href="https://www.asprs.org/Main/Main/Standards/Positional-Accuracy-Standards.aspx" target="_blank" rel="noopener noreferrer">ASPRS — padrões de exatidão posicional</a> · <a href="https://docs.opendronemap.org/gcp/" target="_blank" rel="noopener noreferrer">OpenDroneMap — pontos de apoio</a>.</p>
+ </details>
  <label class="app-field"><span>Observações e limitações</span><textarea name="observacoes" maxlength="1500" rows="3"></textarea></label>
  <p>Sem verificação independente, o relatório identifica uma medição preliminar. Uma referência dimensional não elimina possíveis deformações do modelo.</p>
  </div>
@@ -104,10 +129,10 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  <section class="app-panel volume-results" id="volume-results" hidden><div class="app-section-heading"><div><h2>Reconstrução e resultado</h2><p id="volume-result-title"></p></div></div>
  <canvas id="volume-model" width="1000" height="620" aria-label="Modelo tridimensional da superfície medida"></canvas>
  <div class="volume-controls"><label>Rotação <input id="volume-rotation" type="range" min="0" max="360" value="40"></label><label>Inclinação <input id="volume-tilt" type="range" min="15" max="80" value="35"></label><label>Zoom <input id="volume-zoom" type="range" min="0.7" max="1.3" step="0.05" value="1"></label></div>
- <div id="volume-metrics"></div><p id="volume-quality" class="app-feedback" role="status"></p><p>Modelo de visualização agregado a partir da grade. O cálculo utiliza as células da resolução original e áreas proporcionais no contorno, sem interpolar lacunas.</p>
+ <div id="volume-metrics"></div><p id="volume-quality" class="app-feedback" role="status"></p><details class="volume-details" id="volume-quality-details" hidden><summary>Dados técnicos e controle de qualidade</summary><div id="volume-quality-summary" class="volume-qa-list"></div></details><p>Modelo de visualização agregado a partir da grade. O cálculo utiliza as células da resolução original e áreas proporcionais no contorno, sem interpolar lacunas.</p>
  <div class="app-actions"><button type="button" class="app-btn" id="volume-save">Salvar levantamento</button><button type="button" class="app-btn secondary" id="volume-download">Exportar memória de cálculo (JSON)</button><button type="button" class="app-btn secondary" id="volume-print">Emitir PDF do registro salvo</button></div>
  <p id="volume-save-feedback" class="app-feedback" role="status"></p></section>
- <section class="app-panel"><div class="app-section-heading"><div><h2>Histórico de levantamentos</h2><p>Consulte registros deste projeto e compare levantamentos da mesma área, escala e base de referência.</p></div></div><label class="app-field"><span>Pesquisar histórico</span><input type="search" id="volume-search" placeholder="Código, material, nome…"></label><div id="volume-history" class="volume-history"></div>
+ <section class="app-panel"><div class="app-section-heading"><div><h2>Histórico de levantamentos</h2><p>Consulte registros deste projeto e compare levantamentos da mesma área, escala e base de referência.</p></div></div><label class="app-field"><span>Pesquisar histórico</span><input type="search" id="volume-search" placeholder="Código, material, nome…"></label><div class="app-actions"><button type="button" class="app-btn secondary" id="volume-history-csv">Exportar histórico (CSV)</button></div><div id="volume-history" class="volume-history"></div>
  <div class="volume-step"><h3>Comparar levantamentos</h3><div class="app-grid"><label class="app-field"><span>Levantamento anterior</span><select id="volume-old"></select></label><label class="app-field"><span>Levantamento atual</span><select id="volume-new"></select></label></div><button type="button" class="app-btn secondary" id="volume-compare">Comparar</button><p id="volume-compare-result" class="app-feedback" role="status"></p></div></section>`;
  root.querySelector(".volume-project").textContent=projectName;
  const $=s=>root.querySelector(s),form=$("#volume-form"),field=n=>form.elements.namedItem(n),feedback=$("#volume-feedback"),resultPanel=$("#volume-results");
@@ -124,7 +149,8 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
   for(const f of root.querySelectorAll(".volume-distance"))f.hidden=field("calibration").value!=="distance";
  }
  function map(){coordinateDirty=false;mapPoint=drawElevationMap($("#volume-map"),grid,polygon);$("#volume-coordinates").value=polygon.map(v=>v.map(n=>String(Number(n.toFixed(9)))).join(" ")).join("\n");
-  $("#volume-polygon-info").textContent=polygon.length?polygon.length+" vértice(s) definidos · revise o contorno antes de calcular.":"Sem contorno selecionado.";}
+  const status=$("#volume-polygon-info");status.textContent=polygon.length?polygon.length+" vértice(s) definidos.":"Sem contorno selecionado.";
+  if(grid&&polygon.length>=3){try{const a=validatePolygon(grid,polygon),perimeter=polygon.reduce((sum,v,i)=>{const next=polygon[(i+1)%polygon.length];return sum+Math.hypot(v[0]-next[0],v[1]-next[1]);},0);status.textContent+=" Área na grade original: "+fmtVol(a)+" m² · Perímetro: "+fmtVol(perimeter)+" m (antes de eventual calibração).";}catch(error){status.textContent+=" "+error.message;}}}
  function changePolygon(p){if(busy)return;polygon=p;invalidate();map();}
  function clearSurface(){
   surfaceController?.abort();baseController?.abort();readSeq++;baseSeq++;grid=null;baseGrid=null;polygon=[];invalidate();map();
@@ -133,11 +159,11 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  }
  async function loadSurface(file){
   clearSurface();const seq=readSeq,controller=new AbortController();surfaceController=controller;$("#volume-source-info").textContent="Importando superfície…";
-  try{const g=await runVolumeWorker({type:"import",file},controller.signal);if(!isLive()||seq!==readSeq)return;grid=g;$("#volume-crs-wrap").hidden=!!g.crs;field("crs").value=g.crs||"";field("units").checked=false;field("baseConfirmed").checked=false;$("#volume-source-info").textContent=g.source.name+" · "+g.cols+" × "+g.rows+" células · "+fmtVol(g.dx,3)+" × "+fmtVol(g.dy,3)+" m (unidades a confirmar)"+(g.crs?" · "+g.crs:"");map();}
+  try{const g=await runVolumeWorker({type:"import",file},controller.signal);if(!isLive()||seq!==readSeq)return;grid=g;$("#volume-crs-wrap").hidden=!!g.crs;field("crs").value=g.crs||"";field("units").checked=false;field("baseConfirmed").checked=false;$("#volume-source-info").textContent=g.source.name+" · "+g.cols+" × "+g.rows+" células · "+fmtVol(g.dx,3)+" × "+fmtVol(g.dy,3)+" m (unidades a confirmar)"+(g.crs?" · "+g.crs:"")+" · Referência vertical: "+(g.verticalCrs||"não identificada no arquivo");map();}
   catch(e){if(seq!==readSeq||!isLive())return;$("#volume-source-info").textContent=e.message;showError(e);}
  }
  $("#volume-surface").onchange=()=>{const f=$("#volume-surface").files[0];if(f)void loadSurface(f);else clearSurface();}; 
- $("#volume-reference").onchange=async()=>{const f=$("#volume-reference").files[0],seq=++baseSeq;baseController?.abort();const controller=new AbortController();baseController=controller;baseGrid=null;invalidate();field("baseConfirmed").checked=false;if(!f){$("#volume-base-info").textContent="Sem referência importada.";return;}$("#volume-base-info").textContent="Importando referência…";try{const g=await runVolumeWorker({type:"import",file:f},controller.signal);if(seq!==baseSeq||!isLive())return;baseGrid=g;$("#volume-base-info").textContent=g.source.name+" · "+g.cols+" × "+g.rows+" células · "+(g.crs||"sistema a declarar");}catch(e){if(seq===baseSeq&&isLive())$("#volume-base-info").textContent=e.message;}};
+ $("#volume-reference").onchange=async()=>{const f=$("#volume-reference").files[0],seq=++baseSeq;baseController?.abort();const controller=new AbortController();baseController=controller;baseGrid=null;invalidate();field("baseConfirmed").checked=false;if(!f){$("#volume-base-info").textContent="Sem referência importada.";return;}$("#volume-base-info").textContent="Importando referência…";try{const g=await runVolumeWorker({type:"import",file:f},controller.signal);if(seq!==baseSeq||!isLive())return;baseGrid=g;$("#volume-base-info").textContent=g.source.name+" · "+g.cols+" × "+g.rows+" células · "+(g.crs||"sistema a declarar")+" · Referência vertical: "+(g.verticalCrs||"não identificada no arquivo");}catch(e){if(seq===baseSeq&&isLive())$("#volume-base-info").textContent=e.message;}};
  $("#volume-map").addEventListener("click",e=>{if(!grid||busy||!mapPoint)return;const b=e.currentTarget.getBoundingClientRect(),p=mapPoint((e.clientX-b.left)/b.width*e.currentTarget.width,(e.clientY-b.top)/b.height*e.currentTarget.height);if(!p)return;if(polygon.length>=64){showError(Error("Limite de 64 vértices."));return;}changePolygon([...polygon,p]);});
  $("#volume-full").onclick=()=>grid&&changePolygon(fullPolygon(grid));
  $("#volume-undo").onclick=()=>changePolygon(polygon.slice(0,-1));
@@ -153,8 +179,13 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
   const m=record.metrics,wrap=$("#volume-metrics");wrap.replaceChildren();
   const main=el("div",undefined,"volume-total");main.append(el("small",m.complete?(record.tipo==="comparison"?"VOLUME LÍQUIDO · ACRÉSCIMO − REDUÇÃO":"VOLUME TOTAL ACIMA DA BASE"):"VOLUME PARCIAL · LACUNAS NA SUPERFÍCIE"),el("strong",fmtVol(record.tipo==="comparison"?m.net:m.positive)+" m³"));wrap.append(main);
   const metrics=el("div",undefined,"volume-metrics-grid");
-  for(const [label,value] of [["Área delimitada",fmtVol(m.area)+" m²"],["Área medida válida",fmtVol(m.validArea)+" m²"],["Volume acima da base",fmtVol(m.positive)+" m³"],["Volume abaixo da base",fmtVol(m.negative)+" m³"],["Altura máxima relativa à base",fmtVol(m.maxHeight)+" m"],["Massa acima da base",m.mass===null?"Não determinada":fmtVol(m.mass)+" t"],["Cobertura de dados",fmtVol(m.coverage*100,3)+"%"],["Resolução da grade",fmtVol(m.resolutionX,3)+" × "+fmtVol(m.resolutionY,3)+" m"]]){const tile=el("div",undefined,"volume-metric");tile.append(el("small",label),el("strong",value));metrics.append(tile);}wrap.append(metrics);
+  for(const [label,value] of [["Área delimitada",fmtVol(m.area)+" m²"],["Área em hectares",fmtVol(m.area/10000,4)+" ha"],...(Number.isFinite(m.perimeter)?[["Perímetro",fmtVol(m.perimeter)+" m"]]:[]),["Área medida válida",fmtVol(m.validArea)+" m²"],["Volume acima da base",fmtVol(m.positive)+" m³"],["Volume abaixo da base",fmtVol(m.negative)+" m³"],["Altura máxima relativa à base",fmtVol(m.maxHeight)+" m"],["Altura mínima relativa à base",fmtVol(m.minHeight)+" m"],...(Number.isFinite(m.meanRelativeHeight)?[["Diferença média de cotas",fmtVol(m.meanRelativeHeight)+" m"]]:[]),...(Number.isFinite(m.zMin)&&Number.isFinite(m.zMax)?[["Cotas mínima / máxima originais",fmtVol(m.zMin,3)+" / "+fmtVol(m.zMax,3)+" m"]]:[]),["Massa acima da base",m.mass===null?"Não determinada":fmtVol(m.mass)+" t"],["Cobertura de dados",fmtVol(m.coverage*100,3)+"%"],["Resolução da grade",fmtVol(m.resolutionX,3)+" × "+fmtVol(m.resolutionY,3)+" m"]]){const tile=el("div",undefined,"volume-metric");tile.append(el("small",label),el("strong",value));metrics.append(tile);}wrap.append(metrics);
   $("#volume-quality").textContent=!m.complete?"Há "+fmtVol(m.missingArea,4)+" m² sem cotas válidas. Resultado parcial: salvamento e PDF técnico bloqueados. Corrija o modelo ou o contorno.":["gcp","distance"].includes(record.verification)&&String(record.verificationNote||"").trim()?"Verificação informada pelo responsável; incerteza volumétrica não determinada pelo sistema.":"Medição preliminar, sem verificação independente documentada. Incerteza volumétrica não determinada.";
+  const qualityRows=surveyQualityRows(record),qualityMessage=surveyQualityText(record),qualitySummary=$("#volume-quality-summary");qualitySummary.replaceChildren();$("#volume-quality-details").hidden=!qualityRows;
+  if(qualityRows){for(const [label,value] of qualityRows){const row=el("div",undefined,"volume-qa-row");row.append(el("span",label),el("strong",value));qualitySummary.append(row);}}
+  if(qualityMessage&&m.complete)$("#volume-quality").textContent=qualityMessage;
+  if(!hasDocumentedVertical(record))$("#volume-quality").textContent+=" Referencial vertical não identificado; confirme documentalmente antes de utilizar o resultado.";
+  if(m.density!==null&&!record.surveyQuality?.densityNote)$("#volume-quality").textContent+=" Origem da densidade não informada; a massa é derivada do valor declarado.";
   if(record.tipo==="stockpile"&&m.negative>Math.max(.001,m.positive*.001))$("#volume-quality").textContent+=" Há volume abaixo da base; confira a cota adotada.";
   $("#volume-save").disabled=isSaved||!m.complete||!canWrite;$("#volume-print").disabled=!isSaved;$("#volume-download").disabled=!m.complete;$("#volume-save-feedback").textContent=isSaved?"Registro salvo. Visualização disponível no histórico.":"Confira o resultado antes de salvar.";
   renderModel();
@@ -177,11 +208,12 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
    const mode=field("calibration").value,observed=mode==="distance"?number(field("observed").value,"a distância do modelo"):null,known=mode==="distance"?number(field("known").value,"a distância conhecida"):null;
    const scale=calibrationFactor(mode,observed,known),density=number(field("density").value,"a densidade",true),verification=field("verification").value,verificationNote=field("verificationNote").value.trim();
    if(verification!=="unverified"&&!verificationNote)throw Error("Documente a verificação independente declarada.");
+   const surveyQuality=buildSurveyQuality({method:field("surveyMethod").value,equipment:field("surveyEquipment").value,processor:field("surveyProcessor").value,gsdCm:field("surveyGsd").value,controlCount:field("surveyControlCount").value,verticalType:field("surveyVerticalType").value,verticalNote:field("surveyVerticalNote").value,densityNote:field("surveyDensityNote").value,residualText:field("surveyResiduals").value,checkpointsReference:field("surveyCheckRef").value,independentConfirmed:field("surveyIndependent").checked,horizontalTarget:field("surveyHorizontalTarget").value,verticalTarget:field("surveyVerticalTarget").value,captureChecks:captureChecks.map(c=>c.checked)});
    const identity={nome:name,estoque:stock,material,data:date,responsavel:person,tipo:field("tipo").value,observacoes:field("observacoes").value.trim()};
    const vertices=polygon.map(v=>[...v]),source=sourceMetadata(sourceGrid);
    const {metrics,preview}=await runVolumeWorker({grid:sourceGrid,polygon:vertices,base,options:{density,scale}},controller.signal);
    if(!isLive()||revision!==started)return;
-   computed={...identity,versaoVolumetria:VOLUME_VERSION,_projectId:projectId,source,base:baseMeta,polygon:vertices,calibration:{mode,observed,known,scale},verification,verificationNote,metrics,preview,calculadoEm:new Date().toISOString()};
+   computed={...identity,versaoVolumetria:VOLUME_VERSION,_projectId:projectId,source,base:baseMeta,polygon:vertices,surveyQuality,calibration:{mode,observed,known,scale},verification,verificationNote,metrics,preview,calculadoEm:new Date().toISOString()};
    renderResult(computed);feedback.textContent=metrics.complete?"Cálculo concluído. Confira o modelo e salve.":"Cálculo parcial; revise as áreas sem cobertura.";resultPanel.scrollIntoView({block:"start"});
   }catch(e){if(isLive()&&revision===started)showError(e);}finally{if(calcController===controller)calcController=null;busy=false;if(isLive())$("#volume-calc").disabled=false;}
  };
@@ -201,7 +233,7 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
  const rows=()=>scopedRows().filter(r=>validVolumeRecord(r,{requirePreview:true}));
  function renderHistory(){
   if(!isLive())return;const list=$("#volume-history"),q=$("#volume-search").value.toLowerCase(),all=[...rows()].sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.calculadoEm).localeCompare(String(a.calculadoEm)));list.replaceChildren();
-  const matches=all.filter(r=>[r.nome,r.estoque,r.material,r.data].join(" ").toLowerCase().includes(q));
+  const matches=all.filter(r=>[r.nome,r.estoque,r.material,r.data].join(" ").toLowerCase().includes(q));$("#volume-history-csv").disabled=!all.length;
   if(!matches.length)list.append(el("p","Nenhum levantamento encontrado.","app-empty"));
   for(const r of matches.slice(0,30)){const card=el("article",undefined,"volume-history-card");card.append(el("h3",r.nome),el("p",r.estoque+" · "+r.material+" · "+r.data),el("strong",fmtVol(r.tipo==="comparison"?r.metrics.net:r.metrics.positive)+" m³"));
    const actions=el("div",undefined,"app-actions");actions.append(action("Visualizar 3D",()=>{if(!busy){computed=null;renderResult(r,true);resultPanel.scrollIntoView({block:"start"});}}),action("PDF",()=>print(r)));card.append(actions);list.append(card);}
@@ -210,15 +242,17 @@ export function mountVolumetry({host,projectName,projectId,responsible="",getRec
   for(const id of ["volume-old","volume-new"]){const select=$("#"+id),previous=select.value;select.replaceChildren(new Option("Selecione…",""));for(const r of all)select.append(new Option(r.estoque+" · "+r.data+" · "+r.nome,r._id));if(all.some(r=>r._id===previous))select.value=previous;}
  }
  $("#volume-search").oninput=renderHistory;
+ $("#volume-history-csv").onclick=()=>{const data=volumeHistoryCsv(rows(),projectName,projectId),a=el("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));a.download="historico-topografia.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ for(const id of ["volume-old","volume-new"])$("#"+id).onchange=()=>{$("#volume-compare-result").textContent="";};
  $("#volume-compare").onclick=()=>{const a=rows().find(r=>r._id===$("#volume-old").value),b=rows().find(r=>r._id===$("#volume-new").value),out=$("#volume-compare-result");
-  if(!compatibleVolumeRecords(a,b)||a.data>b.data){out.textContent="Selecione levantamentos em ordem de data, do mesmo estoque, material, finalidade, contorno, referencial, escala e base documentada.";return;}const key=a.tipo==="comparison"?"net":"positive",delta=b.metrics[key]-a.metrics[key];out.textContent="Anterior: "+fmtVol(a.metrics[key])+" m³ · Atual: "+fmtVol(b.metrics[key])+" m³ · Variação: "+(delta>0?"+":"")+fmtVol(delta)+" m³. A comparabilidade do levantamento deve ser confirmada pelo responsável.";};
+  if(!compatibleVolumeRecords(a,b)||a.data>b.data){out.textContent="Selecione levantamentos em ordem de data, do mesmo estoque, material, finalidade, contorno, referencial, escala e base documentada.";return;}const key=a.tipo==="comparison"?"net":"positive",delta=b.metrics[key]-a.metrics[key];out.textContent="Anterior: "+fmtVol(a.metrics[key])+" m³ · Atual: "+fmtVol(b.metrics[key])+" m³ · Variação: "+(delta>0?"+":"")+fmtVol(delta)+" m³"+(a.tipo==="stockpile"&&a.metrics.positive>0?" ("+(delta>0?"+":"")+fmtVol(100*delta/a.metrics.positive)+"%)":"")+". A comparabilidade deve ser conferida pelo responsável."+(hasDocumentedVertical(a)&&hasDocumentedVertical(b)?"":" Referencial vertical insuficientemente documentado em um ou ambos os registros.");};
  // Optional private processor. Only sends photos after explicit confirmation;
  // token is held in the form, never persisted or included in reports.
  const odmParams=()=>({signal:odmController?.signal,endpoint:$("#odm-url").value,token:$("#odm-token").value,id:$("#odm-id").value.trim()});
  const odmAction=async(work)=>{if(odmBusy||busy||!canWrite)return;odmBusy=true;const controller=new AbortController();odmController=controller;$("#odm-cancel").hidden=false;for(const id of ["send","check","download"])$("#odm-"+id).disabled=true;try{await work();}catch(e){if(isLive())$("#odm-feedback").textContent=e.message;}finally{odmBusy=false;if(odmController===controller)odmController=null;if(isLive()){$("#odm-cancel").hidden=true;for(const id of ["send","check","download"])$("#odm-"+id).disabled=false;}}};
  $("#odm-cancel").onclick=()=>odmController?.abort();
  const captureChecks=[...root.querySelectorAll("[data-capture-check]")];
- for(const check of captureChecks)check.addEventListener("change",()=>{$("#volume-capture-progress").textContent=captureChecks.filter(c=>c.checked).length+" de "+captureChecks.length+" itens conferidos.";});
+ for(const check of captureChecks)check.addEventListener("change",()=>{$("#volume-capture-progress").textContent=captureChecks.filter(c=>c.checked).length+" de "+captureChecks.length+" itens conferidos.";invalidate();});
  const odmFiles=()=>({photos:[...$("#odm-photos").files],gcp:$("#odm-gcp").files[0]||null,geo:$("#odm-geo").files[0]||null});
  let photoSeq=0;
  const showPhotoInfo=async()=>{const seq=++photoSeq,{photos,gcp,geo}=odmFiles(),info=$("#odm-photo-info");

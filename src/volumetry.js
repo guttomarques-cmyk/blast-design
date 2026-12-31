@@ -1,4 +1,5 @@
 // Metric raster integration, independent of photo processing or display mesh.
+import {compatibleDeclaredVertical} from "./survey-quality.js";
 export const VOLUME_MODULE="Topografia e Volumetria 3D";
 export const VOLUME_VERSION="volumetria-raster-v1";
 export const MAX_CELLS=2_000_000,MAX_FILE=64*1024*1024;
@@ -95,7 +96,8 @@ export function calculateVolume(grid,polygon,base,{density=null,scale=1}={}){
  // An intersected invalid pixel is never hidden by a relative coverage tolerance.
  const complete=missingCellArea===0&&Math.abs(expected-covered)<=Math.max(expected*1e-8,dx*dy*1e-8);
  const s2=scale**2,s3=scale**3;
- const m={area:expected*s2,validArea:validArea*s2,missingArea:missing*s2,coveredArea:covered*s2,coverage:Math.min(1,validArea/expected),complete,positive:positive*s3,negative:negative*s3,net:(positive-negative)*s3,maxHeight:max*scale,minHeight:min*scale,zMin,zMax,cells,validCells,density,scale,mass:complete&&density!==null?positive*s3*density:null,resolutionX:dx*scale,resolutionY:dy*scale};
+ const perimeter=polygon.reduce((sum,v,i)=>{const next=polygon[(i+1)%polygon.length];return sum+Math.hypot(v[0]-next[0],v[1]-next[1]);},0)*scale;
+ const m={perimeter,meanRelativeHeight:(positive-negative)/validArea*scale,area:expected*s2,validArea:validArea*s2,missingArea:missing*s2,coveredArea:covered*s2,coverage:Math.min(1,validArea/expected),complete,positive:positive*s3,negative:negative*s3,net:(positive-negative)*s3,maxHeight:max*scale,minHeight:min*scale,zMin,zMax,cells,validCells,density,scale,mass:complete&&density!==null?positive*s3*density:null,resolutionX:dx*scale,resolutionY:dy*scale};
  for(const n of Object.values(m))if(typeof n==="number"&&!Number.isFinite(n))fail("Resultado numérico inválido.");
  const preview={cols:pc,rows:pr,dx:dx*step*scale,dy:dy*step*scale,width:width*dx*scale,height:height*dy*scale,datum,values:Array.from(sums,(sum,i)=>weights[i]?(sum/weights[i]-datum)*scale:null),floors:Array.from(floors,(sum,i)=>weights[i]?(sum/weights[i]-datum)*scale:null)};
  return {metrics:m,preview};
@@ -130,9 +132,14 @@ export function validVolumeRecord(r,{requirePreview=false}={}){
  if(r?.versaoVolumetria!==VOLUME_VERSION||!m||m.complete!==true||!["stockpile","comparison"].includes(r.tipo))return false;
  for(const key of ["area","validArea","missingArea","coverage","positive","negative","net","maxHeight","minHeight","resolutionX","resolutionY","scale","cells","validCells"])if(!Number.isFinite(m[key]))return false;
  if(m.area<=0||m.validArea<=0||m.missingArea<0||m.coverage<0||m.coverage>1||m.positive<0||m.negative<0||m.resolutionX<=0||m.resolutionY<=0||m.scale<=0||m.cells<1||m.validCells<1||m.validCells>m.cells)return false;
+ const areaTolerance=Math.max(m.area*1e-8,m.resolutionX*m.resolutionY*1e-8,1e-9);
+ if(Math.abs(m.area-m.validArea)>areaTolerance||m.missingArea>areaTolerance||Math.abs(m.coverage-Math.min(1,m.validArea/m.area))>1e-8||m.minHeight>m.maxHeight||!Number.isSafeInteger(m.cells)||!Number.isSafeInteger(m.validCells)||m.scale<0.1||m.scale>10)return false;
+ if(m.perimeter!==undefined&&(!Number.isFinite(m.perimeter)||m.perimeter<=0))return false;
+ if(m.meanRelativeHeight!==undefined&&!Number.isFinite(m.meanRelativeHeight))return false;
  if(Math.abs(m.net-(m.positive-m.negative))>Math.max(1e-8,(m.positive+m.negative)*1e-10))return false;
  if(m.density!==null&&(!Number.isFinite(m.density)||m.density<=0||m.density>10))return false;
  if(m.mass!==null&&(!Number.isFinite(m.mass)||m.mass<0))return false;
+ if(m.density===null?m.mass!==null:m.mass===null||Math.abs(m.mass-m.positive*m.density)>Math.max(1e-8,m.positive*m.density*1e-10))return false;
  if(!sameContour(r.polygon,r.polygon)||!r.source?.crs||!["flat","reference"].includes(r.base?.type))return false;
  if(r.base.type==="flat"&&!Number.isFinite(r.base.elevation))return false;
  if(r.base.type==="reference"&&!r.base.source?.sha256)return false;
@@ -147,6 +154,7 @@ export function validVolumeRecord(r,{requirePreview=false}={}){
 }
 export function compatibleVolumeRecords(a,b){
  if(!validVolumeRecord(a)||!validVolumeRecord(b)||a._id===b._id||a._projectId!==b._projectId||String(a.estoque).trim().toLowerCase()!==String(b.estoque).trim().toLowerCase()||String(a.material).trim().toLowerCase()!==String(b.material).trim().toLowerCase()||a.tipo!==b.tipo||a.source.crs!==b.source.crs||(a.source.verticalCrs||null)!==(b.source.verticalCrs||null)||a.base.type!==b.base.type||a.metrics.scale!==b.metrics.scale)return false;
+ if(!compatibleDeclaredVertical(a,b))return false;
  // Never present the difference of different study areas as a measured stock change.
  const tolerance=Math.min(a.metrics.resolutionX,a.metrics.resolutionY,b.metrics.resolutionX,b.metrics.resolutionY)/a.metrics.scale*1e-6;
  if(!sameContour(a.polygon,b.polygon,tolerance))return false;

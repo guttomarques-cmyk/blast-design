@@ -701,6 +701,7 @@ try{
  assert.equal(await vol.locator('[name="nome"]').inputValue(),"");
  await captureGuide.locator("[data-capture-check]").first().uncheck();
  await captureGuide.getByText("0 de 5 itens conferidos.",{exact:true}).waitFor();
+ await captureGuide.locator("[data-capture-check]").first().check();
  await captureGuide.getByText("Guia de campo — como tirar as fotos",{exact:true}).click();
  await vol.getByText("Importar fotos de drones e câmeras",{exact:true}).click();
  assert.doesNotMatch(await dp.locator("#volume-processor").innerText(),/DJI Mini 3/i);
@@ -716,6 +717,13 @@ try{
  await vol.locator('[name="estoque"]').fill("EST-01");
  await vol.locator('[name="material"]').fill("Brita fixture");
  await vol.locator('[name="responsavel"]').fill("Topógrafo fixture");
+ await dp.locator("#volume-survey summary").click();
+ await vol.locator('[name="surveyMethod"]').selectOption("gnss");
+ await vol.locator('[name="surveyEquipment"]').fill("Instrumento sintético");
+ await vol.locator('[name="surveyVerticalType"]').selectOption("local");
+ await vol.locator('[name="surveyVerticalNote"]').fill("Referência local fixture");
+ await vol.locator('[name="surveyControlCount"]').fill("4");
+ await dp.locator("#volume-survey summary").click();
  await dp.locator("#volume-surface").setInputFiles({name:"fixture-dsm.tif",mimeType:"image/tiff",buffer:Buffer.from("SUkqAAgAAAARAAABAwABAAAAAgAAAAEBAwABAAAAAgAAAAIBAwABAAAAIAAAAAMBAwABAAAACAAAAAYBAwABAAAAAQAAABEBBAABAAAAkAEAABUBAwABAAAAAQAAABYBAwABAAAAAgAAABcBBAABAAAAGwAAABwBAwABAAAAAQAAAD0BAwABAAAAAQAAAFMBAwABAAAAAgAAAA6DDAADAAAA4AAAAIKEDAAGAAAA+AAAAK+HAwAgAAAAKAEAALGHAgAoAAAAaAEAAIGkAgAGAAAA2gAAAAAAAAAtOTk5OQAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgIQeQQAAAIAwwV1BAAAAAAAAAAABAAEAAAAHAAAEAAABAAEAAQQAAAEAAQACBLGHGwAAAAEIsYcMABsABggAAAEAjiMADAAAAQDufAQMAAABACkjU0lSR0FTIDIwMDAgLyBVVE0gem9uZSAyMlN8U0lSR0FTIDIwMDB8AHicARAA7/8CAAAAAgAAAAIAAAACAAAAAGAACQ==","base64")});
  await dp.getByText("2 × 2 células",{exact:false}).waitFor();
  await vol.locator('[name="units"]').check();
@@ -726,10 +734,22 @@ try{
  await dp.locator("#volume-full").click();
  await vol.locator('[name="calibration"]').selectOption("native");
  await vol.locator('[name="density"]').fill("1.6");
+ await vol.locator('[name="surveyDensityNote"]').fill("Ensaio fixture");
+ await dp.locator("#volume-independent-checks summary").click();
+ await vol.locator('[name="surveyResiduals"]').fill("P1;0,03;0,04;0,10\nP2;;;-0,10");
+ await vol.locator('[name="surveyCheckRef"]').fill("Relatório sintético");
+ await vol.locator('[name="surveyIndependent"]').check();
+ await vol.locator('[name="surveyHorizontalTarget"]').fill("0.06");
+ await vol.locator('[name="surveyVerticalTarget"]').fill("0.09");
+ await dp.locator("#volume-independent-checks summary").click();
  await dp.locator("#volume-calc").click();
  await dp.locator("#volume-results").waitFor();
  await dp.locator(".volume-total strong").getByText("8,00 m³",{exact:true}).waitFor();
  assert.match(await dp.locator("#volume-metrics").innerText(),/12,80 t/);
+ assert.match(await dp.locator("#volume-metrics").innerText(),/Perímetro/);
+ await dp.locator("#volume-quality-details summary").click();
+ assert.match(await dp.locator("#volume-quality-summary").innerText(),/RMSE vertical/);
+ assert.match(await dp.locator("#volume-quality-summary").innerText(),/Acima da meta informada/);
  // Unapplied edits can never leave an old result available for saving.
  await dp.getByText("Editar coordenadas do contorno",{exact:true}).click();
  await dp.locator("#volume-coordinates").fill("500000 7800002\n500001 7800002\n500000 7800001");
@@ -747,8 +767,12 @@ try{
  await volumePDF.waitForFunction(()=>[...document.querySelectorAll("figure img")].some(i=>i.complete&&i.naturalWidth>0));
  assert.match(await volumePDF.locator("body").innerText(),/VOLUME TOTAL ACIMA DA BASE/);
  assert.match(await volumePDF.locator("body").innerText(),/8,00 m³/);
- assert.match(await volumePDF.locator("body").innerText(),/PRELIMINAR/);
+ assert.match(await volumePDF.locator("body").innerText(),/VERIFICAÇÃO AMOSTRAL/);
+ assert.match(await volumePDF.locator("body").innerText(),/Qualidade topográfica e aquisição/);
+ assert.match(await volumePDF.locator("body").innerText(),/P1/);
  await volumePDF.close();
+ const [historyCsv]=await Promise.all([dp.waitForEvent("download"),dp.locator("#volume-history-csv").click()]);
+ assert.equal(historyCsv.suggestedFilename(),"historico-topografia.csv");
  // Demonstration sessions intentionally get a new isolated namespace on a real reload.
  // Verify durable IndexedDB contents, then reopen the module within this same session.
  const persistedVolume=await dp.evaluate(()=>new Promise((resolve,reject)=>{
@@ -765,6 +789,8 @@ try{
  }));
  assert.equal(persistedVolume.length,1,"The result was committed to IndexedDB");
  assert.equal(persistedVolume[0].nome,"Levantamento sintético");
+ assert.equal(persistedVolume[0].surveyQuality.stats.count,2);
+ assert.equal(persistedVolume[0].surveyQuality.captureChecks[0],true);
  await dp.locator("#volume-back").click();
  await dp.locator('[data-workspace-module="Topografia e Volumetria 3D"]').click();
  await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();

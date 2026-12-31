@@ -25,7 +25,15 @@ export function drawElevationMap(canvas,grid,polygon=[]){
  const {ic,min,max}=cachedElevation(grid);ctx.drawImage(ic,ox,oy,dw,dh);ctx.strokeStyle="#d1dee0";ctx.lineWidth=1;ctx.strokeRect(ox,oy,dw,dh);
  const point=v=>[ox+(v[0]-b.west)*k,oy+(b.north-v[1])*k];
  if(polygon.length){ctx.beginPath();for(let i=0;i<polygon.length;i++){const [x,y]=point(polygon[i]);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}if(polygon.length>2){ctx.closePath();ctx.fillStyle="#f2c94c38";ctx.fill();}ctx.strokeStyle="#fff0ae";ctx.lineWidth=2.5;ctx.stroke();for(const v of polygon){const [x,y]=point(v);ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle="#fff3bd";ctx.fill();}}
- ctx.fillStyle="#f0f4f4";ctx.font="13px sans-serif";ctx.fillText("N ↑",10,17);ctx.fillText("Cota: "+fmtVol(min,2)+" – "+fmtVol(max,2)+" m",10,h-6);
+ ctx.fillStyle="#f0f4f4";ctx.font="13px sans-serif";ctx.fillText("N ↑",10,17);ctx.fillText("Cota original: "+fmtVol(min,2)+" – "+fmtVol(max,2)+" m",10,h-6);
+ // Metric scale bar refers to the imported grid before any optional scale correction.
+ const maxBar=Math.min(120,dw*.4)/k;
+ if(Number.isFinite(maxBar)&&maxBar>0){
+  const power=10**Math.floor(Math.log10(maxBar)),length=([5,2,1].find(v=>v*power<=maxBar)||1)*power,pixels=length*k;
+  const x=w-pixels-16,y=18;ctx.fillStyle="#10191f";ctx.fillRect(x-8,y-14,pixels+16,38);ctx.strokeStyle="#f0f4f4";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.moveTo(x,y);ctx.lineTo(x+pixels,y);ctx.moveTo(x+pixels,y-4);ctx.lineTo(x+pixels,y+4);ctx.stroke();
+  ctx.fillStyle="#f0f4f4";ctx.font="12px sans-serif";const label=fmtVol(length,length<1?3:0)+" m";ctx.fillText(label,w-16-ctx.measureText(label).width,y+17);
+ }
  return (x,y)=>x<ox||x>ox+dw||y<oy||y>oy+dh?null:[b.west+(x-ox)/k,b.north-(y-oy)/k];
 }
 // Render metric height differences above the declared base; all cells are from a
