@@ -919,6 +919,8 @@ try{
   await dp.locator("#resetar-3d").click();
   await dp.locator("#tela-cheia-3d").click();
   assert(await view3d.evaluate(el=>Math.abs(el.getBoundingClientRect().width-innerWidth)<=1&&Math.abs(el.getBoundingClientRect().height-innerHeight)<=1),"3D expanded panel fills viewport");
+  await dp.locator("#bd-demo-banner").waitFor({state:"visible"});
+  assert(await dp.locator("#sair-tela-cheia-3d").evaluate(el=>el.getBoundingClientRect().top>=document.getElementById("bd-demo-banner").getBoundingClientRect().bottom),"fullscreen exit is below the visible demo banner");
   await dp.locator("#sair-tela-cheia-3d").click();
   assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
  }

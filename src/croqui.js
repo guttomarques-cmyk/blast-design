@@ -747,6 +747,11 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
   rotulos3d.setAttribute("aria-pressed",String(ocultos));
   rotulos3d.textContent=ocultos?"Exibir rótulos":"Ocultar rótulos";atualizarRotulos3D();
  };
+ const avisoDemo3d=document.getElementById("bd-demo-banner");
+ const ajustarEspacoAviso3d=()=>{
+  const altura=avisoDemo3d?.getBoundingClientRect().height||0;
+  vista3d.style.setProperty("--bd-demo-banner-height",`${Math.ceil(altura)}px`);
+ };
  const sairTelaCheia3d=()=>{
   vista3d.classList.remove("bd-3d-expanded");
   telaCheia3d.setAttribute("aria-pressed","false");
@@ -755,6 +760,7 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
  telaCheia3d.onclick=()=>{
   if(vista3d.classList.contains("bd-3d-expanded")){sairTelaCheia3d();return;}
   vista3d.classList.add("bd-3d-expanded");
+  ajustarEspacoAviso3d();
   telaCheia3d.setAttribute("aria-pressed","true");
   telaCheia3d.textContent="Sair da tela cheia";document.getElementById("sair-tela-cheia-3d").focus({preventScroll:true});atualizarRotulos3D();
  };
@@ -775,11 +781,13 @@ export async function iniciarCroqui(voltar, projetoId=null, usuarioId=null) {
   let lastWidth=0;
   const observer=new ResizeObserver(()=>{
    if(!vista3d.isConnected){observer.disconnect();return;}
+   if(vista3d.classList.contains("bd-3d-expanded"))ajustarEspacoAviso3d();
    if(vista3d.hidden||!cena3d)return;
    const width=cena3d.svg.parentElement.clientWidth;
    if(width!==lastWidth){lastWidth=width;atualizarRotulos3D();}
   });
   observador3d=observer;observer.observe(vista3d.querySelector(".bd-3d-wrap"));
+  if(avisoDemo3d)observer.observe(avisoDemo3d);
  }
 
  document.getElementById("fechar-modal").onclick=()=>document.getElementById("modal-furo").hidden=true;
