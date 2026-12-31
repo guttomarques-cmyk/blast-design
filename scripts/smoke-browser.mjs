@@ -249,7 +249,7 @@ try{
  let signupRequests=0,recoveryRequests=0,passwordChanges=0,recoveryUserReads=0,fixtureActivated=false;
  const unexpected=[];
  const cors={"access-control-allow-origin":origin,"access-control-allow-credentials":"true","access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, PUT, OPTIONS"};
- await online.route("**/*",async route=>{
+ const routeCommercialFixture=async route=>{
   const req=route.request(),u=new URL(req.url());
   if(u.origin===fixtureOrigin){
    if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
@@ -325,7 +325,8 @@ try{
   if(req.resourceType()==="image"&&u.origin!==origin)return route.abort();
   if(u.origin!==origin||u.pathname.startsWith("/api/")){unexpected.push(req.method()+" "+u.origin+u.pathname);return route.abort();}
   return route.continue();
- });
+ };
+ await online.route("**/*",routeCommercialFixture);
  const op=await online.newPage();await op.goto(origin,{waitUntil:"load"});
  await op.locator("#bd-auth-form").waitFor();
  assert.equal(await op.locator("#bd-boot-status").isVisible(),false);
@@ -450,6 +451,34 @@ try{
  assert.equal(await commercialPDF.locator("figure img").count(),1);
  assert.equal(await commercialPDF.locator("[data-report-module]").count(),1);
  await commercialPDF.close();
+ // Separate desktop context: independently authenticate and read the same
+ // synthetic remote record, without inheriting mobile storage or credentials.
+ const desktop=await browser.newContext({serviceWorkers:"block",viewport:{width:1440,height:900}});
+ await desktop.route("**/*",routeCommercialFixture);
+ try{
+  const desk=await desktop.newPage();await desk.goto(origin,{waitUntil:"load"});
+  await desk.locator("#bd-auth-form").waitFor();
+  await desk.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+  await desk.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+  await desk.locator('#bd-auth-form button[type="submit"]').click();
+  const dp=desk.locator("#bd-commercial-workspace");
+  await dp.getByRole("button",{name:"Acessar projetos"}).click();
+  await dp.getByText("Projeto online fixture",{exact:true}).waitFor();
+  await dp.locator("[data-open-project]").click();
+  await dp.getByRole("button",{name:"Sismografia",exact:true}).click();
+  await dp.getByText("Bancada fixture",{exact:false}).first().waitFor();
+  await dp.getByText("rev. 2",{exact:false}).waitFor();
+  const persistedPhoto=dp.getByAltText("Fotografia do registro", {exact:true});
+  await persistedPhoto.waitFor();
+  assert.equal(await persistedPhoto.getAttribute("src"), recordFixture.payload.fotos[0].data);
+  await dp.getByRole("button",{name:"Editar",exact:true}).click();
+  assert.equal(await dp.locator('input[name="ppv"]').inputValue(),"2.0");
+  await dp.getByRole("button",{name:"Sair",exact:true}).click();
+  await desk.locator("#bd-auth-form").waitFor();
+  assert.equal(await dp.count(),0);
+  assert.equal(recordSaves,2);
+  console.log("Browser smoke: registro salvo no celular, relido em desktop independente com revisão e foto, logout sem dados remanescentes aprovados.");
+ }finally{await desktop.close();}
  await panel.getByRole("button",{name:"← Projeto",exact:true}).click();
   assert.equal(await panel.getByRole("button",{name:"Pedidos de Serviço",exact:true}).count(),0);
   assert.equal(await panel.getByRole("button",{name:"Pedidos vinculados anteriormente",exact:true}).count(),0);
