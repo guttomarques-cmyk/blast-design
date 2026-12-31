@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { isConfirmedEmailIdentity } from "./workspace-session.js";
 import { beginPortalView, singlePortalAction } from "./portal-view-state.js";
 import { clientProjectPermission, canDownloadProjectFile, normalizeOperationalSummary, hasConflictingOperationalLink } from "./portal-access.js";
 
@@ -38,6 +39,7 @@ async function renderSession(root){
  const {data:{user},error:userError}=await supabase.auth.getUser();
  if(!current())return;
  if(userError||!user){renderLogin(root);msg(root,"Não foi possível validar a sessão. Entre novamente.",true);return;}
+ if(!isConfirmedEmailIdentity(user)){renderLogin(root);msg(root,"Confirme o e-mail antes de entrar.",true);return;}
  const {data:profile,error}=await supabase.from("bd_profiles").select("user_id,full_name,role,company_id,active").eq("user_id",user.id).maybeSingle();
  if(!current())return;
  if(error||!profile||!profile.active){await supabase.auth.signOut();if(!current())return;renderLogin(root);msg(root,"Perfil não configurado ou desativado. Solicite acesso ao administrador.",true);return;}

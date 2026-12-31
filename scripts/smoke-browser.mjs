@@ -587,9 +587,15 @@ try{
  // Simulate a provider returning an authenticated but unconfirmed identity.
  fixtureEmailConfirmed=false;
  const unconfirmed=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
- await unconfirmed.route("**/*",routeCommercialFixture);
+ const unconfirmedAccountReads=[];
+ await unconfirmed.route("**/*",async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin===fixtureOrigin&&(url.pathname==="/rest/v1/bd_profiles"||url.pathname==="/rest/v1/rpc/bd_commercial_my_account_status")){
+   unconfirmedAccountReads.push({path:url.pathname,select:url.searchParams.get("select")});
+  }
+  return routeCommercialFixture(route);
+ });
  const up=await unconfirmed.newPage();
- const readsBeforeUnconfirmed=profileReads;
  await up.goto(origin,{waitUntil:"load"});
  await up.locator("#bd-auth-form").waitFor();
  await up.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
@@ -597,12 +603,12 @@ try{
  await up.locator('#bd-auth-form button[type="submit"]').click();
  await up.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
  assert.equal(await up.locator("#bd-commercial-workspace").count(),0);
- assert.equal(profileReads,readsBeforeUnconfirmed);
+ assert.deepEqual(unconfirmedAccountReads,[],"Unconfirmed identity must not query account data");
  await up.reload({waitUntil:"load"});
  await up.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
  assert.equal(await up.locator("#bd-commercial-workspace").count(),0);
  assert.equal(await up.locator(".bd-layout").isVisible(),false);
- assert.equal(profileReads,readsBeforeUnconfirmed);
+ assert.deepEqual(unconfirmedAccountReads,[],"Unconfirmed identity must not query account data");
  await unconfirmed.close();
  assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
  console.log("Browser smoke: identidade sem e-mail confirmado permanece bloqueada após login e reload.");
