@@ -266,7 +266,7 @@ try{
     passwordChanges++;assert.equal(req.postDataJSON().password,"new-fixture-password");return respond(fixtureUser);
    }
    if(u.pathname==="/auth/v1/token"&&req.method()==="POST"&&u.searchParams.get("grant_type")==="password")return respond({access_token:jwt,refresh_token:"fixture-refresh",expires_in:3600,expires_at:epoch+3600,token_type:"bearer",user:fixtureEmailConfirmed?fixtureUser:{...fixtureUser,email_confirmed_at:null}});
-   if(u.pathname==="/auth/v1/user"&&req.method()==="GET"){recoveryUserReads++;return respond(fixtureUser);}
+   if(u.pathname==="/auth/v1/user"&&req.method()==="GET"){recoveryUserReads++;return respond(fixtureEmailConfirmed?fixtureUser:{...fixtureUser,email_confirmed_at:null});}
    if(u.pathname==="/auth/v1/logout"&&req.method()==="POST")return route.fulfill({status:204,headers:cors});
    if(u.pathname==="/rest/v1/bd_profiles"&&req.method()==="GET"){profileReads++;return respond([]);}
    if(u.pathname==="/rest/v1/rpc/bd_commercial_my_account_status"&&req.method()==="POST")return respond({status:"account_only",operationalAccessGranted:false,memberships:fixtureActivated?[{accountId,planId:"empresarial",role:fixtureRole,billingState:"verified",limits:{seats:10,projects:50,analyses:100},usage:{seats:1,projects:0,analyses:0}}]:[]});
@@ -580,21 +580,32 @@ try{
  assert.equal(await op.locator(".bd-layout").isVisible(),false);
  await otherTab.close();
  console.log("Browser smoke: troca de identidade entre abas remove o workspace anterior.");
- // Simulate a misconfigured provider returning an authenticated but unconfirmed identity.
- // Such a session must not trigger an account-profile read, including after reload.
- const readsBeforeUnconfirmed=profileReads;fixtureEmailConfirmed=false;
- await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
- await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
- await op.locator('#bd-auth-form button[type="submit"]').click();
- await op.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
- assert.equal(await panel.count(),0);assert.equal(profileReads,readsBeforeUnconfirmed);
- await op.reload({waitUntil:"load"});
- await op.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
- assert.equal(await panel.count(),0);assert.equal(await op.locator(".bd-layout").isVisible(),false);assert.equal(profileReads,readsBeforeUnconfirmed);
- console.log("Browser smoke: identidade sem e-mail confirmado permanece bloqueada após login e reload.");
- assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
+ // Complete the previous, multi-tab context before counting profile reads.
  await online.close();
  console.log("Browser smoke: login comercial, projeto, registro, fotografia, edição, impressão, perda de conexão e logout sem APIs legadas aprovados.");
+ // Use a clean context so no earlier tab/session can initiate a profile request.
+ // Simulate a provider returning an authenticated but unconfirmed identity.
+ fixtureEmailConfirmed=false;
+ const unconfirmed=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+ await unconfirmed.route("**/*",routeCommercialFixture);
+ const up=await unconfirmed.newPage();
+ const readsBeforeUnconfirmed=profileReads;
+ await up.goto(origin,{waitUntil:"load"});
+ await up.locator("#bd-auth-form").waitFor();
+ await up.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+ await up.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+ await up.locator('#bd-auth-form button[type="submit"]').click();
+ await up.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
+ assert.equal(await up.locator("#bd-commercial-workspace").count(),0);
+ assert.equal(profileReads,readsBeforeUnconfirmed);
+ await up.reload({waitUntil:"load"});
+ await up.getByRole("status").filter({hasText:"Confirme o e-mail antes de entrar"}).waitFor();
+ assert.equal(await up.locator("#bd-commercial-workspace").count(),0);
+ assert.equal(await up.locator(".bd-layout").isVisible(),false);
+ assert.equal(profileReads,readsBeforeUnconfirmed);
+ await unconfirmed.close();
+ assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
+ console.log("Browser smoke: identidade sem e-mail confirmado permanece bloqueada após login e reload.");
 
  // Synthetic demonstration only. Intercept the redemption endpoint locally;
  // never connect to the real project, user accounts or client data.
