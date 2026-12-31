@@ -1,3 +1,4 @@
+import {isStoredPhoto,reportDrawing} from "./record-media.js";
 // Document presentation only: all quantities are supplied by the existing record.
 const escapeHtml=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const text=v=>String(v??"").trim()===""?"—":escapeHtml(v);
@@ -45,7 +46,7 @@ h3{font-size:10pt;line-height:1.2;font-weight:800;color:#273a44;margin:0 0 2mm}
 [data-report-page="technical"] .report-block{margin:2.5mm 0}
 .report-card.primary{background:#e9edf0;border-top:2px solid #c9a217}
 .drawing{width:100%;height:82mm;border:1px solid #40515a;border-radius:1.5mm;background:#171c20;display:flex;align-items:center;justify-content:center;overflow:hidden;break-inside:avoid}
-.drawing svg{display:block;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;min-width:0!important;min-height:0!important;transform:none!important}
+.drawing .report-drawing-image{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}.drawing-unavailable{color:#e5e7eb;padding:12px}
 .drawing-3d{height:136mm}
 .drawing-caption{font-size:8pt;color:#53636c;margin:1.5mm 0 0;overflow-wrap:anywhere}
 .category-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2mm}
@@ -94,7 +95,7 @@ export function croquiReportHtml({campos={},furos=[],categorias={},produtos=[],m
  const cover=`<section class="page cover" data-report-page="overview">
   <header class="doc-heading"><div><div class="brand">BLAST 360 · DOCUMENTAÇÃO TÉCNICA</div><h1>CROQUI DE PERFURAÇÃO</h1></div></header>
   ${grid(idItems,"identity-grid")}
-  ${block("Representação gráfica — vista superior",`<div class="drawing">${svg2d}</div><p class="drawing-caption">${fmt(total,0)} registros no croqui. A identificação completa está na tabela de conferência individual.</p>`)}
+  ${block("Representação gráfica — vista superior",`<div class="drawing">${reportDrawing(svg2d,"Representação 2D do croqui",escapeHtml)}</div><p class="drawing-caption">${fmt(total,0)} registros no croqui. A identificação completa está na tabela de conferência individual.</p>`)}
   ${block("Categorias cadastradas",`<div class="category-grid">${categoryItems||'<span>Sem categorias registradas.</span>'}</div>`)}
   ${block("Resumo do croqui",grid([["Total de furos",fmt(total,0),"primary"],["Conferidos",fmt(conferidos,0)],["Pendentes",fmt(total-conferidos,0)],["Metros previstos",quantity(somaPrevista,"m",1)],["Metros executados",quantity(somaExecutada,"m",1)]],"grid-5"))}
  </section>`;
@@ -123,7 +124,7 @@ export function croquiReportHtml({campos={},furos=[],categorias={},produtos=[],m
   <div class="notes-and-signatures"><section class="report-block"><h3>Observações gerais</h3><div class="boxed-text">${text(c.observacoes)}</div></section>
   <div class="signatures"><div class="signature">Responsável: ${text(c.responsavel)}</div><div class="signature">Conferência: ${text(c.conferente)}</div></div></div>
  </section>`;
- const model=svg3d?`<section class="page" data-report-page="model3d">${heading("Representação tridimensional esquemática da bancada")}<div class="drawing drawing-3d">${svg3d}</div><p class="drawing-caption">Vista geral esquemática. A numeração da vista é filtrada para evitar sobreposição; todos os registros permanecem na tabela de conferência individual.</p></section>`:"";
+ const model=svg3d?`<section class="page" data-report-page="model3d">${heading("Representação tridimensional esquemática da bancada")}<div class="drawing drawing-3d">${reportDrawing(svg3d,"Representação 3D do croqui",escapeHtml)}</div><p class="drawing-caption">Vista geral esquemática. A numeração da vista é filtrada para evitar sobreposição; todos os registros permanecem na tabela de conferência individual.</p></section>`:"";
  const rows=furos.map(f=>{
   const diff=f.executada!==""&&f.executada!=null&&f.prevista!==""&&f.prevista!=null&&Number.isFinite(Number(f.executada))&&Number.isFinite(Number(f.prevista))?fmt(Number(f.executada)-Number(f.prevista)):"—";
   return `<tr data-report-hole="${escapeHtml(f.id)}"><td class="record-id">${text(f.id)}</td><td class="numeric">${text(f.linha)}</td><td class="numeric">${text(f.posicao)}</td><td class="numeric">${fmt(f.prevista)}</td><td class="numeric">${fmt(f.executada)}</td><td class="numeric">${diff}</td><td>${text(categorias[f.categoria]?.nome??f.categoria)}</td><td>${text(f.status)}</td><td class="numeric">${text(f.tempoLigacao)}</td><td${obsLong(f)?' class="obs-ref"':""}>${obsLong(f)?`Consultar observação do furo ${text(f.id)}`:text(f.observacao)}</td></tr>`;
@@ -131,7 +132,7 @@ export function croquiReportHtml({campos={},furos=[],categorias={},produtos=[],m
  const records=`<section class="page" data-report-page="individual">${heading("Conferência individual dos furos",`${fmt(total,0)} registros · cada linha corresponde a um furo cadastrado.`)}<div class="table-scroll"><table class="data-table individual" data-individual-table><colgroup>${tableColWidths.map(w=>`<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th scope="col">Furo</th><th scope="col">Linha</th><th scope="col">Posição</th><th scope="col">Prof. prevista (m)</th><th scope="col">Prof. executada (m)</th><th scope="col">Diferença (m)</th><th scope="col">Categoria</th><th scope="col">Situação</th><th scope="col">Tempo</th><th scope="col">Observações</th></tr></thead><tbody>${rows||'<tr><td colspan="10">Nenhum furo cadastrado.</td></tr>'}</tbody></table></div></section>`;
  const longObs=furos.filter(obsLong);
  const appendix=longObs.length?`<section class="page" data-report-page="observations">${heading("Observações complementares")}${longObs.map(f=>`<article class="observation" data-observation-hole="${escapeHtml(f.id)}"><h3>Furo ${text(f.id)}</h3><p>${text(f.observacao)}</p></article>`).join("")}</section>`:"";
- const photo=fotoBancada?`<section class="page" data-report-page="reference-photo">${heading("Fotografia de referência da bancada")}<figure class="single-photo"><img src="${escapeHtml(fotoBancada)}" alt="Foto de referência da bancada"><figcaption>Imagem anexada ao cadastro do croqui.</figcaption></figure></section>`:"";
- const gallery=fotos.length?`<section class="page" data-report-page="photos">${heading("Registro fotográfico do carregamento")}<div class="photo-grid">${fotos.map(f=>`<figure class="module-photo"><img src="${escapeHtml(f.data)}" alt="Foto do carregamento"><figcaption>${text(f.nome||"Foto do carregamento")}</figcaption></figure>`).join("")}</div></section>`:"";
+ const photo=fotoBancada?`<section class="page" data-report-page="reference-photo">${heading("Fotografia de referência da bancada")}<figure class="single-photo">${isStoredPhoto(fotoBancada)?'<img src="'+escapeHtml(fotoBancada)+'" alt="Foto de referência da bancada">':'<p>Fotografia indisponível para impressão.</p>'}<figcaption>Imagem anexada ao cadastro do croqui.</figcaption></figure></section>`:"";
+ const gallery=fotos.length?`<section class="page" data-report-page="photos">${heading("Registro fotográfico do carregamento")}<div class="photo-grid">${fotos.map(f=>`<figure class="module-photo">${isStoredPhoto(f?.data)?'<img src="'+escapeHtml(f.data)+'" alt="Foto do carregamento">':'<p>Fotografia indisponível para impressão.</p>'}<figcaption>${text(f?.nome||"Foto do carregamento")}</figcaption></figure>`).join("")}</div></section>`:"";
  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${CROQUI_REPORT_CSS}</style></head><body>${cover}${technical}${model}${records}${appendix}${photo}${gallery}</body></html>`;
 }

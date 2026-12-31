@@ -92,7 +92,7 @@ export function mountSharing({host,client,account,project=null,mode,check,onBack
    if(d.hasPdf===true)card.append(button("Baixar PDF",()=>void run(async()=>{
     const r=await portal({p_action:"download",p_project:projectId,p_doc:d.id});scoped();
     if(typeof r.pdf!=="string"||r.pdf.length>2796204||!/^JVBERi0/.test(r.pdf))throw Error("Arquivo não confirmado.");
-    const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const a=el("a");a.href=url;a.download="BLAST-DESIGN-"+d.id+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const bytes=Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const a=el("a");a.href=url;a.download="BLAST-360-"+d.id+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    })));
    if(manager)card.append(button("Retirar publicação",()=>{if(confirm("Retirar o acesso dos clientes a este documento?"))void run(async()=>{await portal({p_action:"revoke",p_project:projectId,p_doc:d.id},"revoked");await showDocuments(projectId,title);notify("Publicação retirada.");});}));
    host.append(card);

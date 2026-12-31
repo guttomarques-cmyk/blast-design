@@ -12,7 +12,7 @@ let database=null;
 let writeChain=Promise.resolve();
 let initialization=null;
 
-// Only BLAST DESIGN record keys belong to this migration. Auth and other
+// Only BLAST 360 record keys belong to this migration. Auth and other
 // applications retain their own browser storage. Never restore old auth tokens.
 export function planLegacyMigration(local, existing){
  const records=[];const redundant=[];
@@ -33,7 +33,7 @@ function abrirBanco(){
   request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(STORE_NAME))db.createObjectStore(STORE_NAME,{keyPath:"key"});};
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error||new Error("Não foi possível abrir o armazenamento local."));
-  request.onblocked=()=>reject(new Error("O armazenamento está ocupado em outra aba. Feche as outras abas do BLAST DESIGN e tente novamente."));
+  request.onblocked=()=>reject(new Error("O armazenamento está ocupado em outra aba. Feche as outras abas do BLAST 360 e tente novamente."));
  });
 }
 function transacao(mode,acao){
@@ -53,7 +53,7 @@ export async function inicializarArmazenamento(){
  return initialization;
 }
 async function initialize(){
- if(!("indexedDB" in globalThis))throw new Error("Este navegador não oferece IndexedDB. Atualize o navegador para usar o BLAST DESIGN.");
+ if(!("indexedDB" in globalThis))throw new Error("Este navegador não oferece IndexedDB. Atualize o navegador para usar o BLAST 360.");
  database=await abrirBanco();
  const existentes=await new Promise((resolve,reject)=>{
   const tx=database.transaction(STORE_NAME,"readonly"),request=tx.objectStore(STORE_NAME).getAll();
@@ -122,12 +122,12 @@ export const bdStorage={
  setItem(key,value){
   key=storageKey(key);value=String(value);memory.set(key,value);
   if(!database)return;
-  writeChain=writeChain.then(()=>transacao("readwrite",store=>store.put({key,value}))).catch(error=>{console.error("BLAST DESIGN: falha ao persistir no IndexedDB.",error);notifyStorageFailure();});
+  writeChain=writeChain.then(()=>transacao("readwrite",store=>store.put({key,value}))).catch(error=>{console.error("BLAST 360: falha ao persistir no IndexedDB.",error);notifyStorageFailure();});
  },
  removeItem(key){
   key=storageKey(key);memory.delete(key);
   if(!database)return;
-  writeChain=writeChain.then(()=>transacao("readwrite",store=>store.delete(key))).catch(error=>{console.error("BLAST DESIGN: falha ao remover item do IndexedDB.",error);notifyStorageFailure();});
+  writeChain=writeChain.then(()=>transacao("readwrite",store=>store.delete(key))).catch(error=>{console.error("BLAST 360: falha ao remover item do IndexedDB.",error);notifyStorageFailure();});
  },
  key(index){const prefix=storagePrefix(),keys=Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:"));return keys.map(k=>prefix?k.slice(prefix.length):k)[index]??null;},
  get length(){const prefix=storagePrefix();return Array.from(memory.keys()).filter(k=>prefix?k.startsWith(prefix):!k.startsWith("bd-demo:")).length;}

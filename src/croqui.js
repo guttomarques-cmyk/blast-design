@@ -1,3 +1,4 @@
+import {isStoredPhoto} from "./record-media.js";
 import { supabase } from "./supabase.js";
 import { bdStorage } from "./storage.js";
 import {preparePrintableWindow} from "./module-report.js";
@@ -95,7 +96,7 @@ let croquiLimpo = false;
 function renderizarLinhas() {
   const alvo=document.getElementById("config-linhas");
   if(!alvo)return;
-  alvo.innerHTML=linhasConfiguradas.map((q,i)=>`<label class="bd-row-count">Linha ${i+1}<input type="number" min="0" max="200" step="1" data-row-count="${i}" value="${q}"></label>`).join("");
+  alvo.innerHTML=linhasConfiguradas.map((q,i)=>`<label class="bd-row-count">Linha ${i+1}<input type="number" min="0" max="200" step="1" data-row-count="${i}" value="${esc(q)}"></label>`).join("");
   alvo.querySelectorAll("[data-row-count]").forEach(el=>el.onchange=()=>{
     const i=Number(el.dataset.rowCount), n=Math.max(0,Math.min(200,Math.floor(Number(el.value)||0)));
     linhasConfiguradas[i]=n;el.value=n;
@@ -181,8 +182,8 @@ function renderizar() {
     <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="url(#grade)"/>
     <rect x="0" y="0" width="${Math.max(larguraBase,maxX-70)}" height="${Math.max(alturaBase,maxY-70)}" rx="8" fill="none" stroke="#68737b" stroke-dasharray="9 7" stroke-width="2"/>
     <text x="${minX+20}" y="${minY+24}" fill="#9aa6ad" font-size="18">PLANTA DE PERFURAÇÃO · ${furos.length} FUROS</text>
-    ${furos.map(f=>{const cor=corFuro(f);return `<g data-hole="${esc(f.id)}" style="cursor:pointer"><circle cx="${f.x}" cy="${f.y}" r="${f.id===selecionado?12:8}" fill="${cor}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?3:1.5}"/><text x="${f.x}" y="${f.y-13}" fill="#f4f4f4" font-size="12" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="3">${esc(f.id)}</text></g>`}).join("")}
-    ${[...desenho,...(desenhoAtual.length>1?[desenhoAtual]:[])].filter(traco=>traco.length>1).map((traco,i)=>`<path data-stroke="${i}" style="pointer-events:stroke;cursor:pointer" d="${traco.length===2?"M "+traco[0].x+" "+traco[0].y+" L "+traco[1].x+" "+traco[1].y:traco.slice(1).reduce((d,p,i)=>{const a=traco[i],mx=(a.x+p.x)/2,my=(a.y+p.y)/2;return d+" Q "+a.x+" "+a.y+" "+mx+" "+my;},"M "+traco[0].x+" "+traco[0].y)+" L "+traco[traco.length-1].x+" "+traco[traco.length-1].y}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}
+    ${furos.map(f=>{const cor=corFuro(f);return `<g data-hole="${esc(f.id)}" style="cursor:pointer"><circle cx="${esc(f.x)}" cy="${esc(f.y)}" r="${f.id===selecionado?12:8}" fill="${cor}" stroke="${f.id===selecionado?"#fff":"#111"}" stroke-width="${f.id===selecionado?3:1.5}"/><text x="${esc(f.x)}" y="${f.y-13}" fill="#f4f4f4" font-size="12" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#171c20" stroke-width="3">${esc(f.id)}</text></g>`}).join("")}
+    ${[...desenho,...(desenhoAtual.length>1?[desenhoAtual]:[])].filter(traco=>traco.length>1).map((traco,i)=>`<path data-stroke="${i}" style="pointer-events:stroke;cursor:pointer" d="${esc(traco.length===2?"M "+traco[0].x+" "+traco[0].y+" L "+traco[1].x+" "+traco[1].y:traco.slice(1).reduce((d,p,i)=>{const a=traco[i],mx=(a.x+p.x)/2,my=(a.y+p.y)/2;return d+" Q "+a.x+" "+a.y+" "+mx+" "+my;},"M "+traco[0].x+" "+traco[0].y)+" L "+traco[traco.length-1].x+" "+traco[traco.length-1].y)}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}
   `;
   document.getElementById("total-furos").textContent=furos.length;
   document.getElementById("total-selecionados").textContent=selecionado?1:0;
@@ -487,8 +488,8 @@ async function salvarCroquiManual(){
 
 function renderizarFotoBancada(){
  const alvo=document.getElementById("foto-bancada-preview"),referencia=document.getElementById("foto-bancada-3d");
- if(alvo)alvo.innerHTML=fotoBancada?`<img src="${fotoBancada}" alt="Foto de referência da bancada"><button type="button" class="bd-btn bd-muted" id="remover-foto-bancada">Remover foto</button>`:"<span class='bd-hint'>Nenhuma foto adicionada.</span>";
- if(referencia)referencia.innerHTML=fotoBancada?`<div class="bd-photo-reference-title">FOTO DE REFERÊNCIA · COMPARAÇÃO VISUAL</div><img src="${fotoBancada}" alt="Foto de referência ao lado do modelo 3D">`:"";
+ if(alvo)alvo.innerHTML=fotoBancada?`${isStoredPhoto(fotoBancada)?'<img src="'+esc(fotoBancada)+'" alt="Foto de referência da bancada">':'<span class="bd-hint">Fotografia indisponível; o registro foi preservado.</span>'}<button type="button" class="bd-btn bd-muted" id="remover-foto-bancada">Remover foto</button>`:"<span class='bd-hint'>Nenhuma foto adicionada.</span>";
+ if(referencia)referencia.innerHTML=fotoBancada?`<div class="bd-photo-reference-title">FOTO DE REFERÊNCIA · COMPARAÇÃO VISUAL</div>${isStoredPhoto(fotoBancada)?'<img src="'+esc(fotoBancada)+'" alt="Foto de referência ao lado do modelo 3D">':'<span class="bd-hint">Fotografia indisponível.</span>'}`:"";
  const btn=document.getElementById("remover-foto-bancada");if(btn)btn.onclick=()=>{fotoBancada="";renderizarFotoBancada();salvarCroquiSilencioso();};
 }
 
@@ -508,7 +509,7 @@ function adicionarItemExplosivo(){
  itensExplosivos.push({nome:produto.nome,unidade:produto.unidade,quantidade});
  campo.value="";renderizarItensExplosivos();atualizarMassaExplosivo(true);salvarCroquiSilencioso();
 }
-function renderizarFotosCarregamento(){const alvo=document.getElementById("fotos-carregamento-preview");if(!alvo)return;alvo.innerHTML=fotosCarregamento.length?fotosCarregamento.map((f,i)=>`<figure class="bd-photo-item"><img src="${f.data}" alt="Foto do carregamento"><figcaption>${esc(f.nome||"Foto do carregamento")} <button type="button" class="bd-btn bd-muted" data-remover-foto-carregamento="${i}">Remover</button></figcaption></figure>`).join(""):"<span class='bd-hint'>Nenhuma foto de carregamento adicionada.</span>";alvo.querySelectorAll("[data-remover-foto-carregamento]").forEach(b=>b.onclick=()=>{fotosCarregamento.splice(Number(b.dataset.removerFotoCarregamento),1);renderizarFotosCarregamento();salvarCroquiSilencioso();});}
+function renderizarFotosCarregamento(){const alvo=document.getElementById("fotos-carregamento-preview");if(!alvo)return;alvo.innerHTML=fotosCarregamento.length?fotosCarregamento.map((f,i)=>`<figure class="bd-photo-item">${isStoredPhoto(f?.data)?'<img src="'+esc(f.data)+'" alt="Foto do carregamento">':'<span class="bd-hint">Fotografia indisponível.</span>'}<figcaption>${esc(f?.nome||"Foto do carregamento")} <button type="button" class="bd-btn bd-muted" data-remover-foto-carregamento="${i}">Remover</button></figcaption></figure>`).join(""):"<span class='bd-hint'>Nenhuma foto de carregamento adicionada.</span>";alvo.querySelectorAll("[data-remover-foto-carregamento]").forEach(b=>b.onclick=()=>{fotosCarregamento.splice(Number(b.dataset.removerFotoCarregamento),1);renderizarFotosCarregamento();salvarCroquiSilencioso();});}
 
 function calcularMaterial(){const n=furos.length,b=numero("afastamento"),e=numero("espacamento"),h=numero("altura-bancada"),dens=numero("densidade-rocha"),emp=numero("fator-empolamento"),explosivo=numero("massa-explosivo"),explosivoInformado=valor("massa-explosivo")!=="",empInformado=valor("fator-empolamento")!=="",volume=n*b*e*h,toneladas=volume*dens,volumeEmpolado=volume*(1+emp/100),pronto=n>0&&b>0&&e>0&&h>0&&dens>0,fmt=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}),v=document.getElementById("resultado-volume-insitu"),t=document.getElementById("resultado-toneladas"),ve=document.getElementById("resultado-volume-empolado"),rc=document.getElementById("resultado-razao-carga"),rt=document.getElementById("resultado-razao-carga-tonelada"),re=document.getElementById("resultado-razao-carga-empolado");if(v)v.textContent=pronto?fmt(volume)+" m³":"—";if(t)t.textContent=pronto?fmt(toneladas)+" t":"—";if(ve)ve.textContent=pronto&&empInformado&&emp>=0?fmt(volumeEmpolado)+" m³":"—";if(rc)rc.textContent=pronto&&explosivoInformado&&explosivo>0?fmt(explosivo/volume)+" kg/m³":"—";if(rt)rt.textContent=pronto&&explosivoInformado&&explosivo>0&&toneladas>0?fmt(explosivo/toneladas)+" kg/t":"—";if(re)re.textContent=pronto&&empInformado&&emp>=0&&volumeEmpolado>0&&explosivoInformado&&explosivo>0?fmt(explosivo/volumeEmpolado)+" kg/m³":"—";const aviso=document.getElementById("aviso-calculo-material");if(aviso)aviso.textContent=pronto?(empInformado?"Volumes, toneladas estimadas e razões de carga estimados pela geometria informada; confira os limites reais da bancada.":"Informe o empolamento para calcular o volume empolado e sua razão de carga."):"Preencha quantidade de furos, afastamento, espaçamento, altura e densidade para calcular os volumes.";}
 

@@ -8,6 +8,16 @@ export default defineConfig({
   worker: { format: "es" },
   build: {
     rollupOptions: {
+      output: {
+        // Separate the two largest independent interfaces so changes to one
+        // module do not invalidate the entire application bundle.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          const path=id.replace(/\\/g,"/");
+          if(path.endsWith("/src/engenharia-inteligente.js"))return "engineering-workspace";
+          if(path.endsWith("/src/croqui.js"))return "croqui-workspace";
+        }
+      },
       input: {
         main: resolve(process.cwd(), "index.html"),
         biblioteca: resolve(process.cwd(), "biblioteca.html"),

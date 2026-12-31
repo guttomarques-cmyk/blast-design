@@ -60,3 +60,15 @@
 body:has(#vista-3d.bd-3d-expanded) #bd-demo-banner{position:fixed;inset:0 0 auto;width:100%;box-sizing:border-box}
 #vista-3d.bd-3d-expanded{padding-top:calc(var(--bd-demo-banner-height,0px) + max(10px,env(safe-area-inset-top)))}
 #vista-3d.bd-3d-expanded .bd-3d-closebar{top:var(--bd-demo-banner-height,0px)}
+
+/* Ergonomia transversal para os formulários no celular; não altera os
+   controles de desenho, as escalas, os dados ou a impressão. */
+@media (max-width:760px){
+ .app-page :is(.app-field,.app-form-section,.app-panel,.app-page-head,.app-section-heading){min-width:0;max-width:100%}
+ .app-page .app-field :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
+   min-width:0;max-width:100%;font-size:16px;line-height:1.45;
+ }
+ .app-page .app-field :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select){min-height:44px}
+ .app-page :is(.app-actions,.bd-record-actions) .app-btn{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+ .app-page :is(.app-page-head,.app-section-heading) h1,.app-page h2,.app-page h3{line-height:1.35;overflow-wrap:anywhere}
+}

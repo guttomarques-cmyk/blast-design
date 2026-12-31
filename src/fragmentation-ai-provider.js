@@ -95,7 +95,7 @@ async function withRequestDeadline(task, timeoutMs, externalSignal) {
 }
 
 export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, accessToken, commercialScope, timeoutMs = 15000 } = {}) {
-  if (!accessToken) return { available: false, reason: "Entre no BLAST DESIGN para validar o acesso ao serviço de IA." };
+  if (!accessToken) return { available: false, reason: "Entre no BLAST 360 para validar o acesso ao serviço de IA." };
   const healthUrl = endpoint.replace(/\/segment\/?$/, "/health");
   try {
     const {response,data}=await withRequestDeadline(async signal=>{
@@ -118,7 +118,7 @@ export async function checkFragmentationAI({ endpoint = DEFAULT_FRAGMENTATION_AI
 
 export async function segmentRockFragments(file, { endpoint = DEFAULT_FRAGMENTATION_AI_ENDPOINT, fetchImpl = fetch, signal, metadata = {}, accessToken, commercialScope, timeoutMs=110000 } = {}) {
   if (!file) throw new Error("Selecione uma fotografia antes de iniciar a análise.");
-  if (!accessToken) throw new FragmentationAIUnavailableError("Entre no BLAST DESIGN para validar o acesso ao serviço de IA.");
+  if (!accessToken) throw new FragmentationAIUnavailableError("Entre no BLAST 360 para validar o acesso ao serviço de IA.");
   const form = new FormData();
   form.append("image", file, file.name || "fragmentation-image");
   form.append("metadata", JSON.stringify(metadata));

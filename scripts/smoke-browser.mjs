@@ -30,7 +30,7 @@ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 let browser;
 try{
  const origin="http://127.0.0.1:"+server.address().port;
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,...(process.env.BD_CHROMIUM_PATH?{executablePath:process.env.BD_CHROMIUM_PATH}:{})});
  // Before JavaScript or authentication, even the empty administrative shell is hidden.
  const coldContext=await browser.newContext({javaScriptEnabled:false,serviceWorkers:"block",viewport:{width:390,height:844}});
  await coldContext.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -45,6 +45,14 @@ try{
  const proofSvg='<svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg"><rect width="800" height="400" fill="#171c20"/></svg>';
  await proof.setContent(croquiReportHtml({campos:{unidade:"Unidade exemplo",bancada:"Bancada exemplo",frente:"Frente exemplo",codigo:"DOC-FIXTURE",data:"2026-12-30",responsavel:"Responsável exemplo",conferente:"Conferente exemplo",material:"Material exemplo",observacoes:"Observação sintética para validar a quebra de página."},furos:proofRows,categorias:{normal:{nome:"Normal",cor:"#f2c400"},conferido:{nome:"Conferido",cor:"#22c55e"},pendente:{nome:"Pendente",cor:"#f97316"},especial:{nome:"Atenção",cor:"#ef4444"}},produtos:Array.from({length:4},(_,i)=>({nome:"Produto de teste "+(i+1),quantidade:i+1,unidade:"un."})),svg2d:proofSvg,svg3d:proofSvg,title:"Relatório de validação"}));
  await proof.emulateMedia({media:"print"});
+ // Verify the actual recorded drawing image decodes without using active markup.
+ assert.equal(await proof.locator(".report-drawing-image").count(),2);
+ assert(await proof.locator(".report-drawing-image").evaluateAll(images=>images.every(img=>img.complete&&img.naturalWidth>0)));
+ const hostile=await browser.newPage();
+ await hostile.setContent(croquiReportHtml({svg2d:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="parent.document.body.dataset.executed=1"><rect width="10" height="10" fill="red"/></svg>'}));
+ assert.equal(await hostile.locator("body").getAttribute("data-executed"),null);
+ assert.equal(await hostile.locator(".report-drawing-image").evaluate(img=>img.naturalWidth>0),true);
+ await hostile.close();
  assert.equal(await proof.locator("[data-report-hole]").count(),415);
  assert.equal(await proof.locator("[data-products-table] tbody tr").count(),4);
  assert.equal(await proof.locator("[data-report-page=overview] .report-card").count(),13);
@@ -812,7 +820,7 @@ try{
  await dp.locator('#form-registro button[type="submit"]').click();
  await dp.getByText("Registro salvo neste aparelho (demonstração).",{exact:false}).waitFor();
  const [download]=await Promise.all([dp.waitForEvent("download"),dp.locator("[data-cost-export]").click()]);
- assert.equal(download.suggestedFilename(),"blast-design-custos.csv");
+ assert.equal(download.suggestedFilename(),"blast-360-custos.csv");
  // A complete ledger with explicit zeros in every unused category.
  await dp.locator('#form-registro [name="bancada"]').fill("BANC-OFICIAL");
  await dp.locator('#form-registro [name="periodo"]').fill("Dezembro sintético");
@@ -1373,6 +1381,18 @@ try{
  assert.equal(await dp.locator("#comparison-project").count(),0);
  assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),initialProjectId);
  assert.equal(await dp.locator("#cmp-execution-step").isVisible(),false);
+ // Visit every currently enabled workspace tab on a narrow mobile layout.
+ const visibleModules=await dp.locator(".bd-nav button[data-module]").evaluateAll(buttons=>buttons.map(button=>button.dataset.module));
+ for(const width of [360,412]){
+  await dp.setViewportSize({width,height:915});
+  for(const name of visibleModules){
+   await dp.evaluate(name=>{location.hash=new URLSearchParams({modulo:name}).toString();},name);
+   await dp.waitForFunction(name=>document.querySelector(".bd-nav button[aria-current=page]")?.dataset.module===name&&document.querySelector("#app")?.childElementCount>0,name);
+   const overflow=await dp.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+   assert(overflow<=2,"Aba "+name+" em "+width+"px excedeu a largura em "+overflow+"px");
+  }
+ }
+ console.log("Browser smoke: varredura responsiva de "+visibleModules.length+" abas em 360 e 412 px.");
  await demo.close();
  console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
 
