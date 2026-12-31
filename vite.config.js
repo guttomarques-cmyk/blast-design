@@ -23,9 +23,11 @@ export default defineConfig({
         biblioteca: resolve(process.cwd(), "biblioteca.html"),
         fragmentacao: resolve(process.cwd(), "fragmentacao.html"),
         planos: resolve(process.cwd(), "planos.html"),
+        contratacao: resolve(process.cwd(), "contratacao.html"),
         diagnosticoFinanceiro: resolve(process.cwd(), "diagnostico-financeiro.html"),
         faturamentoAdministrativo: resolve(process.cwd(), "faturamento-administrativo.html")
       }
     }
   }
 });
+

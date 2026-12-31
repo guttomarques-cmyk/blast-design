@@ -2,6 +2,12 @@ name: Validate commercial operational records
 on:
   pull_request:
     paths:
+      - 'supabase/commercial-production-*.sql'
+      - 'supabase/test-commercial-production-*.sql'
+      - 'functions/api/comercial/**'
+      - 'functions/_lib/commercial-production-finance.js'
+      - 'src/commercial-*.js'
+      - 'contratacao.html'
       - 'supabase/commercial-operational-records.sql'
       - 'supabase/commercial-team-portal.sql'
       - 'supabase/commercial-specialized.sql'

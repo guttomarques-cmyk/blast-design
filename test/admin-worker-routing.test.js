@@ -33,3 +33,11 @@ test("worker-first patterns include the protected commercial namespace",()=>{
  assert.ok(config.assets.run_worker_first.includes("/api/comercial"));
  assert.ok(config.assets.run_worker_first.includes("/api/comercial/*"));
 });
+
+test("production payment routes remain dormant under the standalone worker",async()=>{
+ const env={BD_COMMERCIAL_PRODUCTION_CHECKOUT_ENABLED:"1",BD_COMMERCIAL_PRODUCTION_RECONCILIATION_ENABLED:"1",BD_COMMERCIAL_PRODUCTION_WEBHOOK_ENABLED:"1",ASSETS:{fetch:()=>{throw Error("must not serve assets");}}};
+ for(const path of ["checkout-producao","reconciliar-producao","webhook-producao"]){
+  const response=await worker.fetch(new Request("https://blast-design-br.pages.dev/api/comercial/"+path,{method:"POST"}),env);
+  assert.equal(response.status,404);assert.notEqual((await response.json()).accessGranted,true);
+ }
+});

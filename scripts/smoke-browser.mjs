@@ -96,6 +96,14 @@ try{
  assert(inventory.includes("/biblioteca.html"));
  assert(inventory.includes("/biblioteca"));
  assert(inventory.includes("/planos"));
+ assert(!inventory.includes("/contratacao.html"));
+ const contract=await browser.newPage({viewport:{width:390,height:844}});
+ await contract.goto(origin+"/contratacao.html",{waitUntil:"load"});
+ await contract.getByText("Contratação ainda indisponível. Nenhuma cobrança ou assinatura foi gerada.",{exact:true}).waitFor();
+ assert.equal(await contract.locator("#contract-details").isVisible(),false);
+ assert.equal(await contract.locator("#contract-login").isVisible(),false);
+ assert(await contract.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await contract.close();
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST 360/i);
@@ -1429,6 +1437,7 @@ try{
  if(browser)await browser.close();
  await new Promise(resolve=>server.close(resolve));
 }
+
 
 
 

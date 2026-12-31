@@ -23,8 +23,8 @@ for (const path of files) {
 const workerPath = join(root,"sw.js");
 const source = await readFile(workerPath,"utf8");
 hash.update(source);
-// _headers and _redirects are Cloudflare configuration, not downloadable assets.
-const assets = ["/", ...files.filter(path => !["_headers", "_redirects"].includes(relative(root,path))).map(path => "/" + relative(root,path).split(sep).join("/"))];
+// Cloudflare config and the online-only contracting document are not precached.
+const assets = ["/", ...files.filter(path => !["_headers", "_redirects", "contratacao.html"].includes(relative(root,path))).map(path => "/" + relative(root,path).split(sep).join("/"))];
 // Cloudflare Pages strips .html from these public documents. Cache clean routes too.
 for(const route of ["/biblioteca","/planos","/fragmentacao"])if(assets.includes(route+".html"))assets.push(route);
 const built = source
@@ -33,3 +33,4 @@ const built = source
 if (built === source || built.includes("blast-design-pwa-dev")) throw new Error("Não foi possível preparar o cache offline.");
 await writeFile(workerPath,built);
 console.log("Cache offline preparado: " + assets.length + " arquivos.");
+
