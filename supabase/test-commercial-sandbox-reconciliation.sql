@@ -34,6 +34,23 @@ begin
  if not exists(select 1 from public.bd_sb_events e where e.id='evt_standalone' and e.processed_at is not null and e.result='ignored_non_recurring' and e.last_outcome='ignored_non_recurring' and e.lease_id is null) then raise exception 'standalone audit absent';end if;
  if public.bd_sb_enqueue('evt_standalone','payment','pay_standalone','PAYMENT_CREATED')<>'done' then raise exception 'standalone duplicate not idempotent';end if;
  if exists(select 1 from public.bd_sb_payments where id='pay_standalone') then raise exception 'standalone changed ledger';end if;
+ -- An overdue event is terminal only for a previously verified standalone resource.
+ perform public.bd_sb_enqueue('evt_standalone_overdue','payment','pay_standalone','PAYMENT_OVERDUE');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_standalone_overdue') x;
+ if lease is null then raise exception 'overdue claim absent';end if;
+ if public.bd_sb_finish_event('evt_standalone_overdue',pg_catalog.gen_random_uuid(),'ignored_non_recurring') then raise exception 'overdue wrong lease accepted';end if;
+ if not public.bd_sb_finish_event('evt_standalone_overdue',lease,'ignored_non_recurring') then raise exception 'standalone overdue not disposed';end if;
+ if not exists(select 1 from public.bd_sb_events where id='evt_standalone_overdue' and processed_at is not null and result='ignored_non_recurring') then raise exception 'overdue audit absent';end if;
+ if public.bd_sb_enqueue('evt_standalone_overdue','payment','pay_standalone','PAYMENT_OVERDUE')<>'done' then raise exception 'overdue not idempotent';end if;
+ if exists(select 1 from public.bd_sb_payments where id='pay_standalone') then raise exception 'overdue modified ledger';end if;
+ perform public.bd_sb_enqueue('evt_unknown_overdue','payment','pay_unverified','PAYMENT_OVERDUE');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_unknown_overdue') x;
+ if public.bd_sb_finish_event('evt_unknown_overdue',lease,'ignored_non_recurring') then raise exception 'unknown overdue skipped';end if;
+ if exists(select 1 from public.bd_sb_events where id='evt_unknown_overdue' and processed_at is not null) then raise exception 'unknown overdue processed';end if;
+ perform public.bd_sb_enqueue('evt_bound_overdue','payment','pay_a','PAYMENT_OVERDUE');
+ select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_bound_overdue') x;
+ if public.bd_sb_finish_event('evt_bound_overdue',lease,'ignored_non_recurring') then raise exception 'bound overdue skipped';end if;
+
  perform public.bd_sb_enqueue('evt_bound','payment','pay_a','PAYMENT_CREATED');
  select x.lease_id into lease from public.bd_sb_claim_events(1,'evt_bound') x;
  if public.bd_sb_finish_event('evt_bound',lease,'ignored_non_recurring') then raise exception 'bound payment skipped';end if;

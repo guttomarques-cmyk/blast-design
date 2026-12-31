@@ -44,13 +44,21 @@ returns boolean language plpgsql security invoker set search_path='' as $$
 declare n integer;
 begin
  if p_outcome is null or p_outcome not in ('applied','done','unmatched','retry','ignored_non_recurring') then raise exception 'invalid outcome'; end if;
- -- An unrelated standalone creation may be closed only by a live service
- -- claim after an authoritative provider read. It never updates the ledger.
+ -- An unrelated standalone event may be closed only by a live service claim
+ -- after an authoritative provider read. An overdue event must also have a
+ -- prior terminal standalone creation for the same resource. Never change the ledger.
  if p_outcome='ignored_non_recurring' then
   update public.bd_sb_events e set processed_at=clock_timestamp(),result='ignored_non_recurring',
     last_outcome='ignored_non_recurring',lease_id=null,lease_until=null
   where e.id=p_id and e.lease_id=p_lease and e.lease_until>clock_timestamp()
-    and e.processed_at is null and e.kind='payment' and e.event_name='PAYMENT_CREATED'
+    and e.processed_at is null and e.kind='payment'
+    and (e.event_name='PAYMENT_CREATED' or
+      (e.event_name='PAYMENT_OVERDUE' and exists(
+        select 1 from public.bd_sb_events prior
+        where prior.resource_id=e.resource_id and prior.kind='payment'
+          and prior.event_name='PAYMENT_CREATED' and prior.processed_at is not null
+          and prior.result='ignored_non_recurring' and prior.last_outcome='ignored_non_recurring'
+      )))
     and not exists(select 1 from public.bd_sb_payments p where p.id=e.resource_id);
   get diagnostics n=row_count;
   return n=1;

@@ -79,11 +79,14 @@ export async function processEvent(ctx,e){
   if(!Array.isArray(tenant)||tenant.length!==1||tenant[0].id!==rows[0].tenant_id||!resource("subscription",tenant[0].subscription_id))return "unmatched";
   p={id:e.resource,subscription:tenant[0].subscription_id,dueDate:rows[0].due_date,value:tenant[0].amount_cents/100,status:"DELETED"};
  }
- // Only a current, authenticated Asaas read can classify an unrelated standalone
- // creation. Never infer this from the webhook body, amount, or missing resource.
- if(e.event==="PAYMENT_CREATED"&&p.object==="payment"&&p.id===e.resource&&
+ // Only a current authenticated Asaas read can classify an unrelated standalone
+ // payment. The database also requires a prior terminal standalone creation for
+ // overdue events, no bound ledger payment, and the current claim lease.
+ const standaloneState=(e.event==="PAYMENT_CREATED"&&p.status==="PENDING")||
+   (e.event==="PAYMENT_OVERDUE"&&p.status==="OVERDUE");
+ if(standaloneState&&p.object==="payment"&&p.id===e.resource&&
     p.subscription==null&&p.checkoutSession===null&&p.paymentLink===null&&p.externalReference===null&&
-    p.deleted===false&&p.status==="PENDING"&&date(p.dueDate)&&cents(p.value)!==null)
+    p.deleted===false&&date(p.dueDate)&&cents(p.value)!==null)
   return "ignored_non_recurring";
  if(p.id!==e.resource||!resource("subscription",p.subscription)||!date(p.dueDate)||cents(p.value)===null||typeof p.status!=="string")return "unmatched";
  const s=subSnapshot(await provider(ctx,"/subscriptions/"+p.subscription),p.subscription);
