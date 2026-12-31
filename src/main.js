@@ -26,7 +26,8 @@ import {COMPARISON_MODULE,COMPARISON_METRICS,comparisonNotice} from "./compariso
 import { abrirPortal } from "./portal.js";
 import { supabase, initialRecoveryRedirect, observePasswordRecovery } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
-import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor} from "./workspace-session.js";
+import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor,isConfirmedEmailIdentity,emailConfirmationError} from "./workspace-session.js";
+import {latestReportEmail} from "./report-email-preference.js";
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
@@ -181,7 +182,7 @@ const CAMPOS = {
    ["criterioApuracao","Critério utilizado na apuração dos custos","textarea"],["observacoes","Observações / justificativas / documentos de referência","textarea"],["fotos","Notas, comprovantes e evidências","photos"]
   ],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["documentoIdentificacao",'Documento de identificação "CPF/RG"',"digits"]],
-  "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["emailRelatorios","E-mail para receber cópias dos PDFs","email"],["observacoes","Observações","textarea"]]
+  "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["emailRelatorios","E-mail de contato para relatórios (opcional)","email"],["observacoes","Observações","textarea"]]
 };
 
 const DESCRICOES_MODULO = {
@@ -243,7 +244,7 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Análise técnica",ajuda:"Registre causas prováveis, impactos, ressalvas e recomendações.",ids:["observacoes"]}
  ],
  "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e documento de identificação.",ids:["nome","funcao","documentoIdentificacao"]}],
- "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade"]},{titulo:"Cópias de segurança dos relatórios",ajuda:"Defina o endereço que receberá as cópias dos PDFs emitidos. Você poderá alterá-lo quando quiser.",ids:["emailRelatorios","observacoes"]}]
+ "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade"]},{titulo:"Preferência de contato para relatórios",ajuda:"O endereço fica registrado como preferência. O envio automático de PDFs ainda não está configurado. Deixe em branco para não indicar um destinatário.",ids:["emailRelatorios","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
@@ -1061,7 +1062,7 @@ histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-tabl
   };
   form.querySelectorAll("input").forEach(el=>el.addEventListener("input",refreshCustos));refreshCustos();
  }
- if(name==="Configurações"){const configuracaoAtual=ler("Configurações").slice().reverse().find(x=>x.emailRelatorios);const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=configuracaoAtual?.emailRelatorios||"gutto.marques@icloud.com";}
+ if(name==="Configurações"){const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=latestReportEmail(ler("Configurações"));}
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
  const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));const bancadaForm=name==="Bancadas"?bindBenchForm(formRegistro,{projects:ler("Projetos"),activeProject:projetoAtual?{id:projetoAtual._id,name:projetoAtual.nome||""}:null,technician:accountTechnician(usuarioAtual,perfilAtual)}):null;document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;const linkedBenchProject=bancadaForm?.project();if(bancadaForm){data.projeto=linkedBenchProject?.name||"";if(linkedBenchProject)data._projectId=linkedBenchProject.id;}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&name!==TEAM_MODULE&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(bancadaForm&&!bancadaForm.hasInput(data)){alert("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");return;}if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));
@@ -1163,7 +1164,7 @@ function mostrarAcesso(initialMode=null,initialNotice=""){
   }catch(err){message.textContent=registrationError(err);}
   finally{registration.elements.password.value="";registration.elements.confirmation.value="";buttons.forEach(b=>b.disabled=false);}
  };
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}const actor=await requireCurrentSessionActor(supabase.auth,data.user?.id);if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}if(!isConfirmedEmailIdentity(data.user))throw emailConfirmationError();const actor=await requireCurrentSessionActor(supabase.auth,data.user?.id);if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}catch(err){message.textContent=err?.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -1238,6 +1239,7 @@ function mostrarPortalCliente(){
 }
 async function validarAcessoDaConta(){
  if(recoveryPending)throw new Error("Conclua a recuperação de senha antes de acessar o aplicativo.");
+ if(!isConfirmedEmailIdentity(usuarioAtual))throw emailConfirmationError();
  validatedLegacyAdmin=null;
  perfilAtual=null;const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
  const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
@@ -1287,6 +1289,7 @@ async function iniciarAutenticado(){
  const {data:{session},error}=await supabase.auth.getSession();
  if(recoveryPending){mostrarAcesso("reset");return;}
  if(error||!session){mostrarAcesso();return;}
+ if(!isConfirmedEmailIdentity(session.user)){usuarioAtual=null;mostrarAcesso("login","Confirme o e-mail antes de entrar.");return;}
  usuarioAtual=session.user;
  try{await validarAcessoDaConta();}
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
@@ -1299,10 +1302,12 @@ if(!DEMO_MODE)observePasswordRecovery(actor=>{
  setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
 });
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event,session)=>{
- if(shouldCloseWorkspaceForAuthEvent(event,session,usuarioAtual?.id||recoveryActor)){
+ const previousActor=usuarioAtual?.id;
+ const lostConfirmation=Boolean(previousActor&&event!=="PASSWORD_RECOVERY"&&session?.user?.id===previousActor&&!isConfirmedEmailIdentity(session.user));
+ if(lostConfirmation||shouldCloseWorkspaceForAuthEvent(event,session,previousActor||recoveryActor)){
   usuarioAtual=null;perfilAtual=null;projetoAtivoId=null;markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();
   // Clear the previous account immediately; never call an Auth API in this callback.
-  const notice=event==="SIGNED_OUT"?recoveryNotice:"A conta mudou em outra aba. Entre novamente para continuar.";
+  const notice=event==="SIGNED_OUT"?recoveryNotice:lostConfirmation?"Confirme o e-mail antes de entrar.":"A conta mudou em outra aba. Entre novamente para continuar.";
   document.body.classList.remove("bd-client-only");mostrarAcesso("login",notice);
  }
 });
