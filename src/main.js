@@ -26,6 +26,7 @@ import {COMPARISON_MODULE,COMPARISON_METRICS,comparisonNotice} from "./compariso
 import { abrirPortal } from "./portal.js";
 import { supabase, initialRecoveryRedirect, observePasswordRecovery } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
+import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor} from "./workspace-session.js";
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
@@ -1157,12 +1158,12 @@ function mostrarAcesso(initialMode=null,initialNotice=""){
   try{
    const result=await registerCustomer(supabase.auth,values,location.origin);
    registration.reset();form.elements.email.value=values.email;
-   if(result.status==="confirmed"){usuarioAtual=result.user;await validarAcessoDaConta();gate.hidden=true;}
+   if(result.status==="confirmed"){const actor=await requireCurrentSessionActor(supabase.auth,result.user?.id);if(recoveryPending)return;usuarioAtual=result.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}
    else mode("login","Confira seu e-mail para confirmar o cadastro. Se você já possui uma conta, entre com suas credenciais. Nenhum plano foi contratado.");
   }catch(err){message.textContent=registrationError(err);}
   finally{registration.elements.password.value="";registration.elements.confirmation.value="";buttons.forEach(b=>b.disabled=false);}
  };
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}const actor=await requireCurrentSessionActor(supabase.auth,data.user?.id);if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -1297,10 +1298,12 @@ if(!DEMO_MODE)observePasswordRecovery(actor=>{
  usuarioAtual=null;perfilAtual=null;validatedLegacyAdmin=null;
  setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
 });
-if(!DEMO_MODE)supabase.auth.onAuthStateChange((event)=>{
- if(event==="SIGNED_OUT"){
+if(!DEMO_MODE)supabase.auth.onAuthStateChange((event,session)=>{
+ if(shouldCloseWorkspaceForAuthEvent(event,session,usuarioAtual?.id||recoveryActor)){
   usuarioAtual=null;perfilAtual=null;projetoAtivoId=null;markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();
-  document.body.classList.remove("bd-client-only");mostrarAcesso("login",recoveryNotice);
+  // Clear the previous account immediately; never call an Auth API in this callback.
+  const notice=event==="SIGNED_OUT"?recoveryNotice:"A conta mudou em outra aba. Entre novamente para continuar.";
+  document.body.classList.remove("bd-client-only");mostrarAcesso("login",notice);
  }
 });
 
