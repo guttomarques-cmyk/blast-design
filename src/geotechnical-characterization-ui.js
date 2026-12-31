@@ -1,4 +1,4 @@
-import {GEO_STATUS,GEO_CONFIDENCE,GEO_FIELDS,GEO_METHODS,GEO_TYPES,GEO_FILL,GEO_OBSERVATIONS,FAMILY_FIELDS,GEO_MAX_FAMILIES,GEO_REFERENCES,GEO_LIMIT,normalizeGeotechnicalDetails,encodeGeotechnicalDetails,descriptorClass,GEO_REPORT_KEYS} from "./geotechnical-characterization.js";
+import {GEO_STATUS,GEO_CONFIDENCE,GEO_FIELDS,GEO_METHODS,GEO_TYPES,GEO_FILL,GEO_OBSERVATIONS,FAMILY_FIELDS,GEO_MAX_FAMILIES,GEO_REFERENCES,GEO_LIMIT,normalizeGeotechnicalDetails,encodeGeotechnicalDetails,descriptorClass,GEO_REPORT_KEYS,geotechnicalGlossary} from "./geotechnical-characterization.js";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const photos={
  core:{path:"core.png",url:"https://www.usgs.gov/media/images/core-research-center-rock-core",caption:"Testemunhos de rocha — USGS Core Research Center."},
@@ -27,6 +27,10 @@ export function mountGeotechnicalPanel(form){
  const panel=extra.closest("details"),state=normalizeGeotechnicalDetails(store.value);
  extra.className="ei-geo-extras";
  extra.innerHTML=css+'<section class="ei-geo-block"><h3>Métodos complementares e confiabilidade</h3><p>Marque todos os métodos usados além do principal. Registre a confiabilidade declarada, sem transformar uma estimativa em medição.</p><div class="ei-geo-methods">'+GEO_METHODS.map(m=>'<label class="ei-geo-method"><input type="checkbox" data-geo-method value="'+esc(m)+'"'+(state.methods.includes(m)?" checked":"")+'><span>'+esc(m)+'</span></label>').join("")+'</div><label class="ei-field" style="margin-top:12px"><span>Confiabilidade geral das informações</span><select data-geo-confidence>'+options(GEO_CONFIDENCE,state.confidence)+'</select></label></section><section class="ei-geo-block"><h3>Famílias de descontinuidades</h3><p>Registre cada conjunto separadamente, sem substituir os dados gerais. As medições de uma família não são copiadas para outra.</p><div data-geo-families></div><button class="ei-btn secondary" type="button" data-geo-add>+ Adicionar família</button><p class="ei-geo-note">Até '+GEO_MAX_FAMILIES+' famílias por ficha.</p></section><p class="ei-geo-note">'+esc(GEO_LIMIT)+'</p>';
+ const glossary=document.createElement("details");
+ glossary.className="ei-geo-block";
+ glossary.innerHTML='<summary>Glossário da caracterização — termos e unidades</summary><dl>'+geotechnicalGlossary().map(f=>'<dt><strong>'+esc(f.label)+(f.unit?' ('+esc(f.unit)+')':'')+'</strong></dt><dd style="margin:3px 0 12px">'+esc(f.help)+'</dd>').join("")+'</dl>';
+ extra.prepend(glossary);
  let helpSequence=0;
  const extraHelp=(label,title,description)=>{
   if(!label)return;

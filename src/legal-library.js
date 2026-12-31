@@ -33,7 +33,7 @@ try{favorites=readFavorites(window.localStorage);}catch{}
 function feedback(msg){$("feedback").textContent=msg;}
 async function updateSaved(){
  try{saved=await savedPdfIds();}catch{storageAvailable=false;feedback("Armazenamento de PDFs indisponível. Você ainda pode consultar o catálogo e as fontes oficiais.");}
- $("saved-count").textContent=String(saved.size);
+ $("saved-count").textContent=String(saved.size);folders();
 }
 function updateConnection(){$("connection").textContent=navigator.onLine?"● Conectado":"● Sem internet · acervo local";}
 window.addEventListener("online",updateConnection);window.addEventListener("offline",updateConnection);updateConnection();
@@ -41,10 +41,10 @@ const observer=new MutationObserver(()=>{if(!host.isConnected){observer.disconne
 observer.observe(document.body,{childList:true,subtree:true});
 function folders(){
  const nav=$("folders");nav.replaceChildren();
- for(const [id,label] of [["all","Todos os documentos"],...Object.entries(GROUPS)]){
-  const b=button(label,()=>{group=id;folders();render();nav.querySelector('[aria-pressed="true"]')?.focus();},"folder");
+ for(const [id,label] of [["all","Todos os documentos"],["favorites","Meus favoritos"],["offline","PDFs no aparelho"],...Object.entries(GROUPS)]){
+  const b=button(label,()=>{group=id;$("favorite-filter").checked=false;$("offline-filter").checked=false;folders();render();nav.querySelector('[aria-pressed="true"]')?.focus();},"folder");
   b.dataset.group=id;b.setAttribute("aria-pressed",String(group===id));
-  b.append(el("small",String(id==="all"?DOCUMENTS.length:DOCUMENTS.filter(d=>d.group===id).length)));
+  b.append(el("small",String(id==="all"?DOCUMENTS.length:id==="favorites"?favorites.size:id==="offline"?saved.size:DOCUMENTS.filter(d=>d.group===id).length)));
   nav.append(b);
  }
 }
@@ -52,7 +52,7 @@ function toggleFavorite(d){
  const next=new Set(favorites);next.has(d.id)?next.delete(d.id):next.add(d.id);
  try{writeFavorites(window.localStorage,next);favorites=next;feedback(next.has(d.id)?"Favorito adicionado.":"Favorito removido.");}
  catch{feedback("Não foi possível salvar o favorito neste navegador.");}
- render();root.querySelector('[data-favorite="'+d.id+'"]')?.focus();
+ folders();render();root.querySelector('[data-favorite="'+d.id+'"]')?.focus();
 }
 async function perform(fn){
  if(busy)return;

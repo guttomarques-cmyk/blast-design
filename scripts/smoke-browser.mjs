@@ -916,7 +916,7 @@ try{
   await dp.locator("#resetar-3d").click();
   await dp.locator("#tela-cheia-3d").click();
   assert(await view3d.evaluate(el=>Math.abs(el.getBoundingClientRect().width-innerWidth)<=1&&Math.abs(el.getBoundingClientRect().height-innerHeight)<=1),"3D expanded panel fills viewport");
-  await dp.locator("#tela-cheia-3d").click();
+  await dp.locator("#sair-tela-cheia-3d").click();
   assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
  }
  // Isolated synthetic 415-marker presentation regression. Restore the demo
@@ -1284,7 +1284,7 @@ try{
    const key=JSON.parse(await checkbox.getAttribute("value"));
    if(key[0]==="record"&&key[1]==="Equipe")await checkbox.setChecked(JSON.stringify(key)===selectedPresence);
  }
- assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked').count(),0);
+ assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked, input[data-choice-kind="archive"]:checked').count(),0);
  assert.equal(await dp.locator('input[name="selectedRecord"]:checked').count()>0,true);
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);

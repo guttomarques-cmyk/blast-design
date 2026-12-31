@@ -858,7 +858,7 @@ export function searchDocuments({query="",group="all",favoritesOnly=false,offlin
  const terms=normalized.split(/\s+/).filter(Boolean);
  const exact=normalized.match(/^(nr|nrm)\s*(\d+)$/);
  return DOCUMENTS.filter(d=> {
-  if(group!=="all"&&d.group!==group||favoritesOnly&&!favorites.has(d.id)||offlineOnly&&!saved.has(d.id))return false;
+  if(!["all","favorites","offline"].includes(group)&&d.group!==group||(favoritesOnly||group==="favorites")&&!favorites.has(d.id)||(offlineOnly||group==="offline")&&!saved.has(d.id))return false;
   if(exact)return d.id===exact[1]+"-"+String(Number(exact[2])).padStart(2,"0");
   const hay=normalize([d.code,d.code.replace(/[- ]/g,""),d.title,d.group,GROUPS[d.group],d.keywords,d.authority,d.note,d.status].join(" "));
   return terms.every(t=>hay.includes(t));

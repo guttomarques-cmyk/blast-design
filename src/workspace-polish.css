@@ -50,3 +50,8 @@
 #vista-3d.bd-3d-expanded{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
 #vista-3d .bd-actions .bd-btn{min-height:44px}
 #vista-3d.bd-3d-expanded .bd-actions{max-height:45vh;overflow:auto;overscroll-behavior:contain}
+
+/* A saída fica visível no início da janela ampliada, inclusive ao rolar. */
+.bd-3d-closebar{display:none}
+#vista-3d.bd-3d-expanded .bd-3d-closebar{display:flex;flex:0 0 auto;position:sticky;top:0;z-index:2;justify-content:flex-end;background:#171c20;padding:4px 0}
+#vista-3d.bd-3d-expanded .bd-3d-closebar button{min-height:44px}

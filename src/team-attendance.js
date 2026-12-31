@@ -70,7 +70,10 @@ export function mountTeamAttendance({host,getRoster,getOperations,scopes,current
  const projectId=()=>scope.value||null;
  const ops=()=>attendanceRows(getOperations()).filter(r=>(r._projectId||null)===projectId());
  const markDirty=()=>{dirty=true;onDirty();};
- const updateCount=()=>count.textContent=selected.size+" funcionário(s) presente(s) marcado(s).";
+ const updateCount=()=>{
+  const saved=Boolean(editing&&!dirty);
+  count.textContent=selected.size+" funcionário(s) presente(s) marcado(s) · "+(date.value?date.value.split("-").reverse().join("/"):"Data não informada")+(saved?" · Registro salvo":" · Seleção atual");
+ };
  function renderRoster(){
   const roster=snapshotStaff(getRoster()),combined=new Map(roster.map(p=>[p.id,p]));
   // A historical person removed from the directory is still part of a saved
@@ -101,7 +104,7 @@ export function mountTeamAttendance({host,getRoster,getOperations,scopes,current
  existing.onchange=()=>{if(dirty&&!confirm("Descartar as alterações de presença ainda não salvas?")){existing.value=editing?._id||"";return;}loadSelection();};
  let previousScope=scope.value;
  scope.onchange=()=>{if(dirty&&!confirm("Trocar o projeto e descartar a presença não salva?")){scope.value=previousScope;return;}previousScope=scope.value;refreshOperations();loadSelection();};
- date.oninput=operation.oninput=markDirty;
+ date.oninput=operation.oninput=()=>{markDirty();updateCount();};
  all.onclick=()=>{for(const staff of snapshotStaff(getRoster()))selected.set(staff.id,staff);markDirty();renderRoster();};
  none.onclick=()=>{selected.clear();markDirty();renderRoster();};
  if(!canWrite){operation.readOnly=true;date.readOnly=true;actions.hidden=true;}

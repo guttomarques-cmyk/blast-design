@@ -93,17 +93,19 @@ function draw() {
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     annotations.forEach((item, index) => {
       const color = item.kind === "sphere" ? "#ffffff" : ({ target: "#35c46a", near_limit: "#f0c541", oversize: "#f05b5b" }[item.category] || "#fff");
-      ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineJoin = "round";
       if (Array.isArray(item.polygonCanvas) && item.polygonCanvas.length >= 3) {
         ctx.beginPath(); ctx.moveTo(item.polygonCanvas[0].x, item.polygonCanvas[0].y);
-        item.polygonCanvas.slice(1).forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath(); if ($("fillColors").checked && ["target","near_limit","oversize"].includes(item.category) && currentCalibration().valid) { ctx.save(); ctx.globalAlpha = 0.32; ctx.fillStyle = color; ctx.fill(); ctx.restore(); } ctx.stroke();
+        item.polygonCanvas.slice(1).forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath(); if ($("fillColors").checked && ["target","near_limit","oversize"].includes(item.category) && currentCalibration().valid) { ctx.save(); ctx.globalAlpha = 0.32; ctx.fillStyle = color; ctx.fill(); ctx.restore(); } ctx.save(); ctx.strokeStyle="#101518"; ctx.lineWidth=6; ctx.stroke(); ctx.restore(); ctx.stroke();
       } else {
-        ctx.beginPath(); ctx.moveTo(item.x1, item.y1); ctx.lineTo(item.x2, item.y2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(item.x1, item.y1); ctx.lineTo(item.x2, item.y2); ctx.save(); ctx.strokeStyle="#101518"; ctx.lineWidth=6; ctx.stroke(); ctx.restore(); ctx.stroke();
       }
       const labelX = item.midX ?? item.polygonCanvas?.[0]?.x ?? 0;
       const labelY = item.midY ?? item.polygonCanvas?.[0]?.y ?? 0;
       ctx.fillStyle = color; ctx.font = "bold 13px Arial";
-      ctx.fillText(item.kind === "sphere" ? "REF" : String(index + 1), labelX + 6, labelY - 6);
+      const label=item.kind==="sphere"?"REF":String(index+1);
+      ctx.save(); ctx.strokeStyle="#101518"; ctx.lineWidth=4; ctx.strokeText(label,labelX+6,labelY-6); ctx.restore();
+      ctx.fillText(label,labelX+6,labelY-6);
     });
   } else {
     ctx.fillStyle = "#9eabb2"; ctx.font = "16px Arial"; ctx.fillText("Selecione uma fotografia para iniciar", 24, 42);

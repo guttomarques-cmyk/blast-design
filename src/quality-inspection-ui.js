@@ -54,7 +54,7 @@ export function mountQualityInspection({host,scopes,initialScope=null,fixedScope
   const sourceHint=el("p","Vincule os dados existentes. A lista de itens é uma referência documental; nenhuma inspeção é presumida.","app-feedback app-field-wide");
   top.append(field("Bancada / croqui de referência",sourceSelect),sourceHint);
   const controls={};
-  for(const [name,label,type,limit] of labels){const c=input(name,type,limit);c.value=record?.[name]??(name==="data"?localDate():name==="responsavel"?technician:"");controls[name]=c;const row=field(label,c);if(type==="textarea")row.classList.add("app-field-wide");top.append(row);}
+  for(const [name,label,type,limit] of labels){const c=input(name,type,limit);c.value=record?.[name]??(name==="data"?localDate():name==="responsavel"?technician:"");controls[name]=c;const row=field(label,c);if(!["bancada","data","responsavel"].includes(name)){const hint=el("small","Opcional");hint.className="app-meta-label";row.append(hint);}if(type==="textarea")row.classList.add("app-field-wide");top.append(row);}
   for(const n of ["bancada","data","responsavel"])controls[n].required=true;
   controls.bancada.readOnly=Boolean(source?.bancada);
   const staffList=el("datalist");staffList.id="quality-staff-options";for(const person of getStaff())if(person.nome){const o=el("option");o.value=person.nome;staffList.append(o);}
