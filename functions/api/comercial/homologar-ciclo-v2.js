@@ -6,7 +6,7 @@ const PROJECT="mzoxzumlpdvekeqqihov";
 const DB="https://"+PROJECT+".supabase.co/rest/v1/rpc/";
 const OWNER="7573df59-7b14-425b-915a-338bfa370094",ORDER="9e71d414-39c1-482e-9f57-3a980693d6e4",TERMS="lab-v2-test-only";
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const PAY=/^pay_[A-Za-z0-9_-]{1,100}$/, SUB=/^sub_[A-Za-z0-9_-]{1,100}$/;
+const PAY=/^pay_[A-Za-z0-9_-]{1,100}$/, SUB=/^sub_[A-Za-z0-9_-]{1,100}$/, CUSTOMER=/^cus_[A-Za-z0-9_-]{1,100}$/;
 const out=(status,code,extra={})=>new Response(JSON.stringify({environment:"sandbox",status:code,productionAccessGranted:false,...extra}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private, no-store","x-content-type-options":"nosniff","vary":"Authorization"}});
 function settings(env){
  const key=env.ASAAS_API_KEY?.trim(),db=env.BD_SANDBOX_LIFECYCLE_DB_SECRET?.trim(),actor=env.BD_SANDBOX_CHECKOUT_ACTOR_ID?.trim();
@@ -75,22 +75,28 @@ export async function labBilling({request,env={},fetchImpl=fetch,clock=()=>new D
   const o=await orderStatus();
   if(o?.state!=="ready"||o.ownerId!==OWNER||!UUID.test(o.checkoutId||""))return out(409,"order_in_review");
   const rows=await get(ctx,"/payments?"+new URLSearchParams({checkoutSession:o.checkoutId,limit:"100",offset:"0"}),fetchImpl);
-  if(rows?.object!=="list"||rows.hasMore!==false||!Array.isArray(rows.data)||rows.data.length!==rows.totalCount)return out(503,"provider_unconfirmed");
-  const linked=rows.data.filter(p=>p.checkoutSession===o.checkoutId&&SUB.test(p.subscription||"")&&PAY.test(p.id||""));
+  if(rows?.object!=="list"||rows.hasMore!==false||!Array.isArray(rows.data)||rows.data.length>100||!Number.isSafeInteger(rows.totalCount)||rows.totalCount<0||rows.data.length!==rows.totalCount)return out(503,"provider_unconfirmed");
+  const linked=rows.data;
+  if(linked.some(p=>p?.checkoutSession!==o.checkoutId||!SUB.test(p.subscription||"")||!PAY.test(p.id||"")||!CUSTOMER.test(p.customer||"")))return out(503,"provider_unconfirmed");
   if(linked.length!==1)return out(200,linked.length===0?"pending_checkout_payment":"ambiguous_payment",{linkedPayments:linked.length});
   const pointer=linked[0];
   const sub=await get(ctx,"/subscriptions/"+pointer.subscription,fetchImpl);
+  if(sub?.id!==pointer.subscription||sub?.customer!==pointer.customer)return out(503,"provider_unconfirmed");
   const all=[];let count=null;
   for(let page=0;page<10;page++){
    const data=await get(ctx,"/subscriptions/"+pointer.subscription+"/payments?"+new URLSearchParams({limit:"100",offset:String(page*100)}),fetchImpl);
-   if(data?.object!=="list"||!Array.isArray(data.data)||typeof data.hasMore!=="boolean"||!Number.isSafeInteger(data.totalCount)||(count!==null&&count!==data.totalCount))return out(503,"provider_unconfirmed");
+   if(data?.object!=="list"||!Array.isArray(data.data)||data.data.length>100||typeof data.hasMore!=="boolean"||!Number.isSafeInteger(data.totalCount)||data.totalCount<0||(count!==null&&count!==data.totalCount))return out(503,"provider_unconfirmed");
    count=data.totalCount;all.push(...data.data);
    if(!data.hasMore)break;
    if(data.data.length!==100)return out(503,"provider_unconfirmed");
   }
   if(all.length!==count)return out(503,"provider_unconfirmed");
+  // Independently observed checkout payment must be the same resource in the
+  // subscription ledger. Do not provision from inconsistent provider snapshots.
+  const ledgerLinks=all.filter(p=>p?.checkoutSession===o.checkoutId);
+  if(ledgerLinks.length!==1||ledgerLinks[0].id!==pointer.id||ledgerLinks[0].subscription!==pointer.subscription||ledgerLinks[0].customer!==pointer.customer)return out(503,"provider_unconfirmed");
   const order=await call("bd_billing_lookup_order",{p_checkout:o.checkoutId,p_subscription:null});
-  if(order?.id!==ORDER||order?.ownerId!==OWNER)return out(409,"order_in_review");
+  if(order?.id!==ORDER||order?.ownerId!==OWNER||order?.checkoutId!==o.checkoutId)return out(409,"order_in_review");
   const checked=clock(),snapshot=evaluateSubscription(order,sub,all,checked);
   if(snapshot.state==="review_required")return out(200,"review_required",{reason:snapshot.reason});
   if(snapshot.state==="pending"&&!order.subscriptionId)return out(200,"pending_payment");
@@ -104,9 +110,9 @@ export async function labBilling({request,env={},fetchImpl=fetch,clock=()=>new D
   if(!["received","duplicate"].includes(receipt))return out(503,"event_unavailable");
   const jobs=await call("bd_billing_claim_events",{p_limit:5});
   const j=jobs.find(x=>x.id===event);
-  if(!j)return out(200,"already_observed",{financialState:snapshot.state});
+  if(!j)return out(202,"event_not_claimed",{financialState:snapshot.state});
   const applied=await call("bd_billing_apply_snapshot",{p_event:event,p_lease:j.leaseId,p_order:ORDER,p_checkout:o.checkoutId,p_subscription:sub.id,p_customer:sub.customer,p_payment:pay,p_state:snapshot.state,p_coverage:snapshot.coverageUntil,p_checked:checked.toISOString(),p_activate:true});
-  return out(applied==="applied"?200:503,applied==="applied"?"sandbox_entitlement_applied":"snapshot_not_applied",{financialState:snapshot.state});
+  return out(applied==="applied"?200:503,applied==="applied"?(snapshot.state==="verified_candidate"?"sandbox_entitlement_applied":"sandbox_access_state_applied"):"snapshot_not_applied",{financialState:snapshot.state});
  }catch{return out(503,"sandbox_unavailable");}
 }
 export function onRequest({request,env}){return labBilling({request,env});}
