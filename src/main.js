@@ -26,7 +26,7 @@ import {COMPARISON_MODULE,COMPARISON_METRICS,comparisonNotice} from "./compariso
 import { abrirPortal } from "./portal.js";
 import { supabase, initialRecoveryRedirect, observePasswordRecovery } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
-import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor} from "./workspace-session.js";
+import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor,isConfirmedEmailIdentity,emailConfirmationError} from "./workspace-session.js";
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
@@ -1163,7 +1163,7 @@ function mostrarAcesso(initialMode=null,initialNotice=""){
   }catch(err){message.textContent=registrationError(err);}
   finally{registration.elements.password.value="";registration.elements.confirmation.value="";buttons.forEach(b=>b.disabled=false);}
  };
- form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}const actor=await requireCurrentSessionActor(supabase.auth,data.user?.id);if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}catch(err){message.textContent=falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");if(recoveryPending||button.disabled)return;const buttons=[...form.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);message.textContent="Validando acesso...";const values=new FormData(form);try{const {data,error}=await supabase.auth.signInWithPassword({email:values.get("email"),password:values.get("password")});if(error){message.textContent=error.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":"Não foi possível entrar. Confira o e-mail e a senha.";return;}const actor=await requireCurrentSessionActor(supabase.auth,data.user?.id);if(recoveryPending)return;usuarioAtual=data.user;await validarAcessoDaConta();if(usuarioAtual?.id===actor&&!recoveryPending)gate.hidden=true;}catch(err){message.textContent=err?.code==="email_not_confirmed"?"Confirme o e-mail antes de entrar.":falhaDeConexao(err)?"Não foi possível conectar. Verifique a internet e tente novamente.":"Falha ao validar o acesso. Tente novamente.";if(usuarioAtual){try{await supabase.auth.signOut();}catch{}usuarioAtual=null;}}finally{form.elements.password.value="";buttons.forEach(b=>b.disabled=false);}};
 }
 function adicionarControleSessao(){
  if(DEMO_MODE)return;
@@ -1238,6 +1238,7 @@ function mostrarPortalCliente(){
 }
 async function validarAcessoDaConta(){
  if(recoveryPending)throw new Error("Conclua a recuperação de senha antes de acessar o aplicativo.");
+ if(!isConfirmedEmailIdentity(usuarioAtual))throw emailConfirmationError();
  validatedLegacyAdmin=null;
  perfilAtual=null;const ownerAtValidation=usuarioAtual?.id;if(!ownerAtValidation)throw new Error("Sessão indisponível.");
  const profileKey=PROFILE_CACHE_PREFIX+ownerAtValidation;let profile=null;
@@ -1287,6 +1288,7 @@ async function iniciarAutenticado(){
  const {data:{session},error}=await supabase.auth.getSession();
  if(recoveryPending){mostrarAcesso("reset");return;}
  if(error||!session){mostrarAcesso();return;}
+ if(!isConfirmedEmailIdentity(session.user)){usuarioAtual=null;mostrarAcesso("login","Confirme o e-mail antes de entrar.");return;}
  usuarioAtual=session.user;
  try{await validarAcessoDaConta();}
  catch(err){mostrarAcesso();const m=document.getElementById("bd-auth-message");if(m)m.textContent="Erro ao validar o acesso: "+err.message;}
@@ -1299,10 +1301,12 @@ if(!DEMO_MODE)observePasswordRecovery(actor=>{
  setTimeout(()=>{if(recoveryPending)mostrarAcesso("reset");},0);
 });
 if(!DEMO_MODE)supabase.auth.onAuthStateChange((event,session)=>{
- if(shouldCloseWorkspaceForAuthEvent(event,session,usuarioAtual?.id||recoveryActor)){
+ const previousActor=usuarioAtual?.id;
+ const lostConfirmation=Boolean(previousActor&&event!=="PASSWORD_RECOVERY"&&session?.user?.id===previousActor&&!isConfirmedEmailIdentity(session.user));
+ if(lostConfirmation||shouldCloseWorkspaceForAuthEvent(event,session,previousActor||recoveryActor)){
   usuarioAtual=null;perfilAtual=null;projetoAtivoId=null;markRecoveryPending(false);recoveryActor=null;recoveryUpdated=false;clearRecoveryLocation();
   // Clear the previous account immediately; never call an Auth API in this callback.
-  const notice=event==="SIGNED_OUT"?recoveryNotice:"A conta mudou em outra aba. Entre novamente para continuar.";
+  const notice=event==="SIGNED_OUT"?recoveryNotice:lostConfirmation?"Confirme o e-mail antes de entrar.":"A conta mudou em outra aba. Entre novamente para continuar.";
   document.body.classList.remove("bd-client-only");mostrarAcesso("login",notice);
  }
 });
