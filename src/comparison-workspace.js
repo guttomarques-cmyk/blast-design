@@ -1,5 +1,6 @@
 import {COMPARISON_METRICS,comparisonRows,comparisonNotice} from "./comparison-record.js";
 import {PLAN_FIELDS,buildComparisonRecord,isPendingPlan} from "./comparison-workflow.js";
+import {projectArchived} from "./project-profile.js";
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>Number(n).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -15,11 +16,37 @@ function tableHtml(record,{compare=true}={}){
  return '<p class="cmp-summary"><strong>'+paired+' de '+rows.length+' indicadores comparáveis</strong><span>Os campos não informados permanecem em branco.</span></p><div class="cmp-table-wrap" tabindex="0" aria-label="Quadro comparativo"><table class="cmp-table"><thead><tr><th scope="col">Indicador</th><th scope="col">Planejado</th><th scope="col">Executado (croqui)</th><th scope="col">Diferença</th><th scope="col">Variação</th></tr></thead><tbody>'+rows.map(r=>'<tr><th scope="row">'+esc(r.label)+'</th><td data-label="Planejado">'+esc(value(r.p,r.unit))+'</td><td data-label="Executado" data-actual="'+r.actual+'">'+(r.e===null?'<span class="cmp-muted">Não informado</span>':esc(value(r.e,r.unit)))+'</td><td data-label="Diferença">'+ (r.difference===null?'—':esc(signed(r.difference)+" "+r.unit))+'</td><td data-label="Variação">'+(r.percent===null?'—':esc(signed(r.percent)+"%"))+'</td></tr>').join("")+'</tbody></table></div><p class="cmp-note">Diferença: executado menos planejado. Variação em relação ao planejado; indisponível quando a base é zero ou faltam dados.</p>';
 }
 
-export function mountComparisonWorkspace({host,project,technician="",loadSources,getRecords,save,remove,onDirty=()=>{}}){
+export function mountComparisonWorkspace({host,project,projects=[],onProjectSelected,onOpenProjects,technician="",loadSources,getRecords,save,remove,onDirty=()=>{}}){
  let source=null,sources=[],editing=null,phase="plan",busy=false,loading=false,dirty=false,sourceRequest=0;
  const setDirty=value=>{dirty=value;onDirty(value);};
  host.innerHTML='<section class="app-panel cmp-workspace"><form id="form-registro"><div class="cmp-section"><div class="cmp-title"><span class="cmp-step">1</span><div><h2 id="cmp-plan-title">Planejamento</h2><p id="cmp-plan-help">Preencha apenas os valores previstos e salve antes da operação.</p></div></div><div class="app-grid cmp-identification"><label class="app-field"><span>Bancada / identificação</span><input name="bancada" placeholder="Identificação planejada"></label><label class="app-field"><span>Data do planejamento</span><input name="data" type="date"></label><label class="app-field"><span>Responsável</span><input name="responsavel"></label></div><div class="app-grid cmp-planned">'+COMPARISON_METRICS.map(m=>'<label class="app-field"><span>'+esc(m.label)+' ('+esc(m.unit)+')</span><input name="'+m.planned+'" type="number" min="0" step="'+(m.unit==="furos"?"1":"any")+'" inputmode="'+(m.unit==="furos"?"numeric":"decimal")+'" placeholder="Não informado"></label>').join("")+'</div><label class="app-field"><span>Observações do planejamento (opcional)</span><textarea name="observacoes" rows="3"></textarea></label></div><div class="cmp-section" id="cmp-execution-step" hidden><div class="cmp-title"><span class="cmp-step">2</span><div><h2>Importar croqui executado</h2><p>Após concluir a operação, selecione o croqui executado deste projeto. O planejamento já foi salvo.</p></div></div><div class="cmp-source"><label class="app-field"><span>Croqui de origem</span><select id="comparativo-croqui-select"><option value="">Selecione o croqui</option></select></label><div class="app-actions"><button type="button" class="app-btn" id="comparativo-importar-croqui">Importar croqui executado</button><button type="button" class="app-btn secondary" id="comparativo-atualizar-croquis">Atualizar lista</button><button type="button" class="app-btn secondary" id="comparativo-remover-origem" hidden>Desvincular</button></div><p id="comparativo-croqui-origem" class="app-feedback" role="status" aria-live="polite"></p><p class="cmp-note" id="comparativo-fonte-disponibilidade"></p></div></div><div class="cmp-section" id="cmp-results-step" hidden><div class="cmp-title"><span class="cmp-step">3</span><div><h2>Planejado × Executado</h2><p>O quadro é atualizado automaticamente quando o croqui está vinculado.</p></div></div><div id="comparativo-resultados" aria-live="polite"></div></div><p id="cmp-saved-notice" class="cmp-note" hidden>Planejamento salvo. Volte quando a operação estiver concluída e o croqui executado estiver registrado. Nenhum croqui é necessário agora.</p><div class="app-actions cmp-actions"><button class="app-btn" type="submit" id="comparativo-salvar">Salvar planejamento</button><button class="app-btn" type="button" id="comparativo-registrar-executado" hidden>Registrar executado após a operação</button><button class="app-btn secondary" type="button" id="comparativo-revisar" hidden>Revisar planejamento</button><button class="app-btn secondary" type="button" id="comparativo-limpar">Novo planejamento</button></div><p role="status" id="registro-feedback" class="app-feedback" aria-live="polite"></p></form></section><section class="app-panel cmp-history"><h2>Planejamentos e comparações salvos</h2><p>Retome um planejamento ainda sem croqui quando a execução estiver registrada.</p><div id="registros"></div></section>';
  const $=id=>host.querySelector("#"+id),form=$("form-registro"),select=$("comparativo-croqui-select"),importButton=$("comparativo-importar-croqui"),clearSource=$("comparativo-remover-origem"),refreshButton=$("comparativo-atualizar-croquis"),submit=$("comparativo-salvar"),feedback=$("registro-feedback"),status=$("comparativo-croqui-origem"),availability=$("comparativo-fonte-disponibilidade");
+ // The planning page is visible even without context, but its controls,
+ // history, and source access stay unavailable until a valid project is selected.
+ if(!project?._id){
+  const rows=(Array.isArray(projects)?projects:[]).filter(p=>typeof p?._id==="string"&&p._id);
+  $("cmp-plan-help").textContent="Escolha o projeto para começar a preencher o planejamento.";
+  for(const field of form.elements)field.disabled=true;
+  form.onsubmit=e=>e.preventDefault();
+  const context=document.createElement("div");context.className="cmp-project-context";
+  const label=document.createElement("label");label.className="app-field";
+  const title=document.createElement("span");title.textContent="Projeto";
+  const projectSelect=document.createElement("select");projectSelect.id="comparison-project";
+  projectSelect.append(new Option("Selecione o projeto",""));
+  for(const p of rows)projectSelect.append(new Option([p.nome||"Projeto sem nome",p.cliente,p.unidade,projectArchived(p)?"Arquivado":""].filter(Boolean).join(" · "),p._id));
+  label.append(title,projectSelect);context.append(label);
+  const note=document.createElement("p");note.className="cmp-note";note.setAttribute("role","status");note.textContent=rows.length?"O formulário será liberado assim que você escolher.":"Nenhum projeto cadastrado.";
+  context.append(note);
+  if(!rows.length){
+   projectSelect.disabled=true;
+   const button=document.createElement("button");button.type="button";button.className="app-btn secondary";button.textContent="Meus projetos";
+   button.onclick=()=>{try{onOpenProjects?.();}catch(error){note.textContent=error.message;}};context.append(button);
+  }
+  form.querySelector(".cmp-section .cmp-title").after(context);
+  projectSelect.onchange=()=>{if(!projectSelect.value)return;try{onProjectSelected?.(projectSelect.value);}catch(error){note.textContent=error.message;projectSelect.value="";}};
+  $("registros").textContent="Escolha um projeto para consultar os registros salvos.";
+  return {isDirty:()=>false,refresh:()=>{}};
+ }
  const plan=()=>Object.fromEntries(PLAN_FIELDS.map(k=>[k,form.elements.namedItem(k)?.value||""]));
  const savedPlan=()=>phase!=="plan"&&Boolean(editing)&&isPendingPlan(editing);
  const canImport=()=>phase==="execution"&&Boolean(editing)&&isPendingPlan(editing);

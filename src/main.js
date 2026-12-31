@@ -14,6 +14,7 @@ registerPwaUpdate();
 
 import { telaCroqui, iniciarCroqui } from "./croqui.js";
 import {mountComparisonWorkspace} from "./comparison-workspace.js";
+import {comparisonEntryProject} from "./comparison-navigation.js";
 import {comparisonSourceOptions,newerComparisonDocument,isPendingPlan} from "./comparison-workflow.js";
 import "./comparison-workspace.css";
 import {QUALITY_MODULE,isQualityInspection,qualitySources,inspectionSummary} from "./quality-inspection.js";
@@ -861,6 +862,10 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  if(name==="Perfuração"){voltar();return;}
  if(name===LEGACY_REQUEST_MODULE){history.replaceState({},"",location.pathname+location.search);mostrarPainel();return;}
  if(name==="Projetos"||name==="Biblioteca de Normas")projetoAtivoId=null;
+ if(name===COMPARISON_MODULE){
+  projetoAtivoId=comparisonEntryProject(ler("Projetos"),projetoAtivoId)?._id||null;
+  if(!atualizarHistorico)history.replaceState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));
+ }
  if(atualizarHistorico){history.pushState({modulo:name,projeto:projetoAtivoId},"",moduleHash(name,projetoAtivoId));} 
   marcarNavegacao(name);
  if(name==="Projetos"){mostrarCarteiraProjetos(editProjectId);return;}
@@ -871,16 +876,18 @@ function abrirModulo(name, atualizarHistorico=true,editProjectId=null){
  if(name===COMPARISON_MODULE){
   painel.hidden=true;const owner=usuarioAtual?.id,scope=projetoAtivoId||null;
   const projects=ler("Projetos"),project=projects.find(p=>p._id===scope);
-  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Planejado × Executado</h1><p>'+(project?esc(project.nome||"Projeto"):"Selecione um projeto para iniciar a comparação.")+'</p></div><button class="app-btn secondary" id="back">← Voltar</button></div><div id="comparison-workspace"></div></section>';
+  app.innerHTML='<section class="app-page"><div class="app-page-head"><div><h1>Planejado × Executado</h1><p>'+(project?esc(project.nome||"Projeto"):"Planejamento e histórico por projeto.")+'</p></div><button class="app-btn secondary" id="back">← Voltar</button></div><div id="comparison-workspace"></div></section>';
   const host=app.querySelector("#comparison-workspace"),back=app.querySelector("#back");
   const assertScope=()=>{
    if(!host.isConnected||!workspaceAuthorized||usuarioAtual?.id!==owner||(projetoAtivoId||null)!==scope||scope&&!ler("Projetos").some(p=>p._id===scope))throw Error("A conta ou o projeto mudou. Reabra o módulo.");
   };
   if(!project){
-   host.innerHTML='<section class="app-panel"><h2>Selecione o projeto</h2><p>O croqui e o planejamento precisam estar vinculados ao mesmo projeto.</p><label class="app-field"><span>Projeto</span><select id="comparison-project"><option value="">Selecione...</option>'+projects.map(p=>'<option value="'+esc(p._id)+'">'+esc(p.nome||"Projeto sem nome")+'</option>').join("")+'</select></label><button type="button" class="app-btn" id="comparison-open-project">Abrir comparação</button></section>';
-   const selector=host.querySelector("#comparison-project"),open=host.querySelector("#comparison-open-project");
-   open.disabled=true;selector.onchange=()=>{open.disabled=!selector.value;};
-   open.onclick=()=>{try{assertScope();if(!ler("Projetos").some(p=>p._id===selector.value))throw Error("Projeto indisponível.");projetoAtivoId=selector.value;abrirModulo(COMPARISON_MODULE,true);}catch(e){alert(e.message);}};
+    // Show the normal planning page, with its context selector inline. No record
+    // can be accessed or saved until the account's project is explicitly chosen.
+    mountComparisonWorkspace({host,project:null,projects,technician:accountTechnician(usuarioAtual,perfilAtual),
+     onProjectSelected:id=>{assertScope();if(!ler("Projetos").some(p=>p._id===id))throw Error("Projeto indisponível.");projetoAtivoId=id;abrirModulo(COMPARISON_MODULE,true);},
+     onOpenProjects:()=>{assertScope();abrirModulo("Projetos",true);}
+    });
    back.onclick=voltar;window.scrollTo(0,0);return;
   }
   const croquiKey="blast-design-croqui-"+(owner||"local")+"-"+scope;
@@ -1214,8 +1221,9 @@ function iniciarInterface(){
  if(portalBtn)portalBtn.onclick=abrirPortalTela; 
   document.querySelectorAll("[data-module]").forEach(card=>{
   card.setAttribute("role","button");card.setAttribute("tabindex","0");
-  card.onclick=()=>{projetoAtivoId=null;abrirModulo(card.dataset.module);};
-  card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();projetoAtivoId=null;abrirModulo(card.dataset.module);}};
+  const openNavModule=()=>{if(card.dataset.module!==COMPARISON_MODULE)projetoAtivoId=null;abrirModulo(card.dataset.module);};
+  card.onclick=openNavModule;
+  card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openNavModule();}};
  });
  window.addEventListener("popstate",restoreWorkspace);restoreWorkspace();
 }

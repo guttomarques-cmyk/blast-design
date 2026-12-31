@@ -546,6 +546,15 @@ try{
   await dp.locator("#open-projects").waitFor();
   assert.equal(new URL(dp.url()).hash,"");
   assert.equal(await dp.locator("#sr-form").count(),0);
+ // An empty project portfolio still opens the planning page, not a dead-end.
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Comparativo Planejado × Executado"]').click();
+ await dp.locator("#cmp-plan-title").waitFor();
+ assert.equal(await dp.locator("#comparison-project").isDisabled(),true);
+ assert.equal(await dp.locator("#comparativo-salvar").isDisabled(),true);
+ assert.equal(await dp.locator("#cmp-execution-step").isVisible(),false);
+ await dp.locator("#back").click();
+ await dp.locator("#open-projects").waitFor();
  // New users must be able to start a volume project without any existing project.
  await mobileNav.click();
  await dp.locator('.bd-nav [data-module="Topografia e Volumetria 3D"]').click();
@@ -1047,8 +1056,17 @@ try{
  await dp.locator('[data-workspace-module="Engenharia de Fragmentação"]').waitFor();
  console.log("Browser smoke: apresentação 3D, rótulos e tela cheia no celular e desktop aprovados.");
  // The archived execution document remains available after clearing the editor.
- await dp.locator('[data-workspace-module="Comparativo Planejado × Executado"]').click();
+ const comparisonProjectId=new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto");
+ // Opening via the main menu from a project must preserve that project.
+ await mobileNav.click();
+ await dp.locator('.bd-nav [data-module="Comparativo Planejado × Executado"]').click();
  const comparison=dp.locator("#form-registro");
+ await comparison.locator("#cmp-plan-title").waitFor();
+ assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),comparisonProjectId);
+ assert.equal(await comparison.locator("#comparison-project").count(),0);
+ await dp.reload({waitUntil:"load"});
+ await comparison.locator("#cmp-plan-title").waitFor();
+ assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),comparisonProjectId);
  await comparison.locator("#cmp-execution-step").waitFor({state:"attached"});
  assert.equal(await comparison.locator("#cmp-execution-step").isVisible(),false);
  assert.equal(await comparison.locator("#cmp-results-step").isVisible(),false);
@@ -1295,6 +1313,18 @@ try{
  await dp.locator("#volume-project-open").click();
  await dp.locator("#volume-history").getByText("Levantamento sintético",{exact:true}).waitFor();
  console.log("Browser smoke: novo projeto criado diretamente na volumetria, nome duplicado bloqueado e histórico separado por projeto.");
+ // Opening with multiple projects from the dashboard displays planning directly,
+ // keeps data inaccessible until selection, and binds the chosen project in one step.
+ await dp.goto(origin+"/?demo=synthetic-browser-test#modulo="+encodeURIComponent("Comparativo Planejado × Executado"),{waitUntil:"load"});
+ await dp.locator("#cmp-plan-title").waitFor();
+ assert.equal(await dp.locator("#comparison-project").isVisible(),true);
+ assert.equal(await dp.locator("#comparativo-salvar").isDisabled(),true);
+ assert.equal(await dp.locator(".cmp-history-card").count(),0);
+ await dp.locator("#comparison-project").selectOption(initialProjectId);
+ await dp.locator("#cmp-plan-title").waitFor();
+ assert.equal(await dp.locator("#comparison-project").count(),0);
+ assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),initialProjectId);
+ assert.equal(await dp.locator("#cmp-execution-step").isVisible(),false);
  await demo.close();
  console.log("Browser smoke: fluxo de projeto, pesquisa, navegação, subtotal e exportação CSV com dados sintéticos aprovados.");
 

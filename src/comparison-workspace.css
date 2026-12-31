@@ -48,3 +48,6 @@
 .cmp-workspace [hidden]{display:none!important}
 .cmp-workspace input[readonly],.cmp-workspace textarea[readonly]{opacity:.85;cursor:default;border-color:rgba(174,184,189,.25)}
 #cmp-saved-notice:not([hidden]){margin-top:16px;padding:12px;border-left:3px solid #c5a35a;background:rgba(197,163,90,.06);border-radius:4px}
+
+.cmp-project-context{display:grid;gap:10px;margin:0 0 18px;padding:14px;border:1px solid rgba(174,184,189,.25);border-radius:10px;min-width:0}
+.cmp-project-context .app-field{margin:0;min-width:0}.cmp-project-context select{width:100%;min-width:0}.cmp-project-context .app-btn{justify-self:start}
