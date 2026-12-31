@@ -27,6 +27,7 @@ import { abrirPortal } from "./portal.js";
 import { supabase, initialRecoveryRedirect, observePasswordRecovery } from "./supabase.js";
 import {registerCustomer,registrationInput,registrationError} from "./customer-registration.js";
 import {shouldCloseWorkspaceForAuthEvent,requireCurrentSessionActor,isConfirmedEmailIdentity,emailConfirmationError} from "./workspace-session.js";
+import {latestReportEmail} from "./report-email-preference.js";
 import {recoveryEmail,recoveryPassword,recoveryIntent,requestPasswordRecovery,changeRecoveredPassword,closeRecoverySession} from "./password-recovery.js";
 import { bdStorage, inicializarArmazenamento } from "./storage.js";
 import { iniciarEngenharia } from "./engenharia-inteligente.js";
@@ -181,7 +182,7 @@ const CAMPOS = {
    ["criterioApuracao","Critério utilizado na apuração dos custos","textarea"],["observacoes","Observações / justificativas / documentos de referência","textarea"],["fotos","Notas, comprovantes e evidências","photos"]
   ],
   "Equipe": [["nome","Nome do colaborador"],["funcao","Função"],["documentoIdentificacao",'Documento de identificação "CPF/RG"',"digits"]],
-  "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["emailRelatorios","E-mail para receber cópias dos PDFs","email"],["observacoes","Observações","textarea"]]
+  "Configurações": [["empresa","Empresa/unidade padrão"],["responsavel","Responsável padrão"],["unidade","Unidade de medida"],["emailRelatorios","E-mail de contato para relatórios (opcional)","email"],["observacoes","Observações","textarea"]]
 };
 
 const DESCRICOES_MODULO = {
@@ -243,7 +244,7 @@ const GRUPOS_FORMULARIO = {
   {titulo:"Análise técnica",ajuda:"Registre causas prováveis, impactos, ressalvas e recomendações.",ids:["observacoes"]}
  ],
  "Equipe":[{titulo:"Dados do colaborador",ajuda:"Identificação, função e documento de identificação.",ids:["nome","funcao","documentoIdentificacao"]}],
- "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade"]},{titulo:"Cópias de segurança dos relatórios",ajuda:"Defina o endereço que receberá as cópias dos PDFs emitidos. Você poderá alterá-lo quando quiser.",ids:["emailRelatorios","observacoes"]}]
+ "Configurações":[{titulo:"Preferências gerais",ajuda:"Dados padrão do ambiente de trabalho.",ids:["empresa","responsavel","unidade"]},{titulo:"Preferência de contato para relatórios",ajuda:"O endereço fica registrado como preferência. O envio automático de PDFs ainda não está configurado. Deixe em branco para não indicar um destinatário.",ids:["emailRelatorios","observacoes"]}]
 };
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key = name => "blast-design-registros-"+(usuarioAtual?.id||"legacy")+"-"+name;
@@ -1061,7 +1062,7 @@ histEl.innerHTML=hist.length?'<div class="app-table-wrap"><table class="app-tabl
   };
   form.querySelectorAll("input").forEach(el=>el.addEventListener("input",refreshCustos));refreshCustos();
  }
- if(name==="Configurações"){const configuracaoAtual=ler("Configurações").slice().reverse().find(x=>x.emailRelatorios);const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=configuracaoAtual?.emailRelatorios||"gutto.marques@icloud.com";}
+ if(name==="Configurações"){const emailInput=form.elements.namedItem("emailRelatorios");if(emailInput)emailInput.value=latestReportEmail(ler("Configurações"));}
  const documentoInput=document.querySelector("#form-registro [data-digits-only]");
  if(documentoInput){documentoInput.addEventListener("input",()=>{documentoInput.value=documentoInput.value.replace(/\D/g,"").slice(0,14);});}
  const formRegistro=document.getElementById("form-registro");const photoPicker=bindPhotoPicker(formRegistro.querySelector('input[name="fotos"]'));const bancadaForm=name==="Bancadas"?bindBenchForm(formRegistro,{projects:ler("Projetos"),activeProject:projetoAtual?{id:projetoAtual._id,name:projetoAtual.nome||""}:null,technician:accountTechnician(usuarioAtual,perfilAtual)}):null;document.getElementById("form-registro").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const submit=form.querySelector('[type="submit"], button:not([type])');if(form.dataset.saving==="1")return;form.dataset.saving="1";if(submit)submit.disabled=true;const ownerAtSubmit=usuarioAtual?.id;const projectAtSubmit=projetoAtivoId;const data=Object.fromEntries(new FormData(form).entries());delete data.fotos;const linkedBenchProject=bancadaForm?.project();if(bancadaForm){data.projeto=linkedBenchProject?.name||"";if(linkedBenchProject)data._projectId=linkedBenchProject.id;}if(name==="Gestão de Custos"){const result=summarizeCosts(data);if(result.invalid.length){alert("Confira os custos ou produção negativos/inválidos.");delete form.dataset.saving;if(submit)submit.disabled=false;return;}data.custoTotalApurado=result.total===null?"":Number(result.total.toFixed(2));data.custoSubtotalInformado=result.partial===null?"":Number(result.partial.toFixed(2));data.custoPorToneladaApurado=result.perTon===null?"":Number(result.perTon.toFixed(2));data.custoCategoriasPreenchidas=result.count;data.custoApuracaoCompleta=result.complete?"Completa":"Parcial";}data._id=(name==="Projetos"?"proj-":"reg-")+Date.now()+"-"+Math.random().toString(36).slice(2);if(name!=="Projetos"&&name!==TEAM_MODULE&&projetoAtivoId)data._projectId=projetoAtivoId;try{data.fotos=await photoPicker.photos();if(bancadaForm&&!bancadaForm.hasInput(data)){alert("Informe a frente, algum dado observado ou adicione uma fotografia antes de salvar.");return;}if(!Object.entries(data).some(([k,v])=>!k.startsWith("_")&&k!=="fotos"&&String(v??"").trim())&&!data.fotos.length){alert("Preencha pelo menos um campo.");return;}if(usuarioAtual?.id!==ownerAtSubmit||projetoAtivoId!==projectAtSubmit||!form.isConnected)throw new Error("A conta ou o projeto mudou durante o preenchimento. Retorne ao formulário original.");const result=await salvarRegistroSupabase(name,data);if(usuarioAtual?.id!==ownerAtSubmit)return;const items=ler(name);form.reset();const feedback=document.getElementById("registro-feedback");if(feedback)feedback.textContent=(result.localOnly?"Registro salvo neste aparelho (demonstração).":"Registro salvo neste aparelho; consulte o indicador de conexão para confirmar a sincronização.")+(data.fotos.length?" "+data.fotos.length+" fotografia(s) vinculada(s).":" Nenhuma fotografia selecionada.");renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):items);atualizarDashboard();atualizarStatusConexao();}catch(err){alert("Não foi possível confirmar o salvamento local. Seus campos foram preservados. Detalhes: "+err.message);}finally{delete form.dataset.saving;if(submit)submit.disabled=false;}};renderLista(name,projetoAtivoId&&name!=="Projetos"?registrosDoProjeto(name):ler(name));
