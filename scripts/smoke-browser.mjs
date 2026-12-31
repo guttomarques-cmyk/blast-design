@@ -459,7 +459,10 @@ try{
  await panel.locator("#ei-form").waitFor();
  await panel.locator('#ei-form input[name="responsavel"]').fill("Bancada especializada");
  const geoPanel=panel.locator("details:has(#ei-geotechnical-extras)");
- if(!await geoPanel.evaluate(el=>el.open))await geoPanel.locator("summary").click();
+ if(!await geoPanel.evaluate(el=>el.open))await geoPanel.locator(":scope > summary").click();
+ await geoPanel.getByText("Glossário da caracterização — termos e unidades",{exact:true}).click();
+ await geoPanel.locator(".ei-geo-block dl").getByText("RQD observado (%)",{exact:true}).waitFor();
+ await geoPanel.getByText("Glossário da caracterização — termos e unidades",{exact:true}).click();
  await geoPanel.locator('[name="rqdObservado"]').fill("72");
  await geoPanel.locator('[data-geo-origin="rqdObservado"]').selectOption("estimado");
  await geoPanel.getByText("Classe descritiva: Regular · Estimado / observação visual").waitFor();
@@ -916,7 +919,9 @@ try{
   await dp.locator("#resetar-3d").click();
   await dp.locator("#tela-cheia-3d").click();
   assert(await view3d.evaluate(el=>Math.abs(el.getBoundingClientRect().width-innerWidth)<=1&&Math.abs(el.getBoundingClientRect().height-innerHeight)<=1),"3D expanded panel fills viewport");
-  await dp.locator("#tela-cheia-3d").click();
+  await dp.locator("#bd-demo-banner").waitFor({state:"visible"});
+  assert(await dp.locator("#sair-tela-cheia-3d").evaluate(el=>el.getBoundingClientRect().top>=document.getElementById("bd-demo-banner").getBoundingClientRect().bottom),"fullscreen exit is below the visible demo banner");
+  await dp.locator("#sair-tela-cheia-3d").click();
   assert.equal(await dp.locator("#tela-cheia-3d").getAttribute("aria-pressed"),"false");
  }
  // Isolated synthetic 415-marker presentation regression. Restore the demo
@@ -1284,9 +1289,22 @@ try{
    const key=JSON.parse(await checkbox.getAttribute("value"));
    if(key[0]==="record"&&key[1]==="Equipe")await checkbox.setChecked(JSON.stringify(key)===selectedPresence);
  }
- assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked').count(),0);
+ assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked, input[data-choice-kind="archive"]:checked').count(),0);
  assert.equal(await dp.locator('input[name="selectedRecord"]:checked').count()>0,true);
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
+ // Bulk selection must omit archived drawings and their photos.
+ const [bulkReport]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
+ await bulkReport.locator("#report-print-action").waitFor({timeout:25000});
+ await bulkReport.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));
+ assert.equal(await bulkReport.locator(".photos img").count(),2,"bulk report includes project attachments, not archived drawing photos");
+ await bulkReport.close();
+ // Explicitly select the archived document and confirm that individual inclusion still works.
+ await dp.getByText("Croquis disponíveis — seleção individual",{exact:true}).click();
+ const archiveCheckbox=dp.locator('label:has(input[data-choice-kind="archive"])').filter({hasText:"CROQUI-ARQUIVO-FIXTURE"}).locator("input");
+ assert.equal(await archiveCheckbox.count(),1);
+ await archiveCheckbox.check();
+ assert.equal(await dp.locator('input[data-choice-kind="archive"]:checked').count(),1);
+ assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked').count(),0);
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
  await reportPage.locator("#report-print-action").waitFor({timeout:25000});
  await reportPage.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));

@@ -29,3 +29,9 @@ export function selectFinalReportChoices(choices, selectedKeys) {
   if (resolved.length !== selected.size) throw new Error("A seleção mudou ou contém um registro indisponível. Reabra o relatório e confira a seleção.");
   return resolved;
 }
+
+// Bulk selection deliberately excludes every drawing snapshot. An archived
+// drawing or open draft can still be chosen individually.
+export function bulkFinalReportKeys(choices) {
+  return (Array.isArray(choices) ? choices : []).filter(choice => choice.kind === "record").map(choice => choice.key);
+}

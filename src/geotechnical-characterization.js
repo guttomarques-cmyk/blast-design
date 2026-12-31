@@ -22,6 +22,9 @@ export const GEO_FIELDS={
  dataCaracterizacao:{label:"Data da caracterização",help:"Data do levantamento, observação ou documento usado como fonte. Não é preenchida automaticamente."},
  fonteCaracterizacao:{label:"Fonte / identificação do documento",help:"Informe um registro rastreável, por exemplo o identificador do relatório, local da observação, responsável ou referência do ensaio."}
 };
+export function geotechnicalGlossary(){
+ return Object.entries(GEO_FIELDS).map(([key,field])=>({key,label:field.label,unit:field.unit||"",help:field.help})).sort((a,b)=>a.label.localeCompare(b.label,"pt-BR"));
+}
 export const FAMILY_FIELDS=["espacamentoDescontinuidades","persistenciaDescontinuidades","aberturaDescontinuidades","mergulhoDescontinuidades","direcaoMergulho","preenchimentoDescontinuidades"];
 export const GEO_OBSERVATIONS=Object.keys(GEO_FIELDS).filter(k=>!["metodoCaracterizacao","dataCaracterizacao","fonteCaracterizacao"].includes(k));
 export const GEO_MAX_FAMILIES=10;

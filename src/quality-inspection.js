@@ -20,7 +20,11 @@ export const PRIORITIES={low:"Baixa",medium:"Moderada",high:"Alta",critical:"CrÃ
 const text=(v,max=500)=>String(v??"").trim().slice(0,max);
 const arr=v=>Array.isArray(v)?v:[];
 const own=(obj,k)=>Object.hasOwn(obj,k);
-const dateOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"");
+const dateOk=v=>{
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(v||""))return false;
+ const d=new Date(v+"T00:00:00Z");
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;
+};
 export function qualitySources({draft={},benches=[]}={}){
  const result=[];
  const add=(doc,id,archived)=>{
