@@ -558,6 +558,28 @@ try{
  assert.equal(await panel.getByRole("button",{name:"Sismografia",exact:true}).count(),0);
  await panel.getByRole("button",{name:"Sair",exact:true}).click();
  await op.locator("#bd-auth-form").waitFor();
+ // An SDK notification from a second same-origin tab must immediately remove
+ // the previous identity's mounted workspace without changing any real account.
+ await op.locator('#bd-auth-form [name="email"]').fill("fixture@example.invalid");
+ await op.locator('#bd-auth-form [name="password"]').fill("synthetic-password");
+ await op.locator('#bd-auth-form button[type="submit"]').click();
+ await panel.getByRole("button",{name:"Acessar Portal do Cliente"}).waitFor();
+ const otherTab=await online.newPage();
+ await otherTab.goto(origin+"/planos",{waitUntil:"load"});
+ await otherTab.evaluate(()=>{
+  const key=Object.keys(localStorage).find(k=>k.startsWith("sb-")&&k.endsWith("-auth-token"));
+  if(!key)throw Error("Synthetic Auth storage key not found");
+  const previous=JSON.parse(localStorage.getItem(key));
+  const channel=new BroadcastChannel(key);
+  channel.postMessage({event:"SIGNED_IN",session:{...previous,user:{...previous.user,id:"44444444-4444-4444-8444-444444444444"}}});
+  setTimeout(()=>channel.close(),1000);
+ });
+ await op.locator("#bd-auth-form").waitFor();
+ await op.getByRole("status").filter({hasText:"A conta mudou em outra aba"}).waitFor();
+ assert.equal(await panel.count(),0);
+ assert.equal(await op.locator(".bd-layout").isVisible(),false);
+ await otherTab.close();
+ console.log("Browser smoke: troca de identidade entre abas remove o workspace anterior.");
  assert.deepEqual(unexpected,[],"commercial login never accesses legacy records, queues, or external services");
  await online.close();
  console.log("Browser smoke: login comercial, projeto, registro, fotografia, edição, impressão, perda de conexão e logout sem APIs legadas aprovados.");
