@@ -1292,6 +1292,19 @@ try{
  assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked, input[data-choice-kind="archive"]:checked').count(),0);
  assert.equal(await dp.locator('input[name="selectedRecord"]:checked').count()>0,true);
  await dp.locator('#form-pdf [name="conclusao"]').fill("Teste documental com dois anexos fictícios, sem dados reais.");
+ // Bulk selection must omit archived drawings and their photos.
+ const [bulkReport]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
+ await bulkReport.locator("#report-print-action").waitFor({timeout:25000});
+ await bulkReport.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));
+ assert.equal(await bulkReport.locator(".photos img").count(),2,"bulk report includes project attachments, not archived drawing photos");
+ await bulkReport.close();
+ // Explicitly select the archived document and confirm that individual inclusion still works.
+ await dp.getByText("Croquis disponíveis — seleção individual",{exact:true}).click();
+ const archiveCheckbox=dp.locator('label:has(input[data-choice-kind="archive"])').filter({hasText:"CROQUI-ARQUIVO-FIXTURE"}).locator("input");
+ assert.equal(await archiveCheckbox.count(),1);
+ await archiveCheckbox.check();
+ assert.equal(await dp.locator('input[data-choice-kind="archive"]:checked').count(),1);
+ assert.equal(await dp.locator('input[data-choice-kind="draft"]:checked').count(),0);
  const [reportPage]=await Promise.all([dp.waitForEvent("popup"),dp.locator('#form-pdf button[type="submit"]').click()]);
  await reportPage.locator("#report-print-action").waitFor({timeout:25000});
  await reportPage.waitForFunction(()=>!document.querySelector("#report-print-action")?.disabled&&document.querySelector("#report-print-status")?.textContent.includes("Documento preparado"));
