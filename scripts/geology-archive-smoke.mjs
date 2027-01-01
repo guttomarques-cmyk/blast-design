@@ -9,7 +9,7 @@ const assets=new Map([
  ["/src/geology-archive.css",["text/css",await source("src/geology-archive.css")]],
  ["/src/geology-archive-store.js",["application/javascript",await source("src/geology-archive-store.js")]],
  ["/src/geology-archive.js",["application/javascript",(await source("src/geology-archive.js")).replace('import "./geology-archive.css";',"").replace('from "./supabase.js"','from "./auth-mock.js"')]],
- ["/src/auth-mock.js",["application/javascript",`const session=()=>{const id=sessionStorage.getItem("test-user");return id?{user:{id}}:null};let fn;export const supabase={auth:{onAuthStateChange:callback=>{fn=callback},getSession:async()=>({data:{session:session()}}),getUser:async()=>({data:{user:session()?.user}})}};window.testSignOut=()=>{sessionStorage.removeItem("test-user");fn("SIGNED_OUT",null)};`]]
+ ["/src/auth-mock.js",["application/javascript",`const session=()=>{const id=sessionStorage.getItem("test-user");return id?{user:{id,email_confirmed_at:id==="unconfirmed"?null:"2027-01-01T00:00:00Z"}}:null};let fn;export const supabase={auth:{onAuthStateChange:callback=>{fn=callback},getSession:async()=>({data:{session:session()}}),getUser:async()=>({data:{user:session()?.user}})}};window.testSignOut=()=>{sessionStorage.removeItem("test-user");fn("SIGNED_OUT",null)};`]]
 ]);
 const server=http.createServer((req,res)=>{const asset=assets.get(req.url);if(!asset){res.writeHead(404);return res.end();}res.writeHead(200,{"content-type":asset[0]});res.end(asset[1]);});
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -18,6 +18,7 @@ try {
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.goto("http://127.0.0.1:"+server.address().port+"/geologia.html");
+ await page.evaluate(()=>sessionStorage.setItem("test-user","unconfirmed"));await page.reload();await page.getByText("Não foi possível validar uma sessão com e-mail confirmado.").waitFor();assert.equal(await page.locator("#workspace").isVisible(),false);
  await page.evaluate(()=>sessionStorage.setItem("test-user","alpha"));await page.reload();await page.locator("#workspace").waitFor({state:"visible"});
  await page.locator("#title").fill("Visita de campo");await page.locator("#location").fill("São José");await page.locator("#author").fill("Ana");await page.locator("#notes").fill("Registro de demonstração");
  const png=Buffer.from(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=20;c.height=20;c.getContext("2d").fillRect(0,0,20,20);return c.toDataURL("image/png").split(",")[1];}),"base64");
