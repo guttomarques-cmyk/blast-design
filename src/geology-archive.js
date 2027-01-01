@@ -108,7 +108,7 @@ async function start(session){
  try{
   // Validate the current identity with the auth service before showing local records.
   const {data,error}=await supabase.auth.getUser();if(ticket!==version)return;
-  if(error||data.user?.id!==next){lock("Não foi possível validar a sessão. Retorne ao Blast 360 e entre novamente.");return;}
+  if(error||data.user?.id!==next||!data.user.email_confirmed_at){lock("Não foi possível validar uma sessão com e-mail confirmado. Retorne ao Blast 360 e entre novamente.");return;}
   db=db||await openArchive();if(ticket!==version)return;
   owner=next;reset();toggleBusy(false);await refresh(ticket);if(ticket!==version)return;
   $("gate").hidden=true;$("workspace").hidden=false;
@@ -118,5 +118,8 @@ supabase.auth.onAuthStateChange((event,session)=>{
  if(event==="SIGNED_OUT"||!session?.user){lock("Sessão encerrada. Entre novamente pelo Blast 360.");return;}
  if(session.user.id!==owner){lock("Verificando sessão…");setTimeout(()=>start(session),0);}
 });
-supabase.auth.getSession().then(({data,error})=>error?lock("Sessão indisponível. Retorne ao Blast 360."):start(data.session)).catch(()=>lock("Sessão indisponível. Retorne ao Blast 360."));
+function validateSession(){supabase.auth.getSession().then(({data,error})=>error?lock("Sessão indisponível. Retorne ao Blast 360."):start(data.session)).catch(()=>lock("Sessão indisponível. Retorne ao Blast 360."));}
+validateSession();
+window.addEventListener("pagehide",event=>{if(event.persisted)lock("Sessão suspensa.");});
+window.addEventListener("pageshow",event=>{if(event.persisted)validateSession();});
 window.addEventListener("beforeunload",event=>{if(dirty){event.preventDefault();event.returnValue="";}});
