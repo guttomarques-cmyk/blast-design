@@ -21,9 +21,8 @@
 @media (max-width:760px){
  .bd-layout{display:block}
  .bd-sidebar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line,#354047)}
- .bd-sidebar .bd-brand{border:0;box-shadow:none;padding:4px 0;min-width:0}
- .bd-sidebar .bd-brand small,.bd-sidebar .bd-brand:after,.bd-sidebar-foot{display:none}
- .bd-sidebar .bd-logo{font-size:clamp(18px,5vw,23px);letter-spacing:1px}
+ .bd-sidebar .bd-brand{box-shadow:none;padding:0;min-width:0}
+ .bd-sidebar-foot{display:none}
  .bd-sidebar #bd-mobile-menu:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:72px;padding:8px 12px;color:var(--bd-text);background:#273137;border:1px solid #4b5961;border-radius:8px;font-weight:700}
  #bd-sidebar-menu,#bd-install-slot{grid-column:1/-1}
  .bd-sidebar[data-menu-ready] #bd-sidebar-menu{display:none}

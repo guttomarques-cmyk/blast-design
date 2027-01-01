@@ -1475,6 +1475,19 @@ try{
   assert.equal(geometry.nh,864);
   assert.equal(geometry.fit,"contain");
   assert(Math.abs(geometry.w/geometry.h-16/9)<.03,"capa não deve ser recortada");
+  const brand=dp.locator(".bd-sidebar .bd-brand-cover");
+  await brand.waitFor({state:"visible"});
+  await dp.waitForFunction(()=>{const img=document.querySelector(".bd-brand-cover");return img?.complete&&img.naturalWidth>0});
+  const header=await brand.evaluate(img=>({src:img.getAttribute("src"),w:img.clientWidth,h:img.clientHeight,fit:getComputedStyle(img).objectFit}));
+  assert.equal(header.src,await cover.getAttribute("src"),"cabeçalho usa a mesma capa local");
+  assert.equal(header.fit,"contain");
+  assert(Math.abs(header.w/header.h-16/9)<.03,"cabeçalho sem recorte");
+  assert.equal(await dp.locator(".bd-brand .bd-logo").count(),0,"sem texto duplicado sobre a arte");
+  if(width<=760){
+   const menu=await mobileNav.boundingBox(),image=await brand.boundingBox();
+   assert(menu&&image&&menu.x>=image.x+image.width,"menu permanece ao lado da capa");
+   assert(menu.height>=44,"menu mantém tamanho de toque");
+  }
   assert(await dp.locator("#painel-original .bd-hero-primary").isVisible(),"acesso aos projetos preservado");
   assert((await dp.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=2,"capa sem overflow");
  }
