@@ -6,7 +6,7 @@
 .bd-dashboard-eyebrow,.bd-section-kicker{display:block;color:#d8b22b;font-size:10px;font-weight:800;letter-spacing:1.65px}
 .bd-dashboard-date{display:flex;align-items:center;gap:9px;color:#aab5bb;font-size:11px;white-space:nowrap;padding-bottom:4px}
 .bd-live-dot,.bd-status-neutral-dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:#7cbd91;box-shadow:0 0 0 4px rgb(124 189 145 / 10%)}
-.bd-dashboard-hero{position:relative;isolation:isolate;overflow:hidden;min-height:300px;display:flex;align-items:center;padding:clamp(28px,4vw,54px);border:1px solid #414a4e;border-radius:14px;background:#151b1f url("https://www.diariousach.cl/diario/site/artic/20250509/imag/foto_0000000320250509085908/Axinntus-camion-minero-mineria-1024x640.jpg") center 53%/cover no-repeat;box-shadow:0 16px 38px rgb(0 0 0 / 20%)}
+.bd-dashboard-hero{position:relative;isolation:isolate;overflow:hidden;min-height:300px;display:flex;align-items:center;padding:clamp(28px,4vw,54px);border:1px solid #414a4e;border-radius:14px;background:#151b1f;box-shadow:0 16px 38px rgb(0 0 0 / 20%)}
 .bd-dashboard-hero:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(10,15,19,.97) 0%,rgba(10,15,19,.91) 38%,rgba(10,15,19,.66) 70%,rgba(10,15,19,.48) 100%),linear-gradient(0deg,rgba(8,12,15,.52),transparent 55%)}
 .bd-dashboard-hero:after{content:"";position:absolute;top:0;bottom:0;left:0;width:3px;background:linear-gradient(180deg,#e6c34e,#b88c1b)}
 .bd-dashboard-hero-copy{max-width:650px;position:relative;z-index:1}
@@ -104,13 +104,33 @@
 
 /* Página inicial compacta — alterações restritas ao Dashboard. */
 #painel-original .bd-home-hero {
- min-height:clamp(210px,28vw,290px);
- padding:clamp(24px,4vw,48px);
- background-position:center 53%;
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ align-items:stretch;
+ min-height:0;
+ padding:0;
+ background:#151b1f;
 }
-#painel-original .bd-home-hero:before {
- background:linear-gradient(90deg,rgba(10,15,19,.96) 0%,rgba(10,15,19,.88) 34%,rgba(10,15,19,.43) 70%,rgba(10,15,19,.19) 100%),
- linear-gradient(0deg,rgba(8,12,15,.30),transparent 55%);
+#painel-original .bd-home-hero:before,
+#painel-original .bd-home-hero:after{display:none}
+#painel-original .bd-home-cover{
+ display:block;
+ width:100%;
+ height:auto;
+ aspect-ratio:16/9;
+ object-fit:contain;
+ background:#151b1f;
+}
+#painel-original .bd-home-hero .bd-dashboard-hero-copy{
+ max-width:none;
+ min-width:0;
+ padding:clamp(20px,3vw,34px);
+}
+@media(min-width:1150px){
+ #painel-original .bd-home-hero{
+  grid-template-columns:minmax(0,1fr) minmax(245px,.39fr);
+  align-items:center;
+ }
 }
 #painel-original .bd-home-hero h1 {
  max-width:520px;
@@ -149,8 +169,7 @@
  #painel-original .bd-home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
- #painel-original .bd-home-hero{min-height:208px;padding:23px 20px;background-position:65% center}
- #painel-original .bd-home-hero:before{background:linear-gradient(90deg,rgba(10,15,19,.93) 0%,rgba(10,15,19,.72) 62%,rgba(10,15,19,.35) 100%)}
+ #painel-original .bd-home-hero .bd-dashboard-hero-copy{padding:20px}
  #painel-original .bd-home-hero h1{font-size:29px;max-width:320px}
  #painel-original .bd-home-hero p{font-size:13px;max-width:250px}
  #painel-original .bd-home-hero .bd-hero-actions{margin-top:17px}

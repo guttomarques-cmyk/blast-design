@@ -35,3 +35,13 @@ test("CSS do Dashboard inclui estados de foco e layout adaptável", () => {
   assert.match(css, /\.bd-dashboard-details summary:focus-visible/);
   assert.match(css, /\.bd-home-shortcuts \.bd-shortcut-card strong\{[^}]*white-space:normal/);
 });
+
+
+test("A nova capa usa a arte local inteira e não cobre o acesso aos projetos", () => {
+  assert.match(visibleHome, /<img class="bd-home-cover" src="\/images\/blast360-cover\.webp"[^>]*width="1536" height="864"/);
+  assert.match(visibleHome, /class="bd-hero-primary" data-module="Projetos"/);
+  assert.match(css, /#painel-original \.bd-home-cover\{[^}]*object-fit:contain/);
+  const asset = readFileSync(new URL("../public/images/blast360-cover.webp", import.meta.url));
+  assert.equal(asset.toString("ascii", 0, 4), "RIFF");
+  assert.equal(asset.toString("ascii", 8, 12), "WEBP");
+});
