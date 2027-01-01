@@ -21,6 +21,7 @@ export default defineConfig({
       input: {
         main: resolve(process.cwd(), "index.html"),
         biblioteca: resolve(process.cwd(), "biblioteca.html"),
+        geologia: resolve(process.cwd(), "geologia.html"),
         fragmentacao: resolve(process.cwd(), "fragmentacao.html"),
         planos: resolve(process.cwd(), "planos.html"),
         diagnosticoFinanceiro: resolve(process.cwd(), "diagnostico-financeiro.html"),
