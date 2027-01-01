@@ -492,75 +492,25 @@ button { -webkit-tap-highlight-color: transparent; }
 @media(max-width:600px){.portal-operational{padding:12px}.portal-operational-head{align-items:flex-start;flex-direction:column}}
 
 
-/* Cabeçalho da marca: identidade industrial com energia visual de desmonte */
+/* Cabeçalho da marca — mesma arte local do Dashboard, sem recorte ou texto duplicado. */
 .bd-brand {
   position: relative;
-  isolation: isolate;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
-  min-height: 174px;
-  padding: 82px 12px 15px;
-  border: 1px solid rgba(205, 215, 220, .3);
-  border-bottom: 2px solid rgba(242, 196, 0, .9);
+  border: 1px solid var(--bd-border-soft, #46535b);
   border-radius: 11px;
-  background-color: #172126;
-  background-image:
-    linear-gradient(180deg, rgba(8, 12, 15, .04) 0%, rgba(8, 12, 15, .22) 38%, rgba(8, 12, 15, .97) 100%),
-    url("https://images.pexels.com/photos/41335348/pexels-photo-41335348.jpeg?auto=compress&cs=tinysrgb&w=1600");
-  background-position: center, 58% center;
-  background-size: cover;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .36), 0 0 18px rgba(242, 150, 0, .12);
+  background: #151b1f;
 }
-.bd-brand::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 82% 24%, rgba(255, 177, 45, .28) 0, rgba(255, 128, 0, .10) 9%, transparent 24%),
-    radial-gradient(circle at 18% 76%, rgba(242, 196, 0, .13) 0, transparent 32%);
-}
-.bd-brand > * { position: relative; z-index: 1; }
-.bd-brand .bd-logo {
-  color: #f5f7f8;
-  font-size: 29px;
-  letter-spacing: 1.1px;
-  line-height: 1;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, .95), 0 0 15px rgba(255, 178, 55, .18);
-  white-space: nowrap;
-}
-.bd-brand .bd-logo .bd-logo-metal {
-  color: #edf1f3;
-  font-weight: 950;
-}
-.bd-brand .bd-logo .bd-logo-yellow {
-  color: #ffd21a;
-  font-weight: 950;
-  text-shadow: 0 0 8px rgba(255, 190, 0, .42), 0 2px 8px rgba(0, 0, 0, .95);
-}
-.bd-brand small {
+.bd-brand::before, .bd-brand::after { display: none; }
+.bd-brand .bd-brand-cover {
   display: block;
-  margin-top: 9px;
-  color: #f0f2f3;
-  font-size: 9px;
-  font-weight: 850;
-  letter-spacing: 1.05px;
-  text-shadow: 0 1px 7px rgba(0, 0, 0, .98);
-}
-.bd-brand:after {
-  content: "";
-  display: block;
-  width: 70px;
-  height: 4px;
-  margin-top: 10px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #ffd21a, #ff8a00 72%, rgba(255, 138, 0, .18));
-  box-shadow: 0 0 8px rgba(255, 174, 0, .62), 0 0 18px rgba(255, 110, 0, .28);
-}
-@media (max-width: 680px) {
-  .bd-brand { min-height: 170px; padding-top: 80px; }
-  .bd-brand .bd-logo { font-size: 27px; }
-  .bd-brand small { font-size: 8px; letter-spacing: .85px; }
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  object-fit: contain;
 }
 
 .bd-record-tools{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:end;margin-bottom:12px}
