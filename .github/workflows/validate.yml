@@ -29,3 +29,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Check first install and offline reload in Chromium
         run: npm run test:browser
+      - name: Check independent geology archive (mock authentication)
+        run: node scripts/geology-archive-smoke.mjs

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151b1f">
+<link rel="icon" type="image/svg+xml" href="/icons/icon-192.svg">
+<title>Arquivo geológico | Blast 360</title>
+</head>
+<body>
+<header class="top"><a href="/">← Blast 360</a><span>Documentação geológica</span></header>
+<main>
+<section id="gate" role="status">Verificando sessão…</section>
+<div id="workspace" hidden>
+  <div class="hero"><div><p class="eyebrow">REGISTROS DE CAMPO</p><h1>Arquivo geológico</h1><p>Organize fotografias e anotações de campo para revisão profissional.</p></div><button id="new-record" type="button" class="secondary">Novo registro</button></div>
+  <aside class="notice">Arquivo local deste navegador, separado por conta. Não é um diagnóstico nem uma análise automática por IA. Não fornece parâmetros de engenharia ou desmonte. Não há sincronização em nuvem nem criptografia própria do arquivo local. Evite computadores compartilhados e mantenha cópias dos relatórios.</aside>
+  <div class="layout">
+    <section class="panel">
+      <h2 id="editor-title">Novo registro</h2>
+      <form id="editor">
+        <label>Título do registro<input id="title" required maxlength="120" placeholder="Ex.: Visita de campo"></label>
+        <div class="pair"><label>Data da visita<input id="date" type="date" required></label><label>Local de referência<input id="location" maxlength="160" placeholder="Ex.: área visitada"></label></div>
+        <label>Responsável pelo registro<input id="author" maxlength="120"></label>
+        <label>Anotações do responsável<textarea id="notes" rows="5" maxlength="4000" placeholder="Registre observações próprias e informações documentais."></textarea></label>
+        <fieldset><legend>Fotografias</legend><div class="photo-actions">
+          <label class="file-btn">Tirar foto<input id="camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+          <label class="file-btn">Selecionar fotos<input id="gallery" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+        </div><small>Até 8 fotos JPEG, PNG ou WebP; 10 MB por arquivo. As cópias são reduzidas para o arquivo local.</small><div id="photos" class="photos"></div></fieldset>
+        <fieldset><legend>Controle documental da revisão</legend><label>Situação<select id="review"><option value="draft">Pendente de revisão</option><option value="reviewed">Revisão registrada pelo responsável</option></select></label><label>Nome do revisor<input id="reviewer" maxlength="120"></label><label>Referência do documento de revisão<input id="reference" maxlength="200"></label><small>Este registro não certifica a validade técnica do conteúdo.</small></fieldset>
+        <div class="actions"><button id="save" type="submit">Salvar registro</button><button id="print" type="button" class="secondary">Gerar relatório / PDF</button></div>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="panel"><h2>Histórico de registros</h2><label>Pesquisar<input id="search" type="search" placeholder="Título, local ou responsável"></label><p id="count" class="muted"></p><div id="records" class="records"></div></section>
+  </div>
+</div>
+<section id="report" hidden></section>
+</main>
+<script type="module" src="/src/geology-archive.js"></script>
+</body>
+</html>
