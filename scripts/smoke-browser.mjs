@@ -8,7 +8,7 @@ import {croquiReportHtml} from "../src/croqui-report.js";
 // Exercise the actual static build without credentials, customer data or any
 // connection to backend services. The test uses only a synthetic storage key.
 const root=resolve("dist");
-const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
+const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".webmanifest":"application/manifest+json"};
 let workerRevision=1;
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
@@ -96,6 +96,7 @@ try{
  assert(inventory.includes("/biblioteca.html"));
  assert(inventory.includes("/biblioteca"));
  assert(inventory.includes("/planos"));
+ assert(inventory.includes("/images/blast360-cover.webp"),"capa disponível no cache offline");
  await context.setOffline(true);
  await page.reload({waitUntil:"load"});
  assert.match(await page.title(),/BLAST 360/i);
@@ -1461,6 +1462,23 @@ try{
  assert.equal(await dp.locator("#comparison-project").count(),0);
  assert.equal(new URLSearchParams(new URL(dp.url()).hash.slice(1)).get("projeto"),initialProjectId);
  assert.equal(await dp.locator("#cmp-execution-step").isVisible(),false);
+ // Confirm the exact cover is displayed without cropping and the existing CTA remains usable.
+ await dp.setViewportSize({width:1440,height:915});
+ await dp.locator(".bd-nav [data-home]").click();
+ for(const width of [1440,360,412]){
+  await dp.setViewportSize({width,height:915});
+  const cover=dp.locator("#painel-original .bd-home-cover");
+  await cover.waitFor({state:"visible"});
+  await dp.waitForFunction(()=>{const img=document.querySelector(".bd-home-cover");return img?.complete&&img.naturalWidth>0});
+  const geometry=await cover.evaluate(img=>({w:img.clientWidth,h:img.clientHeight,nw:img.naturalWidth,nh:img.naturalHeight,fit:getComputedStyle(img).objectFit}));
+  assert.equal(geometry.nw,1536);
+  assert.equal(geometry.nh,864);
+  assert.equal(geometry.fit,"contain");
+  assert(Math.abs(geometry.w/geometry.h-16/9)<.03,"capa não deve ser recortada");
+  assert(await dp.locator("#painel-original .bd-hero-primary").isVisible(),"acesso aos projetos preservado");
+  assert((await dp.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=2,"capa sem overflow");
+ }
+ console.log("Browser smoke: capa local completa, responsiva e disponível offline; acesso aos projetos preservado.");
  // Visit every currently enabled workspace tab on a narrow mobile layout.
  const visibleModules=await dp.locator(".bd-nav button[data-module]").evaluateAll(buttons=>buttons.map(button=>button.dataset.module));
  for(const width of [360,412]){
